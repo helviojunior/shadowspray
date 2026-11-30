@@ -8,7 +8,8 @@
       "pages/*": ["./src/pages/*"],
       "assets/*": ["./src/assets/*"],
       "i18n": ["./src/i18n"],
-      "i18n/*": ["./src/i18n/*"]
+      "i18n/*": ["./src/i18n/*"],
+      "version": ["./src/version.js"]
     }
   },
   "include": ["src"]

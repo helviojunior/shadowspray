@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# ------------------------------------------------------------------------------
+# ShadowSpray pre-commit hook. Two jobs:
+#   1. gofmt the staged Go files (abort the commit if any are not formatted).
+#   2. Bump the revision (3rd segment of /VERSION) on every commit and propagate
+#      it to the internal modules, re-staging them so they land in THIS commit.
+#
+# Enable once per checkout:   git config core.hooksPath .githooks
+#                       (or:  make hooks)
+#
+# Skip a one-off bump: commit during merge/rebase/cherry-pick, or set
+# SKIP_VERSION_BUMP=1.
+# ------------------------------------------------------------------------------
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+
+# 1) gofmt check on staged *.go files.
+gofiles=$(git diff --cached --name-only --diff-filter=ACM | grep '\.go$' || true)
+if [ -n "$gofiles" ]; then
+  unformatted=$(gofmt -l $gofiles || true)
+  if [ -n "$unformatted" ]; then
+    echo "✗ gofmt: the following files are not formatted:" >&2
+    echo "$unformatted" >&2
+    echo "Run: gofmt -w $unformatted" >&2
+    exit 1
+  fi
+fi
+
+# 2) Version bump — skipped during merge/rebase/cherry-pick replays.
+git_dir="$(git rev-parse --git-dir)"
+if [ -f "$git_dir/MERGE_HEAD" ] || [ -d "$git_dir/rebase-merge" ] || [ -d "$git_dir/rebase-apply" ] || [ -f "$git_dir/CHERRY_PICK_HEAD" ]; then
+  exit 0
+fi
+if [ "${SKIP_VERSION_BUMP:-0}" = "1" ]; then
+  exit 0
+fi
+
+"$ROOT/scripts/version.sh" bump >/dev/null
+
+git add "$ROOT/VERSION" \
+        "$ROOT/internal/version/VERSION" \
+        "$ROOT/frontend/src/version.js" \
+        "$ROOT/frontend/package.json"
+
+exit 0

@@ -16,6 +16,7 @@ export default defineConfig({
       pages: src("pages"),
       i18n: src("i18n"),
       assets: src("assets"),
+      version: src("version.js"),
     },
   },
   build: {

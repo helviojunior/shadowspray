@@ -37,6 +37,22 @@ type candidate struct {
 
 // candidates lists the archives to try, in order: the exact version tag (when
 // the build is a real release), then main.
+// strictReleaseRe matches ONLY a clean release version like "1.2.3" or "v1.2.3"
+// (anchored, no suffix). Anything else — empty, "dev", "1.2.3-dev", "1.2.3+x" —
+// is a dev build.
+var strictReleaseRe = regexp.MustCompile(`^v?\d+\.\d+\.\d+$`)
+
+// isDevVersion reports whether a version denotes a local/dev build (so the
+// embedded, locally-compiled build context should be used instead of fetching
+// a published release archive).
+func isDevVersion(version string) bool {
+	v := strings.TrimSpace(version)
+	if v == "" || strings.Contains(strings.ToLower(v), "dev") {
+		return true
+	}
+	return !strictReleaseRe.MatchString(v)
+}
+
 func candidates(version string) []candidate {
 	var out []candidate
 	v := strings.TrimSpace(version)
@@ -64,7 +80,7 @@ func candidates(version string) []candidate {
 // developer's edits take effect after `go build` without clearing the cache or
 // pushing to main.
 func TrevorSprayContext(version string) (fs.FS, string) {
-	if !releaseRe.MatchString(strings.TrimSpace(version)) {
+	if isDevVersion(version) {
 		return dockerassets.TrevorSpray, dockerassets.TrevorSprayRoot
 	}
 	if cache, err := cacheDir(); err == nil {

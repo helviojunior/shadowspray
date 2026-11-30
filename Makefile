@@ -94,6 +94,7 @@ get-version:
 			NAME=`echo ${PACKAGENAME} | sed 's/github.com//g'` ; \
 			curl -s https://api.github.com/repos$${NAME}/releases/latest \
 				| grep '"tag_name":' | head -n 1 | grep -oE '[0-9\.]+' > ${TARGET}/.version ; \
+			[ -s ${TARGET}/.version ] || { [ -f VERSION ] && tr -d '[:space:]' < VERSION > ${TARGET}/.version ; } || echo "0.0.0" > ${TARGET}/.version ; \
 			[ -s ${TARGET}/.version ] || echo "0.0.0" > ${TARGET}/.version ; \
 			echo "Saved release tag to .version" ; \
 		fi ; \
