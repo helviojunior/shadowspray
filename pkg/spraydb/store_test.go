@@ -154,6 +154,27 @@ func TestDedupAndSkipCombo(t *testing.T) {
 	}
 }
 
+func TestHasEnumVerdict(t *testing.T) {
+	s := openTest(t)
+	// Record one existent and one non-existent user from a prior enum.
+	if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "alice", Status: StatusUserExist}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "ghost", Status: StatusUserNotExist}); err != nil {
+		t.Fatal(err)
+	}
+	for _, email := range []string{"alice@acme.com", "ghost@acme.com", "ALICE@ACME.COM"} {
+		ok, err := s.HasEnumVerdict(email)
+		if err != nil || !ok {
+			t.Fatalf("expected verdict for %q: %v %v", email, ok, err)
+		}
+	}
+	// An untested user has no verdict yet.
+	if ok, _ := s.HasEnumVerdict("newguy@acme.com"); ok {
+		t.Fatal("did not expect a verdict for an untested user")
+	}
+}
+
 func TestAntiLockoutGate(t *testing.T) {
 	s := openTest(t)
 	s.SetGate(3, 24) // max 3 distinct passwords per user in 24h
