@@ -7,5 +7,15 @@
   "provider": "Provider",
   "method": "Método",
   "url": "URL",
-  "ms": "ms"
+  "ms": "ms",
+  "context": "Contexto",
+  "remoteIp": "IP remoto",
+  "failed": "falhou",
+  "searchPlaceholder": "Filtrar por provedor, URL, contexto…",
+  "errorsOnly": "Somente erros",
+  "notice": "Trilha completa de requisições de saída — headers e payloads podem conter dados sensíveis.",
+  "reqHeaders": "Headers da requisição",
+  "reqBody": "Corpo da requisição",
+  "respBody": "Corpo da resposta",
+  "error": "Erro"
 }

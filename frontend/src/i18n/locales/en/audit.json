@@ -7,5 +7,15 @@
   "provider": "Provider",
   "method": "Method",
   "url": "URL",
-  "ms": "ms"
+  "ms": "ms",
+  "context": "Context",
+  "remoteIp": "Remote IP",
+  "failed": "failed",
+  "searchPlaceholder": "Filter by provider, URL, context…",
+  "errorsOnly": "Errors only",
+  "notice": "Full outbound request trail — headers and payloads may contain sensitive data.",
+  "reqHeaders": "Request headers",
+  "reqBody": "Request body",
+  "respBody": "Response body",
+  "error": "Error"
 }
