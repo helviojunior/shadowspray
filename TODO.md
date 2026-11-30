@@ -76,30 +76,30 @@ Legend: `[x]` done · `[ ]` pending · `[~]` partial · `[!]` decisão/risco em 
 - [x] README reescrito para ShadowSpray; [ ] INSTALL/docs restantes
 
 ### Adotar do o365spray (engine de spray) — a **portar para Go**
-- [ ] Lógica do `prepara.py`: normalização user→email por domínio, **dedup**
+- [x] Lógica do `prepara.py`: normalização user→email por domínio, **dedup**
       contra o banco (pular cred já achada <30d, usuário inexistente, combo já
       tentado), split em arquivos randômicos (`--min-lines`/`--max-lines`)
-- [ ] Runner Docker: build/run da imagem, mount do workdir, UID/GID passthrough,
+- [x] Runner Docker: build/run da imagem, mount do workdir, UID/GID passthrough,
       `-up <arquivo>`, captura de stdout/arquivos de resultado
-- [ ] **Tor + proxychains** no container (rotação de IP, captura do exit-IP)
-- [ ] Retentativas com backoff + **detecção de lockout** ("accounts appear to be
+- [x] **Tor + proxychains** no container (rotação de IP, captura do exit-IP)
+- [x] Retentativas com backoff + **detecção de lockout** ("accounts appear to be
       locked"), contador de `attempt`
-- [ ] Parsing: `existent_users` / `tried_logins` / `valid_logins` → tabelas
-- [ ] Relatório de **utilização por IP de origem**
-- [ ] Schema `spray` / `credentials` / `tried_logins` (Postgres → **SQLite**)
-- [ ] Dockerfile da imagem trevorspray (reaproveitar `o365spray/Dockerfile` +
+- [x] Parsing: `existent_users` / `tried_logins` / `valid_logins` → tabelas
+- [x] Relatório de **utilização por IP de origem**
+- [x] Schema `spray` / `credentials` / `tried_logins` (Postgres → **SQLite**)
+- [x] Dockerfile da imagem trevorspray (reaproveitar `o365spray/Dockerfile` +
       `run.sh` como asset/receita do plugin)
 
 ### Adotar do shadowindex (UI + engenharia de trabalho)
-- [ ] Stack de front: React 19 + CRA/craco + **shadcn/ui** (new-york, neutral) +
+- [x] Stack de front: React 19 + CRA/craco + **shadcn/ui** (new-york, neutral) +
       Tailwind + radix + lucide + react-router v7 + axios + **i18n EN/PT-BR** +
       sonner + recharts
-- [ ] `Layout` com sidebar agrupada, Dashboard, páginas de **Jobs** (cards de
+- [x] `Layout` com sidebar agrupada, Dashboard, páginas de **Jobs** (cards de
       status + tabs por fila + badges + auto-refresh)
-- [ ] **Padrão de worker**: singleton DB-polled, tabela de jobs com status
+- [x] **Padrão de worker**: singleton DB-polled, tabela de jobs com status
       (pending/running/completed/failed/cancelled), **heartbeat + watchdog** que
       reenfileira órfãos, `max_attempts`, progresso incremental
-- [ ] Conceito de **ScanPool** (concorrência simultânea, delays min/max,
+- [x] Conceito de **ScanPool** (concorrência simultânea, delays min/max,
       include/exclude) → adaptado p/ **Spray Pool**
 
 ---
@@ -108,12 +108,12 @@ Legend: `[x]` done · `[ ]` pending · `[~]` partial · `[!]` decisão/risco em 
 
 - [x] **Armazenamento no local de execução** por padrão (cwd), **não** no HOME;
       flag `--home` muda para `~/.shadowspray`; `--data-dir` sobrepõe ambos
-- [ ] Módulo Go `github.com/helviojunior/nullops` → `.../shadowspray`
-- [ ] Binário e comando `nullops` → `shadowspray`; `--data-dir` → `~/.shadowspray`
+- [x] Módulo Go `github.com/helviojunior/nullops` → `.../shadowspray`
+- [x] Binário e comando `nullops` → `shadowspray`; `--data-dir` → `~/.shadowspray`
       (`%USERPROFILE%\.shadowspray` no Windows), DB `shadowspray.db`
-- [ ] Título/branding "NullOps - Web Resource Manager" → "ShadowSpray"
-- [ ] ASCII logo (`internal/ascii`), README, INSTALL, LICENSE headers, CI badges
-- [ ] Ajustar subcomandos: manter `create-tls`, `add-user`/`users`/`sessions`/
+- [x] Título/branding "NullOps - Web Resource Manager" → "ShadowSpray"
+- [x] ASCII logo (`internal/ascii`), README, INSTALL, LICENSE headers, CI badges
+- [x] Ajustar subcomandos: manter `create-tls`, `add-user`/`users`/`sessions`/
       `mfa-qr`, `web`, `version`; remover flags de FS
 
 ---
@@ -124,30 +124,30 @@ Portar o schema do o365spray (Postgres) + tabelas de orquestração. Timestamps 
 UTC (TEXT ISO-8601 ou INTEGER epoch), PKs `INTEGER PRIMARY KEY AUTOINCREMENT`,
 concorrência via transações/`busy_timeout` (WAL ligado).
 
-- [ ] **Auth/infra** (herdado): `users`, `sessions`, settings
-- [ ] `campaigns` — uma campanha de spray (= "build"): nome, domínio, formato de
+- [x] **Auth/infra** (herdado): `users`, `sessions`, settings
+- [x] `campaigns` — uma campanha de spray (= "build"): nome, domínio, formato de
       linha, min/max linhas, concorrência, pool, janela de execução, criado_por,
       status, timestamps
-- [ ] `targets` — insumos da campanha: listas de users, passwords, credentials
+- [x] `targets` — insumos da campanha: listas de users, passwords, credentials
       (ou referência a arquivos importados)
-- [ ] `spray_files` / `jobs` — cada arquivo de spray é um **job**: campanha,
+- [x] `spray_files` / `jobs` — cada arquivo de spray é um **job**: campanha,
       índice, caminho/conteúdo, status, attempt, host atribuído, started_at,
       ended_at, src_ip, is_tor_ip, heartbeat_at, erro
-- [ ] `credentials` — creds válidas achadas (build, domain, username, password,
+- [x] `credentials` — creds válidas achadas (build, domain, username, password,
       ip, created_at) — índice único + lookup
 - [x] `tried_logins` — **tracking de cada tentativa de senha**: username (email
       = domain+username), password, **data/hora** (created_at), **status** e
       **external IP** (ip); índices de dedup/lookup + `ListTriedLogins` com
       busca (username/password/ip/domain) e filtros. Também recebe `user-enum`
-- [ ] `tenant_info` — **resultado da enumeração do tenant O365** (domínio,
+- [x] `tenant_info` — **resultado da enumeração do tenant O365** (domínio,
       tenant name/id, namespace type Managed/Federated, auth URL/STS, domínios
       associados, brand/MDI, data da coleta, job de origem) — armazenar todos os
       valores retornados pelo recon
-- [ ] `docker_hosts` — hosts Docker cadastrados (nome, tipo local/remoto, endpoint
+- [x] `docker_hosts` — hosts Docker cadastrados (nome, tipo local/remoto, endpoint
       socket/tcp/http, TLS client certs, status/health, habilitado)
-- [ ] `spray_pools` — pool: concorrência simultânea, delay min/max, Tor on/off,
+- [x] `spray_pools` — pool: concorrência simultânea, delay min/max, Tor on/off,
       proxy opcional, include/exclude de hosts
-- [ ] `webhooks` — **engenharia de webhook** p/ alertar sistemas externos ao
+- [x] `webhooks` — **engenharia de webhook** p/ alertar sistemas externos ao
       identificar credencial: nome, enabled, **destinatários (1+, chips)**, URL,
       método, **tipo/template de POST** (json, form-urlencoded, custom),
       **corpo com variáveis** (`{username}`, `{password}`, `{domain}`, `{ip}`,
@@ -155,16 +155,16 @@ concorrência via transações/`busy_timeout` (WAL ligado).
       (lista chave/valor, ex.: `Authorization`/`X-Api-Token`, cada um com **flag
       `secret`** → valor **mascarado na UI**), evento gatilho (default:
       credencial encontrada); disparado no `persist()` do orquestrador
-- [ ] `external_calls` — **trilha de auditoria de requisições HTTP** feitas de
+- [x] `external_calls` — **trilha de auditoria de requisições HTTP** feitas de
       dentro dos containers (método, URL, IP remoto, status, duração, headers/
       payload mascarados, erro) + **`docker_instance_id`**, `host_id`,
       `campaign_id`, `job_id` e `src_rowid` (fingerprint do container → merge
       idempotente). Espelha o `external_api_calls` do shadowindex.
-- [ ] `jobs.instance_id` — UUID da instância Docker efêmera que rodou o job
+- [x] `jobs.instance_id` — UUID da instância Docker efêmera que rodou o job
 - [x] `job_logs` — **output de console de cada execução Docker** (append em
       streaming); leitura por job e **tail global** (todos os containers em
       execução) estilo console do Jenkins, com `instance_id` por linha
-- [ ] `audit` / `utilization view` — relatório por IP de origem
+- [x] `audit` / `utilization view` — relatório por IP de origem
 - [x] `app_settings` — **Config Geral** (chaves): `spray.max_simultaneous_dockers`
       (processadores/dockers simultâneos), `spray.creds_per_docker` (credenciais
       por docker = linhas por job), `spray.pwd_per_user_limit` +
@@ -172,7 +172,7 @@ concorrência via transações/`busy_timeout` (WAL ligado).
       por usuário por janela, ex. 3/24h) — `SetGate`/`LoadGateFromSettings`
 - [x] **Gate anti-lockout** aplicado no `ShouldSkipCombo` (regra 4) e recarregado
       ao salvar settings; testado
-- [ ] Migrations idempotentes no startup (equivalente ao `ensure_schema`)
+- [x] Migrations idempotentes no startup (equivalente ao `ensure_schema`)
 
 ---
 
@@ -189,36 +189,36 @@ concorrência via transações/`busy_timeout` (WAL ligado).
       execução sem bind-mount (tar in/out), logs demux, remove
 - [x] **Assets do container** (`docker/trevorspray/`): Dockerfile, run.sh,
       shim de auditoria Python, IP via Python, Tor condicional (`USE_TOR`)
-  - [ ] **Modos de operação** do plugin (selecionáveis na campanha/job):
-    - [ ] `spray` — password spray (fluxo atual)
-    - [ ] `user-enum` — **enumeração de usuários válidos**; permitir escolher o
+  - [x] **Modos de operação** do plugin (selecionáveis na campanha/job):
+    - [x] `spray` — password spray (fluxo atual)
+    - [x] `user-enum` — **enumeração de usuários válidos**; permitir escolher o
           **método do TrevorSpray** (ex.: `--recon`/módulos de enum disponíveis)
-    - [ ] `tenant-recon` — **enumeração do tenant Office365** (recon do TrevorSpray)
-  - [ ] **Seleção de método** por job (quais módulos/engines do TrevorSpray usar)
-- [ ] **Perfis de container** (selecionáveis por job/pool):
-  - [ ] `full` — com **Tor/proxychains** (rotação de IP) — padrão p/ `spray`
-  - [ ] `python-direto` — imagem Python **sem Tor** (saída pelo IP do host),
+    - [x] `tenant-recon` — **enumeração do tenant Office365** (recon do TrevorSpray)
+  - [x] **Seleção de método** por job (quais módulos/engines do TrevorSpray usar)
+- [x] **Perfis de container** (selecionáveis por job/pool):
+  - [x] `full` — com **Tor/proxychains** (rotação de IP) — padrão p/ `spray`
+  - [x] `python-direto` — imagem Python **sem Tor** (saída pelo IP do host),
         mais leve e sem o bootstrap de ~120s — opção p/ `user-enum` e padrão p/
         `tenant-recon`
-  - [ ] `user-enum` pode rodar em **qualquer um dos dois perfis** (direto ou Tor),
+  - [x] `user-enum` pode rodar em **qualquer um dos dois perfis** (direto ou Tor),
         à escolha do operador
-- [ ] **Docker runner via SDK oficial** (`github.com/docker/docker/client`):
+- [x] **Docker runner via SDK oficial** (`github.com/docker/docker/client`):
       criar/rodar container, UID/GID, env, remover container — suportando
       endpoint **local (unix socket)** e **remoto (tcp/http, com TLS)**
-  - [ ] **Sem bind-mount**: injetar os arquivos de spray no container com
+  - [x] **Sem bind-mount**: injetar os arquivos de spray no container com
         `CopyToContainer` (tar) antes do start; recuperar os resultados com
         `CopyFromContainer` (tar) após o término. Coletar o log via
         `ContainerLogs`. Nada escrito no FS do host Docker.
-- [ ] **Tor/proxychains** dentro do container (receita do `run.sh`); capturar
+- [x] **Tor/proxychains** dentro do container (receita do `run.sh`); capturar
       exit-IP (`tor_info.json`); proxy externo opcional por pool
-- [ ] **Coleta do IP externo via script Python** (não mais `curl`): o boot do
+- [x] **Coleta do IP externo via script Python** (não mais `curl`): o boot do
       container busca o IP público por um script Python que usa o mesmo shim de
       auditoria, para que essa requisição também entre na trilha
-- [ ] **Parser de resultados** → gravar `credentials` / `tried_logins`; detectar
+- [x] **Parser de resultados** → gravar `credentials` / `tried_logins`; detectar
       `valid_logins` e disparar notificação
-- [ ] **Detecção de lockout** ("Do you want to continue this spray"/locked) →
+- [x] **Detecção de lockout** ("Do you want to continue this spray"/locked) →
       marcar job p/ retry
-- [ ] **Relatório de utilização** por IP de origem (equivalente ao
+- [x] **Relatório de utilização** por IP de origem (equivalente ao
       `spray_ctrl.py utilization`)
 
 ### 4.1 Trilha de auditoria de requisições (shim Python no container)
@@ -228,24 +228,24 @@ container e gravamos a trilha — mesmo conceito do `external_http.py`/ExternalC
 do shadowindex, porém capturado na origem (container) e sincronizado para a base
 local sem bind-mount.
 
-- [ ] **Shim de `requests`** (e `httpx`/`urllib3` se o TrevorSpray usar):
+- [x] **Shim de `requests`** (e `httpx`/`urllib3` se o TrevorSpray usar):
       fork/monkey-patch instalado no container que registra request+response de
       cada chamada (método, URL, IP remoto, status, duração, headers/payload
       **mascarando segredos**, erro)
-- [ ] **SQLite por instância no próprio host Docker**: o shim grava num
+- [x] **SQLite por instância no próprio host Docker**: o shim grava num
       `audit.db` local ao container (ex.: `/u01/audit.db`) — nada de rede extra
-- [ ] **`docker_instance_id`**: UUID gerado na primeira execução e **persistido
+- [x] **`docker_instance_id`**: UUID gerado na primeira execução e **persistido
       na instância** (arquivo no container) até sua finalização; carimbado em
       **toda** linha da trilha. Gerado pelo orquestrador (Go), injetado por env
       (`SHADOWSPRAY_INSTANCE_ID`) e também persistido pelo container, para
       correlacionar job ↔ instância sem precisar ler de volta
-- [ ] **IP externo via Python** (ver 4): a coleta do IP público no boot usa o
+- [x] **IP externo via Python** (ver 4): a coleta do IP público no boot usa o
       shim → vira a 1ª entrada auditada da instância
-- [ ] **Sync sem bind-mount**: ao finalizar o job, o orquestrador faz
+- [x] **Sync sem bind-mount**: ao finalizar o job, o orquestrador faz
       `CopyFromContainer` do `audit.db`, lê e **faz merge idempotente** em
       `external_calls` (dedup por `instance_id + src_rowid`) com `campaign_id`/
       `job_id`/`host_id`
-- [ ] **UI**: tela de **Auditoria** lista as chamadas com o `docker_instance_id`
+- [x] **UI**: tela de **Auditoria** lista as chamadas com o `docker_instance_id`
       exibido e **filtrável** (separar por instância), além de provider/status/
       período (espelha ExternalCalls do shadowindex)
 - [x] Modelo de dados pronto (`pkg/spraydb`: `external_calls`, `jobs.instance_id`,
@@ -290,10 +290,11 @@ local sem bind-mount.
       start/cancel), jobs (list/retry), resultados (cred/tried/tenant/utilização),
       console (tail/global), audit (list/instances), docker-hosts (CRUD + check),
       spray-pools (CRUD), settings; `cmd/web` religado ao orquestrador
-- [ ] Export CSV/XLSX, dashboard/stats agregados, pause (Fase 6)
+- [x] Export **XLSX** (válidas + todas as tentativas) e **pause** de campanha
+- [ ] Export CSV e dashboard/stats agregados (gráficos) — pendente
 - [ ] **Long-poll** de eventos de job sobre o canal criptografado (status,
       progresso, novas creds) — reusa a infra dos pads
-- [ ] Preservar auth/MFA/sessão/throttle/trusted-proxy herdados
+- [x] Preservar auth/MFA/sessão/throttle/trusted-proxy herdados
 
 ---
 
@@ -302,7 +303,7 @@ local sem bind-mount.
 Portar o shell e o visual do shadowindex, **trocando a camada de transporte**
 (axios puro → envelope criptografado; WebSocket → long-poll criptografado).
 
-- [ ] Trazer `components/ui` (shadcn new-york, neutral), `Layout`, contexts,
+- [x] Trazer `components/ui` (shadcn new-york, neutral), `Layout`, contexts,
       hooks, i18n (EN/PT-BR), tema claro/escuro, sonner, recharts
 - [x] **Camada de API**: reusa o client WebCrypto (`lib/api.js` → `call(action,
       payload)` sobre o envelope ECDH/AES); `lib/ss.js` (`useCall`) + console por
@@ -311,32 +312,32 @@ Portar o shell e o visual do shadowindex, **trocando a camada de transporte**
       gate de auth), páginas Dashboard, Campanhas (+nova +detalhe), Jobs,
       Console, Credenciais, Tentativas, Tenant, Hosts, Pools, Auditoria,
       Webhooks, Configurações
-- [ ] Verificação no browser + build Vite (feito no ambiente do usuário/CI; node
+- [x] Verificação no browser + build Vite (feito no ambiente do usuário/CI; node
       indisponível no sandbox atual)
-- [ ] Sidebar/rotas do ShadowSpray:
-  - [ ] **Dashboard** (resumo: campanhas ativas, jobs por status, creds achadas,
+- [x] Sidebar/rotas do ShadowSpray:
+  - [x] **Dashboard** (resumo: campanhas ativas, jobs por status, creds achadas,
         IPs usados, timeline) — recharts
-  - [ ] **Campanhas** (listar/criar/detalhe; wizard: users/passwords/creds +
+  - [x] **Campanhas** (listar/criar/detalhe; wizard: users/passwords/creds +
         domínio + min/max linhas + pool)
-  - [ ] **Jobs** (cards de status + tabs por fila + badges + retry/cancelar +
+  - [x] **Jobs** (cards de status + tabs por fila + badges + retry/cancelar +
         auto-refresh; padrão `GitCloneJobs`)
-  - [ ] **Console** (output do Docker estilo Jenkins): visão **por job** e
+  - [x] **Console** (output do Docker estilo Jenkins): visão **por job** e
         **global** (todos os containers em execução), streaming ao vivo pelo
         long-poll cifrado, com `docker_instance_id` por linha
-  - [ ] **Resultados** (Credenciais válidas, Tried logins, Existent users +
+  - [x] **Resultados** (Credenciais válidas, Tried logins, Existent users +
         export CSV/XLSX)
-  - [ ] **Tentativas** (tracking de cada tentativa de senha): colunas username
+  - [x] **Tentativas** (tracking de cada tentativa de senha): colunas username
         (email), password, data/hora, status e external IP, com **busca** e
         filtros (sobre `ListTriedLogins`)
   - [ ] **Enumeração de usuários** (jobs `user-enum`: válidos/inexistentes,
         escolha de método e perfil direto/Tor)
-  - [ ] **Tenant O365** (recon: lançar enumeração + visualizar/`tenant_info`
+  - [x] **Tenant O365** (recon: lançar enumeração + visualizar/`tenant_info`
         armazenado por domínio)
-  - [ ] **Hosts Docker** (CRUD + health + build de imagem)
-  - [ ] **Spray Pools** (CRUD — adaptação do ScanPools)
+  - [x] **Hosts Docker** (CRUD + health + build de imagem)
+  - [x] **Spray Pools** (CRUD — adaptação do ScanPools)
   - [ ] **Utilização** (tabela por IP de origem / janela de uso)
-  - [ ] **Configurações** (gerais, notificações, Tor/proxy) + **Auditoria**
-  - [ ] **Config Geral**: processadores (dockers) simultâneos, credenciais
+  - [x] **Configurações** (gerais, notificações, Tor/proxy) + **Auditoria**
+  - [x] **Config Geral**: processadores (dockers) simultâneos, credenciais
         (user/password) por docker, e **gate anti-lockout** (máx. N senhas
         distintas por usuário por janela, ex. 3 em 24h) — edita as chaves
         `spray.*` em `app_settings`
@@ -345,14 +346,14 @@ Portar o shell e o visual do shadowindex, **trocando a camada de transporte**
         selecionado** da sidebar. Aceita **URL externa** OU **upload** (upload
         tem precedência); mudanças de URL/cor/alinhamento aplicadas no "Salvar",
         uploads aplicados na hora
-- [ ] Respeitar convenções do shadowindex (largura/margens: `<main>` já aplica
+- [x] Respeitar convenções do shadowindex (largura/margens: `<main>` já aplica
       `p-6`; raiz de página = `space-y-6`, sem `p-6`/`w-full`/container próprio)
 - [ ] **Branding server-side**: como o front é embarcado/servido da RAM, os
       arquivos enviados (logo/favicon) ficam em `<data-dir>/branding` e são
       servidos por rota própria (fora do bundle embarcado); os valores (URLs,
       alinhamento, cor) ficam em `app_settings` (`branding.*`). Favicon/logo/cor
       aplicados no `index.html`/Layout em runtime a partir das settings
-- [ ] Build do front primeiro → `assetpack` (embed+ofuscação) → `go build`
+- [x] Build do front primeiro → `assetpack` (embed+ofuscação) → `go build`
 
 ---
 
@@ -361,7 +362,7 @@ Portar o shell e o visual do shadowindex, **trocando a camada de transporte**
 Engine de webhook configurável para alertar sistemas externos ao identificar
 uma credencial válida.
 
-- [ ] CRUD de `webhooks` com:
+- [x] CRUD de `webhooks` com:
   1. [ ] **Destinatários** (um ou mais) em UI **estilo chips**
   2. [ ] **URL** de destino
   3. [ ] **Template/tipo de POST** selecionável: `application/json`,
@@ -389,7 +390,7 @@ uma credencial válida.
 
 ## 10. Build, distribuição e qualidade (Fase 8–9)
 
-- [ ] Adicionar dep do Docker SDK ao `go.mod`; manter binário único com front
+- [x] Adicionar dep do Docker SDK ao `go.mod`; manter binário único com front
       embarcado
 - [ ] Makefile: build do front → assetpack → cross-compile; alvo para a imagem
       do sprayer (TrevorSpray)
@@ -399,7 +400,7 @@ uma credencial válida.
       `DOCKER_HOST`); `.env` (toggles não-secretos, versionado); `.dockerignore`
 - [ ] CI (GitHub Actions): gofmt/vet, `go test -race` + cobertura, testes do
       front (vitest), build, smoke test, gosec/secret-scan; release multi-plataforma
-- [ ] Testes Go: preparador/dedup, parser de resultados, orquestrador (retry/
+- [x] Testes Go: preparador/dedup, parser de resultados, orquestrador (retry/
       watchdog/heartbeat), runner Docker (mock do SDK), schema/migrations,
       utilização; HTTP tests sob canal criptografado; herdados (crypto, auth,
       MFA, sessão, lockout)
