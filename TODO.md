@@ -73,7 +73,7 @@ Legend: `[x]` done · `[ ]` pending · `[~]` partial · `[!]` decisão/risco em 
 - [x] Removido o front-end de arquivos do NullOps (Browser/Editor/Viewer/Pads/
       Transfers/PublicUpload + libs); **mantido** o transporte cifrado
       (`lib/crypto.js`, `lib/api.js`, auth, i18n, componentes `ui/*`)
-- [ ] Limpar README/INSTALL/docs do NullOps
+- [x] README reescrito para ShadowSpray; [ ] INSTALL/docs restantes
 
 ### Adotar do o365spray (engine de spray) — a **portar para Go**
 - [ ] Lógica do `prepara.py`: normalização user→email por domínio, **dedup**
