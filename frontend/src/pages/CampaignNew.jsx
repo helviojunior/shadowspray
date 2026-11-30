@@ -114,6 +114,7 @@ export default function CampaignNew() {
   const userLists = (wordlists || []).filter((w) => w.Kind !== "passwords");
   const passLists = (wordlists || []).filter((w) => w.Kind === "passwords");
   const noWordlists = !(wordlists || []).length;
+  const clientDomains = ((clients || []).find((c) => c.GUID === f.client_guid)?.Domains) || [];
 
   return (
     <div className="space-y-6">
@@ -129,7 +130,7 @@ export default function CampaignNew() {
               onChange={(e) => {
                 const guid = e.target.value;
                 const c = (clients || []).find((x) => x.GUID === guid);
-                setF((p) => ({ ...p, client_guid: guid, domain: p.domain || (c?.Domains?.[0] || "") }));
+                setF((p) => ({ ...p, client_guid: guid, domain: c?.Domains?.[0] || "" }));
               }}
               required
             >
@@ -143,7 +144,16 @@ export default function CampaignNew() {
           </div>
           <div className="space-y-1.5">
             <Label>{t("common.domain")}</Label>
-            <Input value={f.domain} onChange={(e) => set("domain", e.target.value)} placeholder="empresa.com" />
+            <select
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:opacity-50"
+              value={f.domain}
+              onChange={(e) => set("domain", e.target.value)}
+              disabled={!clientDomains.length}
+              required
+            >
+              {!clientDomains.length && <option value="">{t("campaignNew.selectClientFirst")}</option>}
+              {clientDomains.map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
           </div>
           <div className="space-y-1.5">
             <Label>{t("campaignNew.mode")}</Label>

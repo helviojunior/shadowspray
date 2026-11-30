@@ -326,6 +326,13 @@ func IsNoiseDomain(d string) bool {
 	if strings.HasSuffix(d, ".microsoft") || d == "microsoft" || strings.HasPrefix(d, "microsoft.") {
 		return true
 	}
+	// Substring markers catch MS-infra variants that aren't a clean suffix match,
+	// e.g. "microsoftonline-p.com", "aadcdn.msftauth.net".
+	for _, m := range []string{"microsoftonline", "microsoftazuread", "msftauth", "msauth", "msidentity", "msftidentity", "msecnd", "aadcdn", "office365", "onmicrosoft", "windowsazure"} {
+		if strings.Contains(d, m) {
+			return true
+		}
+	}
 	for _, s := range msDomainSuffixes {
 		if d == s || strings.HasSuffix(d, "."+s) {
 			return true

@@ -7,5 +7,6 @@
   "waiting": "Aguardando saída…",
   "subtitleActive": "Saída ao vivo dos containers em execução agora",
   "allContainers": "Todos",
-  "noActive": "Nenhum container ativo"
+  "noActive": "Nenhum container ativo",
+  "containerFinished": "container finalizado"
 }

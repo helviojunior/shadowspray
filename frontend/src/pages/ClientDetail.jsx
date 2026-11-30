@@ -20,10 +20,12 @@ const MS_DOMAIN_SUFFIXES = [
   "azureedge.net", "azure-api.net", "azurefd.net", "azmap.dev", "bing.com", "skype.com",
   "trafficmanager.net", "cloudapp.net", "aadcdn.com", "measure.office.net",
 ];
+const MS_DOMAIN_MARKERS = ["microsoftonline", "microsoftazuread", "msftauth", "msauth", "msidentity", "msftidentity", "msecnd", "aadcdn", "office365", "onmicrosoft", "windowsazure"];
 function isNoiseDomain(d) {
   d = (d || "").toLowerCase().replace(/\.$/, "");
   if ([".json", ".xml", ".txt", ".html", ".htm", ".js", ".css"].some((t) => d.endsWith(t))) return true;
   if (d.endsWith(".microsoft") || d === "microsoft" || d.startsWith("microsoft.")) return true;
+  if (MS_DOMAIN_MARKERS.some((m) => d.includes(m))) return true;
   return MS_DOMAIN_SUFFIXES.some((s) => d === s || d.endsWith("." + s));
 }
 

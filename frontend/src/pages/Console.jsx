@@ -5,6 +5,9 @@ import { ansiToSpans } from "lib/ansi";
 import { PageHeader } from "components/common";
 import { cn } from "lib/utils";
 
+// Sentinel chunk for the synthetic "container finished" line (translated at render).
+const FINISHED_MARK = "\u0000finished";
+
 // Live Docker console: the aggregated output of the containers currently
 // running. A tab bar switches between "Todos" (all active containers) and a
 // single container (instance). Historical per-job output is NOT here — it lives
@@ -18,6 +21,7 @@ export default function Console() {
   const afterRef = useRef(0);
   const boxRef = useRef(null);
   const atBottomRef = useRef(true);
+  const prevInstances = useRef([]);
 
   // Poll the running-only global tail + the live instance list.
   useEffect(() => {
@@ -33,7 +37,19 @@ export default function Console() {
           afterRef.current = chunks[chunks.length - 1].ID;
           setLines((prev) => [...prev, ...chunks].slice(-5000));
         }
-        setInstances(insts || []);
+        const now = insts || [];
+        // A container that was running and is no longer listed has finished:
+        // append a synthetic "finished" marker as its last console line (the
+        // running-only tail drops a completed job's own final line).
+        const gone = prevInstances.current.filter((i) => !now.includes(i));
+        if (gone.length) {
+          setLines((prev) => [
+            ...prev,
+            ...gone.map((i) => ({ ID: `fin:${i}:${Date.now()}`, InstanceID: i, Stream: "finished", Chunk: FINISHED_MARK })),
+          ]);
+        }
+        prevInstances.current = now;
+        setInstances(now);
       } catch { /* transient */ }
     };
     tick();
@@ -59,7 +75,7 @@ export default function Console() {
   };
 
   const color = (stream) =>
-    stream === "stderr" ? "text-red-400" : stream === "system" ? "text-cyan-400" : "text-foreground/80";
+    stream === "finished" ? "text-emerald-400" : stream === "stderr" ? "text-red-400" : stream === "system" ? "text-cyan-400" : "text-foreground/80";
 
   const TabBtn = ({ id, label }) => (
     <button
@@ -98,7 +114,7 @@ export default function Console() {
           shown.map((l) => (
             <div key={l.ID} className={color(l.Stream)}>
               {tab === "all" && <span className="mr-2 text-fuchsia-400">[{(l.InstanceID || "----").slice(0, 8)}]</span>}
-              <span className="whitespace-pre-wrap">{ansiToSpans(l.Chunk)}</span>
+              <span className="whitespace-pre-wrap">{l.Chunk === FINISHED_MARK ? `✓ ${t("console.containerFinished")}` : ansiToSpans(l.Chunk)}</span>
             </div>
           ))
         )}

@@ -26,5 +26,6 @@
   "usersWordlists": "Wordlists de usuários",
   "passwordsWordlists": "Wordlists de senhas",
   "wordlistPlaceholder": "Buscar wordlists…",
-  "enumMethod": "Método de enumeração"
+  "enumMethod": "Método de enumeração",
+  "selectClientFirst": "Selecione um cliente primeiro"
 }

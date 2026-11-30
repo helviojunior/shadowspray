@@ -7,5 +7,6 @@
   "waiting": "Waiting for output…",
   "subtitleActive": "Live output of the containers running now",
   "allContainers": "All",
-  "noActive": "No active containers"
+  "noActive": "No active containers",
+  "containerFinished": "container finished"
 }
