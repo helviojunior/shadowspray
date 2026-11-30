@@ -627,12 +627,11 @@ func (a *API) createCampaign(p *req) (any, error) {
 		Status: spraydb.CampaignDraft, LineFmt: orDefault(p.LineFmt, prepare.DefaultLineFmt),
 		MinLines: defMin, MaxLines: defMax, MaxTries: orInt(p.MaxTries, 5),
 	}
-	if err := a.Store.CreateCampaign(camp); err != nil {
-		return nil, err
-	}
-
 	// Recon campaigns need no spray files: one job per domain.
 	if camp.Mode == spraydb.ModeTenantRecon {
+		if err := a.Store.CreateCampaign(camp); err != nil {
+			return nil, err
+		}
 		job := &spraydb.Job{CampaignID: camp.ID, Index: 0, TargetFile: "recon_" + camp.Domain}
 		if err := a.Store.CreateJobs([]*spraydb.Job{job}); err != nil {
 			return nil, err
@@ -666,18 +665,28 @@ func (a *API) createCampaign(p *req) (any, error) {
 		// Skip users already confirmed existent/non-existent by a prior enum.
 		in.SkipUser = a.Store.HasEnumVerdict
 	}
+	// Generate BEFORE creating the campaign so a run with nothing to test (every
+	// target already tried/known) is refused instead of creating an empty draft.
 	blocks, st, err := prepare.Generate(in, a.Store.ShouldSkipCombo, nil)
 	if err != nil {
 		return nil, badReq(err.Error())
+	}
+	if len(blocks) == 0 {
+		if st.Skipped > 0 {
+			return nil, badReq("todos os usuários da lista já foram testados — não há nada para executar nesta campanha")
+		}
+		return nil, badReq("nenhum usuário/credencial para testar")
+	}
+
+	if err := a.Store.CreateCampaign(camp); err != nil {
+		return nil, err
 	}
 	jobs := make([]*spraydb.Job, len(blocks))
 	for i, b := range blocks {
 		jobs[i] = &spraydb.Job{CampaignID: camp.ID, Index: b.Index, TargetFile: b.TargetFile, Content: strings.Join(b.Lines, "\n")}
 	}
-	if len(jobs) > 0 {
-		if err := a.Store.CreateJobs(jobs); err != nil {
-			return nil, err
-		}
+	if err := a.Store.CreateJobs(jobs); err != nil {
+		return nil, err
 	}
 	_ = a.Store.SetCampaignTotalJobs(camp.ID, len(jobs))
 	return map[string]any{"campaign": camp, "jobs": len(jobs), "stats": st}, nil
