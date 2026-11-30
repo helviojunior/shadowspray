@@ -6,11 +6,27 @@ import (
 	"testing"
 )
 
-func TestResolveDefaultIsInHome(t *testing.T) {
+func TestResolveDefaultIsCwd(t *testing.T) {
+	// Default (empty) resolves to the current working directory, not HOME.
+	d, err := Resolve("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cwd, _ := os.Getwd()
+	if d.Root != cwd {
+		t.Fatalf("default should be cwd %q, got %q", cwd, d.Root)
+	}
+	if !filepath.IsAbs(d.Root) {
+		t.Fatal("root not absolute")
+	}
+}
+
+func TestResolveHome(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	d, err := Resolve("")
+	// --home uses HomeDefault (~/.shadowspray).
+	d, err := Resolve(HomeDefault)
 	if err != nil {
 		t.Fatal(err)
 	}

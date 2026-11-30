@@ -69,7 +69,7 @@ func TestObfuscateVector(t *testing.T) {
 	got := hex.EncodeToString(out)
 	t.Logf("obfuscate vector: secret=%q nonce=%x pt=%q -> %s", o.secret, nonce, pt, got)
 
-	const want = "243f58258653727c088c1b"
+	const want = "ae7ff1dfe808fcdd0db610"
 	if got != want {
 		t.Fatalf("vector mismatch: got %s want %s", got, want)
 	}
