@@ -15,5 +15,8 @@
   "source": "Source",
   "lines": "Lines",
   "size": "Size",
-  "created": "Created"
+  "created": "Created",
+  "kind": "Type",
+  "kindUsers": "User Enumeration",
+  "kindPasswords": "Passwords"
 }

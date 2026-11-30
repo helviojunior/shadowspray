@@ -22,6 +22,7 @@ export default function Wordlists() {
   const { data, loading, reload } = useAsync(() => call("wordlist_list"), []);
   const [source, setSource] = useState("upload");
   const [name, setName] = useState("");
+  const [kind, setKind] = useState("users");
   const [url, setUrl] = useState("");
   const [content, setContent] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,9 +40,9 @@ export default function Wordlists() {
     e.preventDefault();
     setBusy(true); setErr("");
     try {
-      if (source === "url") await call("wordlist_create", { wordlist_name: name, source: "url", url });
-      else await call("wordlist_create", { wordlist_name: name, source: "upload", content });
-      setName(""); setUrl(""); setContent(""); if (fileRef.current) fileRef.current.value = "";
+      if (source === "url") await call("wordlist_create", { wordlist_name: name, wordlist_kind: kind, source: "url", url });
+      else await call("wordlist_create", { wordlist_name: name, wordlist_kind: kind, source: "upload", content });
+      setName(""); setUrl(""); setContent(""); setKind("users"); if (fileRef.current) fileRef.current.value = "";
       reload();
     } catch (e2) { setErr(e2.message || t("common.failed")); }
     finally { setBusy(false); }
@@ -67,8 +68,15 @@ export default function Wordlists() {
               <Button type="button" variant={source === "upload" ? "default" : "outline"} onClick={() => setSource("upload")}><Upload className="h-4 w-4" /> {t("wordlists.sourceUpload")}</Button>
               <Button type="button" variant={source === "url" ? "default" : "outline"} onClick={() => setSource("url")}><Link2 className="h-4 w-4" /> {t("wordlists.sourceUrl")}</Button>
             </div>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-4 lg:grid-cols-3">
               <div className="space-y-1.5"><Label>{t("common.name")}</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("wordlists.namePlaceholder")} required /></div>
+              <div className="space-y-1.5">
+                <Label>{t("wordlists.kind")}</Label>
+                <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={kind} onChange={(e) => setKind(e.target.value)}>
+                  <option value="users">{t("wordlists.kindUsers")}</option>
+                  <option value="passwords">{t("wordlists.kindPasswords")}</option>
+                </select>
+              </div>
               {source === "url" ? (
                 <div className="space-y-1.5"><Label>URL</Label><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://.../wordlist.txt" /></div>
               ) : (
@@ -99,6 +107,7 @@ export default function Wordlists() {
               empty={t("wordlists.empty")}
               columns={[
                 { key: "name", header: t("common.name"), render: (w) => <span className="inline-flex items-center gap-2 font-medium"><FileText className="h-4 w-4 text-muted-foreground" />{w.Name}</span> },
+                { key: "kind", header: t("wordlists.kind"), render: (w) => <Badge status={w.Kind === "passwords" ? "running" : "healthy"}>{w.Kind === "passwords" ? t("wordlists.kindPasswords") : t("wordlists.kindUsers")}</Badge> },
                 { key: "source", header: t("wordlists.source"), render: (w) => <Badge status={w.Source === "url" ? "running" : "completed"}>{w.Source}</Badge> },
                 { key: "lines", header: t("wordlists.lines"), render: (w) => w.Lines.toLocaleString() },
                 { key: "size", header: t("wordlists.size"), render: (w) => human(w.Size) },

@@ -101,10 +101,15 @@ type req struct {
 	Users     []string `json:"users"`
 	Passwords []string `json:"passwords"`
 	Creds     []string `json:"creds"`
-	// wordlist references (GUIDs) — campaign targets come from uploaded wordlists
-	UserWordlist  string `json:"user_wordlist"`
-	PassWordlist  string `json:"pass_wordlist"`
-	CredsWordlist string `json:"creds_wordlist"`
+	// wordlist references (GUIDs) — campaign targets come from uploaded wordlists.
+	// The plural arrays are the current form (one or more per field, filtered by
+	// mode); the singular fields remain for backward compatibility.
+	UserWordlist   string   `json:"user_wordlist"`
+	PassWordlist   string   `json:"pass_wordlist"`
+	CredsWordlist  string   `json:"creds_wordlist"`
+	UserWordlists  []string `json:"user_wordlists"`
+	PassWordlists  []string `json:"pass_wordlists"`
+	CredsWordlists []string `json:"creds_wordlists"`
 
 	// clients / recon
 	Domains    []string `json:"domains"`
@@ -133,6 +138,7 @@ type req struct {
 
 	// wordlist create
 	WordlistName string `json:"wordlist_name"`
+	WordlistKind string `json:"wordlist_kind"`
 	Source       string `json:"source"`
 	Content      string `json:"content"`
 
@@ -415,16 +421,20 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		if a.Wordlists == nil {
 			return nil, badReq("wordlists not available")
 		}
+		kind := p.WordlistKind
+		if kind != spraydb.WordlistPasswords {
+			kind = spraydb.WordlistUsers
+		}
 		if p.Source == spraydb.WordlistURL {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
-			w, err := a.Wordlists.CreateFromURL(ctx, p.WordlistName, p.URL)
+			w, err := a.Wordlists.CreateFromURL(ctx, p.WordlistName, kind, p.URL)
 			if err != nil {
 				return nil, badReq(err.Error())
 			}
 			return w, nil
 		}
-		w, err := a.Wordlists.CreateFromContent(p.WordlistName, []byte(p.Content))
+		w, err := a.Wordlists.CreateFromContent(p.WordlistName, kind, []byte(p.Content))
 		if err != nil {
 			return nil, badReq(err.Error())
 		}
@@ -560,14 +570,22 @@ func (a *API) createCampaign(p *req) (any, error) {
 	if err != nil {
 		return nil, badReq("selecione um cliente")
 	}
-	credsPerDocker := a.Store.SettingInt(spraydb.SettingCredsPerDocker, 50)
+	// Lines-per-container defaults come from General config, split by mode
+	// (user enumeration vs password spray). An explicit request value wins.
+	mode := orDefault(p.Mode, spraydb.ModeSpray)
+	minKey, maxKey := spraydb.SettingSprayMinLines, spraydb.SettingSprayMaxLines
+	if mode == spraydb.ModeUserEnum {
+		minKey, maxKey = spraydb.SettingUserEnumMinLines, spraydb.SettingUserEnumMaxLines
+	}
+	defMin := a.Store.SettingInt(minKey, a.Store.SettingInt(spraydb.SettingCredsPerDocker, 50))
+	defMax := a.Store.SettingInt(maxKey, a.Store.SettingInt(spraydb.SettingCredsPerDocker, 50))
 	camp := &spraydb.Campaign{
 		ClientID: client.ID,
-		Name:     p.Name, Mode: orDefault(p.Mode, spraydb.ModeSpray), Domain: p.Domain,
+		Name:     p.Name, Mode: mode, Domain: p.Domain,
 		Sprayer: orDefault(p.Sprayer, "trevorspray"), Method: p.Method,
 		Profile: orDefault(p.Profile, spraydb.ProfileFull), PoolID: p.PoolID,
 		Status: spraydb.CampaignDraft, LineFmt: orDefault(p.LineFmt, prepare.DefaultLineFmt),
-		MinLines: orInt(p.MinLines, credsPerDocker), MaxLines: orInt(p.MaxLines, credsPerDocker), MaxTries: orInt(p.MaxTries, 5),
+		MinLines: orInt(p.MinLines, defMin), MaxLines: orInt(p.MaxLines, defMax), MaxTries: orInt(p.MaxTries, 5),
 	}
 	if err := a.Store.CreateCampaign(camp); err != nil {
 		return nil, err
@@ -588,9 +606,15 @@ func (a *API) createCampaign(p *req) (any, error) {
 	passwords := append([]string{}, p.Passwords...)
 	creds := append([]string{}, p.Creds...)
 	if a.Wordlists != nil {
-		users = append(users, a.wordlistLines(p.UserWordlist)...)
-		passwords = append(passwords, a.wordlistLines(p.PassWordlist)...)
-		creds = append(creds, a.wordlistLines(p.CredsWordlist)...)
+		for _, g := range append([]string{p.UserWordlist}, p.UserWordlists...) {
+			users = append(users, a.wordlistLines(g)...)
+		}
+		for _, g := range append([]string{p.PassWordlist}, p.PassWordlists...) {
+			passwords = append(passwords, a.wordlistLines(g)...)
+		}
+		for _, g := range append([]string{p.CredsWordlist}, p.CredsWordlists...) {
+			creds = append(creds, a.wordlistLines(g)...)
+		}
 	}
 
 	blocks, st, err := prepare.Generate(prepare.Input{

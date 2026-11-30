@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { X } from "lucide-react";
 import { useCall } from "lib/ss";
 import { PageHeader, useAsync } from "components/common";
 import { Button } from "components/ui/button";
@@ -18,34 +19,70 @@ const PROFILES = [
   { v: "python-direto", label: "profileDirect" },
 ];
 
-function WordlistSelect({ lists, value, onChange }) {
-  const { t, tf } = useI18n();
+// Multi-select autocomplete: filter by typing, pick one or more wordlists
+// (shown as chips). `lists` is already filtered by the relevant kind.
+function MultiWordlistSelect({ lists, value, onChange, placeholder }) {
+  const { tf } = useI18n();
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    const h = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, []);
+  const byGuid = (g) => (lists || []).find((w) => w.GUID === g);
+  const selected = value.map(byGuid).filter(Boolean);
+  const matches = (lists || []).filter((w) => !value.includes(w.GUID) && w.Name.toLowerCase().includes(q.toLowerCase()));
+  const add = (g) => { onChange([...value, g]); setQ(""); };
+  const remove = (g) => onChange(value.filter((x) => x !== g));
+
   return (
-    <select
-      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    >
-      <option value="">{t("campaignNew.noneOption")}</option>
-      {(lists || []).map((w) => (
-        <option key={w.GUID} value={w.GUID}>
-          {w.Name} ({tf("campaignNew.lines", { n: (w.Lines || 0).toLocaleString() })})
-        </option>
-      ))}
-    </select>
+    <div className="relative" ref={ref}>
+      <div className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1.5" onClick={() => setOpen(true)}>
+        {selected.map((w) => (
+          <span key={w.GUID} className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary">
+            {w.Name}
+            <button type="button" onClick={(e) => { e.stopPropagation(); remove(w.GUID); }}><X className="h-3 w-3" /></button>
+          </span>
+        ))}
+        <input
+          className="min-w-[90px] flex-1 bg-transparent text-sm outline-none"
+          value={q}
+          onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+          onFocus={() => setOpen(true)}
+          placeholder={selected.length ? "" : placeholder}
+        />
+      </div>
+      {open && matches.length > 0 && (
+        <div className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-md border border-border bg-card p-1 shadow-xl">
+          {matches.map((w) => (
+            <button
+              type="button"
+              key={w.GUID}
+              onClick={() => add(w.GUID)}
+              className="flex w-full items-center justify-between gap-2 rounded px-2.5 py-1.5 text-left text-sm hover:bg-muted"
+            >
+              <span>{w.Name}</span>
+              <span className="text-xs text-muted-foreground">{tf("campaignNew.lines", { n: (w.Lines || 0).toLocaleString() })}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
 export default function CampaignNew() {
   const call = useCall();
   const navigate = useNavigate();
-  const { t, tf } = useI18n();
+  const { t } = useI18n();
   const { data: pools } = useAsync(() => call("pool_list"), []);
   const { data: clients } = useAsync(() => call("client_list"), []);
   const { data: wordlists } = useAsync(() => call("wordlist_list"), []);
   const [f, setF] = useState({
     name: "", client_guid: "", mode: "spray", domain: "", profile: "full", pool_id: 0,
-    min_lines: 50, max_lines: 50, user_wordlist: "", pass_wordlist: "", creds_wordlist: "",
+    user_wordlists: [], pass_wordlists: [],
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -57,8 +94,9 @@ export default function CampaignNew() {
     try {
       const res = await call("campaign_create", {
         name: f.name, client_guid: f.client_guid, mode: f.mode, domain: f.domain, profile: f.profile,
-        pool_id: Number(f.pool_id) || 0, min_lines: Number(f.min_lines), max_lines: Number(f.max_lines),
-        user_wordlist: f.user_wordlist, pass_wordlist: f.pass_wordlist, creds_wordlist: f.creds_wordlist,
+        pool_id: Number(f.pool_id) || 0,
+        user_wordlists: f.user_wordlists,
+        pass_wordlists: f.mode === "spray" ? f.pass_wordlists : [],
       });
       navigate(`/campaigns/${res.campaign.GUID}`);
     } catch (e2) {
@@ -68,7 +106,11 @@ export default function CampaignNew() {
     }
   };
 
-  const isSpray = f.mode !== "tenant-recon";
+  // Wordlist filter is conditioned on the campaign mode: user enumeration uses
+  // only user wordlists; password spray uses user + password wordlists.
+  const userLists = (wordlists || []).filter((w) => w.Kind !== "passwords");
+  const passLists = (wordlists || []).filter((w) => w.Kind === "passwords");
+  const noWordlists = !(wordlists || []).length;
 
   return (
     <div className="space-y-6">
@@ -119,31 +161,21 @@ export default function CampaignNew() {
               {(pools || []).map((p) => <option key={p.GUID} value={p.ID}>{p.Name}</option>)}
             </select>
           </div>
-          {isSpray && (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5"><Label>{t("campaignNew.minLines")}</Label><Input type="number" value={f.min_lines} onChange={(e) => set("min_lines", e.target.value)} /></div>
-              <div className="space-y-1.5"><Label>{t("campaignNew.maxLines")}</Label><Input type="number" value={f.max_lines} onChange={(e) => set("max_lines", e.target.value)} /></div>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label>{t("campaignNew.usersWordlists")}</Label>
+            <MultiWordlistSelect lists={userLists} value={f.user_wordlists} onChange={(v) => set("user_wordlists", v)} placeholder={t("campaignNew.wordlistPlaceholder")} />
+          </div>
+          {f.mode === "spray" && (
+            <div className="space-y-1.5">
+              <Label>{t("campaignNew.passwordsWordlists")}</Label>
+              <MultiWordlistSelect lists={passLists} value={f.pass_wordlists} onChange={(v) => set("pass_wordlists", v)} placeholder={t("campaignNew.wordlistPlaceholder")} />
             </div>
           )}
         </div>
-
-        {isSpray && (
-          <div className="grid gap-4 lg:grid-cols-3">
-            <div className="space-y-1.5">
-              <Label>{t("campaignNew.userWordlist")}</Label>
-              <WordlistSelect lists={wordlists} value={f.user_wordlist} onChange={(v) => set("user_wordlist", v)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>{t("campaignNew.passWordlist")}</Label>
-              <WordlistSelect lists={wordlists} value={f.pass_wordlist} onChange={(v) => set("pass_wordlist", v)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>{t("campaignNew.credsWordlist")}</Label>
-              <WordlistSelect lists={wordlists} value={f.creds_wordlist} onChange={(v) => set("creds_wordlist", v)} />
-            </div>
-          </div>
-        )}
-        {isSpray && !(wordlists || []).length && (
+        {noWordlists && (
           <p className="text-sm text-muted-foreground">
             {t("campaignNew.noWordlists")}<a className="underline" href="/resources/wordlists">{t("campaignNew.noWordlistsLink")}</a>.
           </p>

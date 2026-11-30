@@ -22,5 +22,8 @@
   "modeUserEnum": "Enumeração de usuários",
   "modeTenantRecon": "Recon de Tenant O365",
   "profileFull": "Full (Tor)",
-  "profileDirect": "Direto (sem Tor)"
+  "profileDirect": "Direto (sem Tor)",
+  "usersWordlists": "Wordlists de usuários",
+  "passwordsWordlists": "Wordlists de senhas",
+  "wordlistPlaceholder": "Buscar wordlists…"
 }

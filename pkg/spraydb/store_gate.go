@@ -15,6 +15,11 @@ const (
 	SettingPwdPerUserLimit = "spray.pwd_per_user_limit"
 	// SettingPwdPerUserWindowH is the anti-lockout window, in hours.
 	SettingPwdPerUserWindowH = "spray.pwd_per_user_window_hours"
+	// Per-container line counts, split by campaign mode (lines/docker).
+	SettingUserEnumMinLines = "spray.userenum_min_lines"
+	SettingUserEnumMaxLines = "spray.userenum_max_lines"
+	SettingSprayMinLines    = "spray.spray_min_lines"
+	SettingSprayMaxLines    = "spray.spray_max_lines"
 )
 
 // Default values for the General Config settings (used when unset).
@@ -23,6 +28,10 @@ var configDefaults = map[string]string{
 	SettingCredsPerDocker:    "50",
 	SettingPwdPerUserLimit:   "4",
 	SettingPwdPerUserWindowH: "24",
+	SettingUserEnumMinLines:  "50",
+	SettingUserEnumMaxLines:  "50",
+	SettingSprayMinLines:     "50",
+	SettingSprayMaxLines:     "50",
 }
 
 // ConfigDefault returns the built-in default for a config key ("" if none).

@@ -14,6 +14,12 @@ const (
 	WordlistURL    = "url"
 )
 
+// Wordlist kinds (what the list contains / which campaign mode it feeds).
+const (
+	WordlistUsers     = "users"     // usernames/emails — user enumeration & spray
+	WordlistPasswords = "passwords" // passwords — spray
+)
+
 // CreateWordlist inserts a wordlist's metadata.
 func (s *Store) CreateWordlist(w *Wordlist) error {
 	if w.GUID == "" {
@@ -25,10 +31,13 @@ func (s *Store) CreateWordlist(w *Wordlist) error {
 	if w.Source == "" {
 		w.Source = WordlistUpload
 	}
+	if w.Kind == "" {
+		w.Kind = WordlistUsers
+	}
 	res, err := s.db.Exec(`INSERT INTO wordlists
-		(guid, name, source, url, filename, lines, size, created_at)
-		VALUES (?,?,?,?,?,?,?,?)`,
-		w.GUID, w.Name, w.Source, w.URL, w.Filename, w.Lines, w.Size, w.CreatedAt.Unix())
+		(guid, name, kind, source, url, filename, lines, size, created_at)
+		VALUES (?,?,?,?,?,?,?,?,?)`,
+		w.GUID, w.Name, w.Kind, w.Source, w.URL, w.Filename, w.Lines, w.Size, w.CreatedAt.Unix())
 	if err != nil {
 		return err
 	}
@@ -36,13 +45,13 @@ func (s *Store) CreateWordlist(w *Wordlist) error {
 	return nil
 }
 
-const wordlistCols = `id, guid, name, source, url, filename, lines, size, created_at`
+const wordlistCols = `id, guid, name, kind, source, url, filename, lines, size, created_at`
 
 func scanWordlist(sc interface{ Scan(...any) error }) (*Wordlist, error) {
 	var w Wordlist
 	var url sql.NullString
 	var created int64
-	if err := sc.Scan(&w.ID, &w.GUID, &w.Name, &w.Source, &url, &w.Filename, &w.Lines, &w.Size, &created); err != nil {
+	if err := sc.Scan(&w.ID, &w.GUID, &w.Name, &w.Kind, &w.Source, &url, &w.Filename, &w.Lines, &w.Size, &created); err != nil {
 		return nil, err
 	}
 	w.URL = url.String

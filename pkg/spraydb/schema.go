@@ -174,6 +174,7 @@ CREATE TABLE IF NOT EXISTS wordlists (
 	id         INTEGER PRIMARY KEY AUTOINCREMENT,
 	guid       TEXT    NOT NULL UNIQUE,
 	name       TEXT    NOT NULL,
+	kind       TEXT    NOT NULL DEFAULT 'users',
 	source     TEXT    NOT NULL DEFAULT 'upload',
 	url        TEXT,
 	filename   TEXT    NOT NULL,
@@ -274,6 +275,7 @@ func migrate(db *sql.DB) {
 		`ALTER TABLE campaigns ADD COLUMN client_id INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE tenant_info ADD COLUMN sharepoint_url TEXT`,
 		`ALTER TABLE tenant_info ADD COLUMN spf TEXT`,
+		`ALTER TABLE wordlists ADD COLUMN kind TEXT NOT NULL DEFAULT 'users'`,
 	} {
 		_, _ = db.Exec(stmt)
 	}

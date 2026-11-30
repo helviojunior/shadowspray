@@ -26,7 +26,7 @@ func setup(t *testing.T) (*Manager, *spraydb.Store) {
 
 func TestCreateFromContentCountsLines(t *testing.T) {
 	m, s := setup(t)
-	w, err := m.CreateFromContent("users", []byte("a\nb\n\n  \nc\n"))
+	w, err := m.CreateFromContent("users", "users", []byte("a\nb\n\n  \nc\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestCreateFromURLAndAudit(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	w, err := m.CreateFromURL(context.Background(), "common-pw", srv.URL)
+	w, err := m.CreateFromURL(context.Background(), "common-pw", "passwords", srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestCreateFromURLAndAudit(t *testing.T) {
 
 func TestDeleteRemovesFileAndRow(t *testing.T) {
 	m, s := setup(t)
-	w, _ := m.CreateFromContent("x", []byte("a\n"))
+	w, _ := m.CreateFromContent("x", "users", []byte("a\n"))
 	if err := m.Delete(w.GUID); err != nil {
 		t.Fatal(err)
 	}

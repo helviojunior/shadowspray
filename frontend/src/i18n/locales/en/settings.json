@@ -18,5 +18,11 @@
   "lockoutDesc": "Limits how many distinct passwords are tested per user within a time window.",
   "pwdLimit": "Max. distinct passwords per user",
   "pwdLimitPlaceholder": "0 = disabled",
-  "pwdWindow": "Window (hours)"
+  "pwdWindow": "Window (hours)",
+  "linesPerContainer": "Lines per container",
+  "linesPerContainerDesc": "Default number of lines per container, split by campaign mode. Used when a campaign does not override them.",
+  "userEnum": "User enumeration",
+  "passwordSpray": "Password spray",
+  "minLines": "Min. lines/docker",
+  "maxLines": "Max. lines/docker"
 }

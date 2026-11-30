@@ -178,6 +178,7 @@ type Wordlist struct {
 	ID        int64
 	GUID      string
 	Name      string
+	Kind      string // WordlistUsers | WordlistPasswords
 	Source    string
 	URL       string // when Source == "url"
 	Filename  string // relative to the wordlists dir, e.g. "<guid>.txt"

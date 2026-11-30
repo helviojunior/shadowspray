@@ -50,14 +50,14 @@ func countLines(b []byte) int {
 	return n
 }
 
-// CreateFromContent saves uploaded content as a wordlist.
-func (m *Manager) CreateFromContent(name string, content []byte) (*spraydb.Wordlist, error) {
-	return m.save(name, spraydb.WordlistUpload, "", content)
+// CreateFromContent saves uploaded content as a wordlist of the given kind.
+func (m *Manager) CreateFromContent(name, kind string, content []byte) (*spraydb.Wordlist, error) {
+	return m.save(name, kind, spraydb.WordlistUpload, "", content)
 }
 
-// CreateFromURL downloads a URL and saves it as a wordlist. The download is
-// recorded in the external_calls audit trail.
-func (m *Manager) CreateFromURL(ctx context.Context, name, url string) (*spraydb.Wordlist, error) {
+// CreateFromURL downloads a URL and saves it as a wordlist of the given kind.
+// The download is recorded in the external_calls audit trail.
+func (m *Manager) CreateFromURL(ctx context.Context, name, kind, url string) (*spraydb.Wordlist, error) {
 	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
 		return nil, fmt.Errorf("url must be http(s)")
 	}
@@ -91,14 +91,14 @@ func (m *Manager) CreateFromURL(ctx context.Context, name, url string) (*spraydb
 	if status != http.StatusOK {
 		return nil, fmt.Errorf("download failed: status %d", status)
 	}
-	return m.save(name, spraydb.WordlistURL, url, content)
+	return m.save(name, kind, spraydb.WordlistURL, url, content)
 }
 
-func (m *Manager) save(name, source, url string, content []byte) (*spraydb.Wordlist, error) {
+func (m *Manager) save(name, kind, source, url string, content []byte) (*spraydb.Wordlist, error) {
 	if strings.TrimSpace(name) == "" {
 		return nil, fmt.Errorf("name is required")
 	}
-	w := &spraydb.Wordlist{Name: name, Source: source, URL: url}
+	w := &spraydb.Wordlist{Name: name, Kind: kind, Source: source, URL: url}
 	w.GUID = uuid.NewString()
 	w.Filename = w.GUID + ".txt"
 	w.Lines = countLines(content)

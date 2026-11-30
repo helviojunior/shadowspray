@@ -15,5 +15,8 @@
   "source": "Origem",
   "lines": "Linhas",
   "size": "Tamanho",
-  "created": "Criada"
+  "created": "Criada",
+  "kind": "Tipo",
+  "kindUsers": "Enumeração de usuários",
+  "kindPasswords": "Senhas"
 }

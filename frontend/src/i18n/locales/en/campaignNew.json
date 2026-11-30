@@ -22,5 +22,8 @@
   "modeUserEnum": "User enumeration",
   "modeTenantRecon": "O365 Tenant recon",
   "profileFull": "Full (Tor)",
-  "profileDirect": "Direct (no Tor)"
+  "profileDirect": "Direct (no Tor)",
+  "usersWordlists": "Users wordlists",
+  "passwordsWordlists": "Passwords wordlists",
+  "wordlistPlaceholder": "Search wordlists…"
 }

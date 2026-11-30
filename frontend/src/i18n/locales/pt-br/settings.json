@@ -18,5 +18,11 @@
   "lockoutDesc": "Limita quantas senhas distintas são testadas por usuário dentro de uma janela de tempo.",
   "pwdLimit": "Máx. senhas distintas por usuário",
   "pwdLimitPlaceholder": "0 = desativado",
-  "pwdWindow": "Janela (horas)"
+  "pwdWindow": "Janela (horas)",
+  "linesPerContainer": "Linhas por container",
+  "linesPerContainerDesc": "Número padrão de linhas por container, separado por modo de campanha. Usado quando a campanha não sobrescreve.",
+  "userEnum": "Enumeração de usuários",
+  "passwordSpray": "Password spray",
+  "minLines": "Mín. linhas/docker",
+  "maxLines": "Máx. linhas/docker"
 }

@@ -26,7 +26,6 @@ const menuStructure = [
   { id: "operacao", icon: Rocket, labelKey: "nav.operation", children: [
     { id: "campaigns", path: "/campaigns", labelKey: "nav.campaigns" },
     { id: "jobs", path: "/jobs", labelKey: "nav.jobs" },
-    { id: "console", path: "/console", labelKey: "nav.console" },
   ]},
   { id: "resultados", icon: KeyRound, labelKey: "nav.results", children: [
     { id: "credentials", path: "/credentials", labelKey: "nav.credentials" },
@@ -44,6 +43,7 @@ const menuStructure = [
     { id: "settings", path: "/settings", labelKey: "nav.settings" },
   ]},
   { id: "auditoria", icon: Radio, labelKey: "nav.audit", children: [
+    { id: "console", path: "/console", labelKey: "nav.console" },
     { id: "audit", path: "/audit", labelKey: "nav.externalCalls" },
   ]},
 ];
