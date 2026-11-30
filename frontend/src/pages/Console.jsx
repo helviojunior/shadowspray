@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useCall } from "lib/ss";
+import { ansiToSpans } from "lib/ansi";
 import { PageHeader } from "components/common";
 
 // Live Docker console (Jenkins style). Polls the encrypted long-tail: global by
@@ -74,7 +75,7 @@ export default function Console() {
           lines.map((l) => (
             <div key={l.ID} className={color(l.Stream)}>
               {!jobId && <span className="mr-2 text-fuchsia-400">[{(l.InstanceID || "----").slice(0, 8)}]</span>}
-              <span className="whitespace-pre-wrap">{l.Chunk}</span>
+              <span className="whitespace-pre-wrap">{ansiToSpans(l.Chunk)}</span>
             </div>
           ))
         )}
