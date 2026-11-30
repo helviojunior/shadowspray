@@ -10,7 +10,10 @@ import { Input } from "components/ui/input";
 import { Label } from "components/ui/label";
 import { Card, CardContent } from "components/ui/card";
 
-const EMPTY = { pool_name: "", simultaneous: 3, delay_min_ms: 100, delay_max_ms: 500, use_tor: true, proxy: "" };
+const EMPTY = {
+  pool_name: "", simultaneous: 1, delay_min_ms: 100, delay_max_ms: 500, use_tor: true, proxy: "",
+  spray_min_lines: 50, spray_max_lines: 50, enum_min_lines: 50, enum_max_lines: 50,
+};
 
 export default function Pools() {
   const call = useCall();
@@ -32,6 +35,8 @@ export default function Pools() {
         pool_name: f.pool_name, simultaneous: Number(f.simultaneous),
         delay_min_ms: Number(f.delay_min_ms), delay_max_ms: Number(f.delay_max_ms),
         use_tor: f.use_tor, proxy: f.proxy,
+        spray_min_lines: Number(f.spray_min_lines), spray_max_lines: Number(f.spray_max_lines),
+        enum_min_lines: Number(f.enum_min_lines), enum_max_lines: Number(f.enum_max_lines),
       });
       setF(EMPTY); setShowForm(false); reload();
     } finally { setBusy(false); }
@@ -64,6 +69,14 @@ export default function Pools() {
               <div className="space-y-1.5"><Label>{t("pools.delayMax")}</Label><Input type="number" value={f.delay_max_ms} onChange={(e) => set("delay_max_ms", e.target.value)} /></div>
               <div className="space-y-1.5 lg:col-span-3"><Label>{t("pools.externalProxy")}</Label><Input value={f.proxy} onChange={(e) => set("proxy", e.target.value)} /></div>
               <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" checked={f.use_tor} onChange={(e) => set("use_tor", e.target.checked)} /> {t("pools.useTor")}</label>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="space-y-1.5 sm:col-span-2 lg:col-span-4 text-sm font-medium text-muted-foreground">{t("pools.linesSpray")}</div>
+              <div className="space-y-1.5"><Label>{t("pools.sprayMin")}</Label><Input type="number" value={f.spray_min_lines} onChange={(e) => set("spray_min_lines", e.target.value)} /></div>
+              <div className="space-y-1.5"><Label>{t("pools.sprayMax")}</Label><Input type="number" value={f.spray_max_lines} onChange={(e) => set("spray_max_lines", e.target.value)} /></div>
+              <div className="space-y-1.5 sm:col-span-2 lg:col-span-4 text-sm font-medium text-muted-foreground">{t("pools.linesEnum")}</div>
+              <div className="space-y-1.5"><Label>{t("pools.enumMin")}</Label><Input type="number" value={f.enum_min_lines} onChange={(e) => set("enum_min_lines", e.target.value)} /></div>
+              <div className="space-y-1.5"><Label>{t("pools.enumMax")}</Label><Input type="number" value={f.enum_max_lines} onChange={(e) => set("enum_max_lines", e.target.value)} /></div>
             </div>
             <Button type="submit" loading={busy}><Plus className="h-4 w-4" /> {t("pools.addPool")}</Button>
           </form>

@@ -16,5 +16,11 @@
   "delay": "Delay (ms)",
   "tor": "Tor",
   "proxy": "Proxy",
-  "confirmRemove": "Remover o pool “{name}”?"
+  "confirmRemove": "Remover o pool “{name}”?",
+  "linesSpray": "Linhas por container — password spray",
+  "linesEnum": "Linhas por container — enumeração de usuários",
+  "sprayMin": "Spray mín. linhas/docker",
+  "sprayMax": "Spray máx. linhas/docker",
+  "enumMin": "Enum mín. linhas/docker",
+  "enumMax": "Enum máx. linhas/docker"
 }

@@ -127,14 +127,18 @@ type req struct {
 	Image     string `json:"image"`
 
 	// pool create
-	PoolName     string `json:"pool_name"`
-	Simultaneous int    `json:"simultaneous"`
-	DelayMin     int    `json:"delay_min_ms"`
-	DelayMax     int    `json:"delay_max_ms"`
-	UseTor       bool   `json:"use_tor"`
-	Proxy        string `json:"proxy"`
-	IncludeHosts string `json:"include_hosts"`
-	ExcludeHosts string `json:"exclude_hosts"`
+	PoolName      string `json:"pool_name"`
+	Simultaneous  int    `json:"simultaneous"`
+	DelayMin      int    `json:"delay_min_ms"`
+	DelayMax      int    `json:"delay_max_ms"`
+	UseTor        bool   `json:"use_tor"`
+	Proxy         string `json:"proxy"`
+	IncludeHosts  string `json:"include_hosts"`
+	ExcludeHosts  string `json:"exclude_hosts"`
+	SprayMinLines int    `json:"spray_min_lines"`
+	SprayMaxLines int    `json:"spray_max_lines"`
+	EnumMinLines  int    `json:"enum_min_lines"`
+	EnumMaxLines  int    `json:"enum_max_lines"`
 
 	// wordlist create
 	WordlistName string `json:"wordlist_name"`
@@ -405,7 +409,7 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 	case "pool_list":
 		return a.Store.ListSprayPools()
 	case "pool_create":
-		pool := &spraydb.SprayPool{Name: p.PoolName, Simultaneous: p.Simultaneous, DelayMinMS: p.DelayMin, DelayMaxMS: p.DelayMax, UseTor: p.UseTor, Proxy: p.Proxy, IncludeHosts: p.IncludeHosts, ExcludeHosts: p.ExcludeHosts}
+		pool := &spraydb.SprayPool{Name: p.PoolName, Simultaneous: p.Simultaneous, DelayMinMS: p.DelayMin, DelayMaxMS: p.DelayMax, UseTor: p.UseTor, Proxy: p.Proxy, IncludeHosts: p.IncludeHosts, ExcludeHosts: p.ExcludeHosts, SprayMinLines: p.SprayMinLines, SprayMaxLines: p.SprayMaxLines, EnumMinLines: p.EnumMinLines, EnumMaxLines: p.EnumMaxLines}
 		if err := a.Store.CreateSprayPool(pool); err != nil {
 			return nil, err
 		}
@@ -424,6 +428,8 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		pool.Name, pool.Simultaneous = p.PoolName, p.Simultaneous
 		pool.DelayMinMS, pool.DelayMaxMS, pool.UseTor, pool.Proxy = p.DelayMin, p.DelayMax, p.UseTor, p.Proxy
 		pool.IncludeHosts, pool.ExcludeHosts = p.IncludeHosts, p.ExcludeHosts
+		pool.SprayMinLines, pool.SprayMaxLines = p.SprayMinLines, p.SprayMaxLines
+		pool.EnumMinLines, pool.EnumMaxLines = p.EnumMinLines, p.EnumMaxLines
 		if err := a.Store.UpdateSprayPool(pool); err != nil {
 			return nil, err
 		}
@@ -590,22 +596,35 @@ func (a *API) createCampaign(p *req) (any, error) {
 	if err != nil {
 		return nil, badReq("selecione um cliente")
 	}
-	// Lines-per-container defaults come from General config, split by mode
-	// (user enumeration vs password spray). An explicit request value wins.
+	// Lines-per-container come from the campaign's worker pool, split by mode
+	// (user enumeration vs password spray). With no explicit pool, the default
+	// worker pool is used (and created if it does not exist yet) — there is no
+	// implicit pool.
 	mode := orDefault(p.Mode, spraydb.ModeSpray)
-	minKey, maxKey := spraydb.SettingSprayMinLines, spraydb.SettingSprayMaxLines
-	if mode == spraydb.ModeUserEnum {
-		minKey, maxKey = spraydb.SettingUserEnumMinLines, spraydb.SettingUserEnumMaxLines
+	pool, err := a.Store.GetSprayPool(p.PoolID)
+	if err != nil || p.PoolID == 0 {
+		pool, err = a.Store.EnsureDefaultPool()
+		if err != nil {
+			return nil, err
+		}
 	}
-	defMin := a.Store.SettingInt(minKey, a.Store.SettingInt(spraydb.SettingCredsPerDocker, 50))
-	defMax := a.Store.SettingInt(maxKey, a.Store.SettingInt(spraydb.SettingCredsPerDocker, 50))
+	defMin, defMax := pool.SprayMinLines, pool.SprayMaxLines
+	if mode == spraydb.ModeUserEnum {
+		defMin, defMax = pool.EnumMinLines, pool.EnumMaxLines
+	}
+	if defMin <= 0 {
+		defMin = 50
+	}
+	if defMax <= 0 {
+		defMax = defMin
+	}
 	camp := &spraydb.Campaign{
 		ClientID: client.ID,
 		Name:     p.Name, Mode: mode, Domain: p.Domain,
 		Sprayer: orDefault(p.Sprayer, "trevorspray"), Method: p.Method,
-		Profile: orDefault(p.Profile, spraydb.ProfileFull), PoolID: p.PoolID,
+		Profile: orDefault(p.Profile, spraydb.ProfileFull), PoolID: pool.ID,
 		Status: spraydb.CampaignDraft, LineFmt: orDefault(p.LineFmt, prepare.DefaultLineFmt),
-		MinLines: orInt(p.MinLines, defMin), MaxLines: orInt(p.MaxLines, defMax), MaxTries: orInt(p.MaxTries, 5),
+		MinLines: defMin, MaxLines: defMax, MaxTries: orInt(p.MaxTries, 5),
 	}
 	if err := a.Store.CreateCampaign(camp); err != nil {
 		return nil, err

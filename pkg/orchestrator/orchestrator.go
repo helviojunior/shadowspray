@@ -110,22 +110,19 @@ func (o *Orchestrator) RunCampaign(ctx context.Context, campaignID int64) error 
 	wg.Add(1)
 	go func() { defer wg.Done(); o.watchdog(wctx, camp) }()
 
-	// Concurrency: `pool.Simultaneous` worker slots per host, but the total number
-	// of containers running at once is globally capped by the General-config
-	// "simultaneous processors" (SettingMaxDockers) via a shared semaphore.
-	slots := pool.Simultaneous
-	if slots <= 0 {
-		slots = 1
-	}
-	maxDockers := o.store.SettingInt(spraydb.SettingMaxDockers, 5)
+	// Concurrency comes entirely from the pool: `pool.Simultaneous` is the total
+	// number of containers allowed to run at once (across all hosts), enforced by
+	// a shared semaphore. Workers block on it until a slot frees up.
+	maxDockers := pool.Simultaneous
 	if maxDockers < 1 {
 		maxDockers = 1
 	}
+	slots := maxDockers
 	sem := make(chan struct{}, maxDockers)
-	log.Info("campaign concurrency", "id", campaignID, "slots_per_host", slots, "hosts", len(hosts), "global_max", maxDockers)
+	log.Info("campaign concurrency", "id", campaignID, "pool", pool.Name, "simultaneous", maxDockers, "hosts", len(hosts))
 	o.campaignLog(campaignID, fmt.Sprintf(
-		"[orchestrator] concurrência: %d slot(s)/host × %d host(s), teto global %d container(s); %d job(s) na fila (cada job = 1 container)\n",
-		slots, len(hosts), maxDockers, camp.TotalJobs))
+		"[orchestrator] pool %q: %d container(s) simultâneo(s); %d job(s) na fila (cada job = 1 container)\n",
+		pool.Name, maxDockers, camp.TotalJobs))
 	for _, h := range hosts {
 		for i := 0; i < slots; i++ {
 			wg.Add(1)
@@ -434,11 +431,15 @@ func (o *Orchestrator) resolvePool(camp *spraydb.Campaign) *spraydb.SprayPool {
 			return p
 		}
 	}
-	// No explicit pool: default concurrency to the configured "simultaneous
-	// processors" so a plain campaign honours the General config.
+	// No explicit pool: use (creating if needed) the default worker pool. There
+	// is no implicit pool — every worker runs attached to a real pool row.
+	if p, err := o.store.EnsureDefaultPool(); err == nil && p != nil {
+		return p
+	}
 	return &spraydb.SprayPool{
-		Simultaneous: o.store.SettingInt(spraydb.SettingMaxDockers, 5),
-		UseTor:       camp.Profile == spraydb.ProfileFull,
+		Name: spraydb.DefaultPoolName, Simultaneous: 1,
+		SprayMinLines: 50, SprayMaxLines: 50, EnumMinLines: 50, EnumMaxLines: 50,
+		UseTor: camp.Profile == spraydb.ProfileFull,
 	}
 }
 

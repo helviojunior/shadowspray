@@ -144,6 +144,10 @@ CREATE TABLE IF NOT EXISTS spray_pools (
 	proxy         TEXT,
 	include_hosts TEXT,
 	exclude_hosts TEXT,
+	spray_min_lines INTEGER NOT NULL DEFAULT 50,
+	spray_max_lines INTEGER NOT NULL DEFAULT 50,
+	enum_min_lines  INTEGER NOT NULL DEFAULT 50,
+	enum_max_lines  INTEGER NOT NULL DEFAULT 50,
 	created_at    INTEGER NOT NULL
 );
 
@@ -276,6 +280,10 @@ func migrate(db *sql.DB) {
 		`ALTER TABLE tenant_info ADD COLUMN sharepoint_url TEXT`,
 		`ALTER TABLE tenant_info ADD COLUMN spf TEXT`,
 		`ALTER TABLE wordlists ADD COLUMN kind TEXT NOT NULL DEFAULT 'users'`,
+		`ALTER TABLE spray_pools ADD COLUMN spray_min_lines INTEGER NOT NULL DEFAULT 50`,
+		`ALTER TABLE spray_pools ADD COLUMN spray_max_lines INTEGER NOT NULL DEFAULT 50`,
+		`ALTER TABLE spray_pools ADD COLUMN enum_min_lines INTEGER NOT NULL DEFAULT 50`,
+		`ALTER TABLE spray_pools ADD COLUMN enum_max_lines INTEGER NOT NULL DEFAULT 50`,
 	} {
 		_, _ = db.Exec(stmt)
 	}

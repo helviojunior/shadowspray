@@ -121,10 +121,13 @@ func (s *Store) CreateSprayPool(p *SprayPool) error {
 	}
 	res, err := s.db.Exec(`INSERT INTO spray_pools
 		(guid, name, simultaneous, delay_min_ms, delay_max_ms, use_tor, proxy,
-		 include_hosts, exclude_hosts, created_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		 include_hosts, exclude_hosts, spray_min_lines, spray_max_lines,
+		 enum_min_lines, enum_max_lines, created_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		p.GUID, p.Name, p.Simultaneous, p.DelayMinMS, p.DelayMaxMS, b2i(p.UseTor),
-		p.Proxy, p.IncludeHosts, p.ExcludeHosts, p.CreatedAt.Unix())
+		p.Proxy, p.IncludeHosts, p.ExcludeHosts,
+		p.SprayMinLines, p.SprayMaxLines, p.EnumMinLines, p.EnumMaxLines,
+		p.CreatedAt.Unix())
 	if err != nil {
 		return err
 	}
@@ -133,7 +136,8 @@ func (s *Store) CreateSprayPool(p *SprayPool) error {
 }
 
 const poolCols = `id, guid, name, simultaneous, delay_min_ms, delay_max_ms,
-	use_tor, proxy, include_hosts, exclude_hosts, created_at`
+	use_tor, proxy, include_hosts, exclude_hosts,
+	spray_min_lines, spray_max_lines, enum_min_lines, enum_max_lines, created_at`
 
 func scanPool(sc interface{ Scan(...any) error }) (*SprayPool, error) {
 	var p SprayPool
@@ -141,7 +145,8 @@ func scanPool(sc interface{ Scan(...any) error }) (*SprayPool, error) {
 	var useTor int
 	var created int64
 	err := sc.Scan(&p.ID, &p.GUID, &p.Name, &p.Simultaneous, &p.DelayMinMS,
-		&p.DelayMaxMS, &useTor, &proxy, &inc, &exc, &created)
+		&p.DelayMaxMS, &useTor, &proxy, &inc, &exc,
+		&p.SprayMinLines, &p.SprayMaxLines, &p.EnumMinLines, &p.EnumMaxLines, &created)
 	if err != nil {
 		return nil, err
 	}
@@ -192,9 +197,11 @@ func (s *Store) GetSprayPoolByGUID(guid string) (*SprayPool, error) {
 // UpdateSprayPool updates a pool (by GUID).
 func (s *Store) UpdateSprayPool(p *SprayPool) error {
 	_, err := s.db.Exec(`UPDATE spray_pools SET name=?, simultaneous=?, delay_min_ms=?,
-		delay_max_ms=?, use_tor=?, proxy=?, include_hosts=?, exclude_hosts=? WHERE guid=?`,
+		delay_max_ms=?, use_tor=?, proxy=?, include_hosts=?, exclude_hosts=?,
+		spray_min_lines=?, spray_max_lines=?, enum_min_lines=?, enum_max_lines=? WHERE guid=?`,
 		p.Name, p.Simultaneous, p.DelayMinMS, p.DelayMaxMS, b2i(p.UseTor), p.Proxy,
-		p.IncludeHosts, p.ExcludeHosts, p.GUID)
+		p.IncludeHosts, p.ExcludeHosts,
+		p.SprayMinLines, p.SprayMaxLines, p.EnumMinLines, p.EnumMaxLines, p.GUID)
 	return err
 }
 
@@ -202,6 +209,39 @@ func (s *Store) UpdateSprayPool(p *SprayPool) error {
 func (s *Store) DeleteSprayPool(guid string) error {
 	_, err := s.db.Exec(`DELETE FROM spray_pools WHERE guid=?`, guid)
 	return err
+}
+
+// DefaultPoolName is the auto-created worker pool used when a campaign has no
+// explicit pool. A worker only ever runs attached to a real pool — there is no
+// implicit pool — so this row is ensured to exist.
+const DefaultPoolName = "default"
+
+// EnsureDefaultPool creates the default worker pool when no pool exists, and
+// returns it. Params: 1 simultaneous container, 50/50 lines per docker for both
+// spray and user enumeration.
+func (s *Store) EnsureDefaultPool() (*SprayPool, error) {
+	pools, err := s.ListSprayPools()
+	if err != nil {
+		return nil, err
+	}
+	if len(pools) > 0 {
+		// Prefer an existing pool literally named "default"; otherwise the first.
+		for _, p := range pools {
+			if p.Name == DefaultPoolName {
+				return p, nil
+			}
+		}
+		return pools[0], nil
+	}
+	p := &SprayPool{
+		Name: DefaultPoolName, Simultaneous: 1,
+		DelayMinMS: 100, DelayMaxMS: 500, UseTor: true,
+		SprayMinLines: 50, SprayMaxLines: 50, EnumMinLines: 50, EnumMaxLines: 50,
+	}
+	if err := s.CreateSprayPool(p); err != nil {
+		return nil, err
+	}
+	return p, nil
 }
 
 // --- Settings -------------------------------------------------------------

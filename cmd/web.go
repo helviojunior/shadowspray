@@ -149,7 +149,10 @@ func runWeb(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("spray database: %w", err)
 	}
 	defer sdb.Close()
-	sdb.LoadGateFromSettings() // apply the anti-lockout throttle from settings
+	sdb.LoadGateFromSettings()                         // apply the anti-lockout throttle from settings
+	if _, err := sdb.EnsureDefaultPool(); err != nil { // no implicit pools: ensure a default exists
+		log.Warn("could not ensure default worker pool", "err", err)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

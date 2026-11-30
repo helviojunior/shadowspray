@@ -248,5 +248,11 @@ type SprayPool struct {
 	Proxy        string // optional external proxy
 	IncludeHosts string // CSV of host GUIDs ("" = all enabled)
 	ExcludeHosts string
-	CreatedAt    time.Time
+	// Lines (credentials/users) per container, by campaign mode. The worker
+	// splits the target list into jobs of this size.
+	SprayMinLines int
+	SprayMaxLines int
+	EnumMinLines  int
+	EnumMaxLines  int
+	CreatedAt     time.Time
 }

@@ -10,14 +10,8 @@ import { Label } from "components/ui/label";
 import { Card, CardContent, CardHeader } from "components/ui/card";
 
 const KEYS = {
-  maxDockers: "spray.max_simultaneous_dockers",
-  credsPerDocker: "spray.creds_per_docker",
   pwdLimit: "spray.pwd_per_user_limit",
   pwdWindow: "spray.pwd_per_user_window_hours",
-  userEnumMin: "spray.userenum_min_lines",
-  userEnumMax: "spray.userenum_max_lines",
-  sprayMin: "spray.spray_min_lines",
-  sprayMax: "spray.spray_max_lines",
 };
 const B = {
   logoUrl: "branding.logo_url",
@@ -122,37 +116,6 @@ export default function SettingsPage() {
             <div className="flex items-center gap-2">
               <input type="color" value={b.sidebarColor} onChange={(e) => setBr("sidebarColor", e.target.value)} className="h-10 w-12 rounded border border-input bg-background" />
               <Input value={b.sidebarColor} onChange={(e) => setBr("sidebarColor", e.target.value)} className="max-w-[160px]" />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader><h2 className="font-semibold">{t("settings.execution")}</h2></CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5"><Label>{t("settings.maxDockers")}</Label><Input type="number" value={v.maxDockers} onChange={(e) => set("maxDockers", e.target.value)} /></div>
-          <div className="space-y-1.5"><Label>{t("settings.credsPerDocker")}</Label><Input type="number" value={v.credsPerDocker} onChange={(e) => set("credsPerDocker", e.target.value)} /></div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <h2 className="font-semibold">{t("settings.linesPerContainer")}</h2>
-          <p className="text-sm text-muted-foreground">{t("settings.linesPerContainerDesc")}</p>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div>
-            <div className="mb-2 text-sm font-medium">{t("settings.userEnum")}</div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5"><Label>{t("settings.minLines")}</Label><Input type="number" value={v.userEnumMin} onChange={(e) => set("userEnumMin", e.target.value)} /></div>
-              <div className="space-y-1.5"><Label>{t("settings.maxLines")}</Label><Input type="number" value={v.userEnumMax} onChange={(e) => set("userEnumMax", e.target.value)} /></div>
-            </div>
-          </div>
-          <div>
-            <div className="mb-2 text-sm font-medium">{t("settings.passwordSpray")}</div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5"><Label>{t("settings.minLines")}</Label><Input type="number" value={v.sprayMin} onChange={(e) => set("sprayMin", e.target.value)} /></div>
-              <div className="space-y-1.5"><Label>{t("settings.maxLines")}</Label><Input type="number" value={v.sprayMax} onChange={(e) => set("sprayMax", e.target.value)} /></div>
             </div>
           </div>
         </CardContent>

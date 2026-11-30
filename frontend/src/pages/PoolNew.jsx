@@ -13,7 +13,10 @@ export default function PoolNew() {
   const navigate = useNavigate();
   const { guid } = useParams();
   const editing = !!guid;
-  const [f, setF] = useState({ pool_name: "", simultaneous: 3, delay_min_ms: 100, delay_max_ms: 500, use_tor: true, proxy: "" });
+  const [f, setF] = useState({
+    pool_name: "", simultaneous: 1, delay_min_ms: 100, delay_max_ms: 500, use_tor: true, proxy: "",
+    spray_min_lines: 50, spray_max_lines: 50, enum_min_lines: 50, enum_max_lines: 50,
+  });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
@@ -23,6 +26,8 @@ export default function PoolNew() {
     call("pool_get", { guid }).then((p) => setF({
       pool_name: p.Name, simultaneous: p.Simultaneous, delay_min_ms: p.DelayMinMS,
       delay_max_ms: p.DelayMaxMS, use_tor: p.UseTor, proxy: p.Proxy || "",
+      spray_min_lines: p.SprayMinLines, spray_max_lines: p.SprayMaxLines,
+      enum_min_lines: p.EnumMinLines, enum_max_lines: p.EnumMaxLines,
     })).catch((e) => setErr(e.message));
   }, [editing, guid, call]);
 
@@ -34,6 +39,8 @@ export default function PoolNew() {
         guid, pool_name: f.pool_name, simultaneous: Number(f.simultaneous),
         delay_min_ms: Number(f.delay_min_ms), delay_max_ms: Number(f.delay_max_ms),
         use_tor: f.use_tor, proxy: f.proxy,
+        spray_min_lines: Number(f.spray_min_lines), spray_max_lines: Number(f.spray_max_lines),
+        enum_min_lines: Number(f.enum_min_lines), enum_max_lines: Number(f.enum_max_lines),
       });
       navigate("/pools");
     } catch (e2) { setErr(e2.message || t("common.failed")); }
@@ -51,6 +58,10 @@ export default function PoolNew() {
           <div className="space-y-1.5"><Label>{t("poolNew.delayMin")}</Label><Input type="number" value={f.delay_min_ms} onChange={(e) => set("delay_min_ms", e.target.value)} /></div>
           <div className="space-y-1.5"><Label>{t("poolNew.delayMax")}</Label><Input type="number" value={f.delay_max_ms} onChange={(e) => set("delay_max_ms", e.target.value)} /></div>
           <div className="space-y-1.5 sm:col-span-2"><Label>{t("poolNew.externalProxy")}</Label><Input value={f.proxy} onChange={(e) => set("proxy", e.target.value)} /></div>
+          <div className="space-y-1.5"><Label>{t("pools.sprayMin")}</Label><Input type="number" value={f.spray_min_lines} onChange={(e) => set("spray_min_lines", e.target.value)} /></div>
+          <div className="space-y-1.5"><Label>{t("pools.sprayMax")}</Label><Input type="number" value={f.spray_max_lines} onChange={(e) => set("spray_max_lines", e.target.value)} /></div>
+          <div className="space-y-1.5"><Label>{t("pools.enumMin")}</Label><Input type="number" value={f.enum_min_lines} onChange={(e) => set("enum_min_lines", e.target.value)} /></div>
+          <div className="space-y-1.5"><Label>{t("pools.enumMax")}</Label><Input type="number" value={f.enum_max_lines} onChange={(e) => set("enum_max_lines", e.target.value)} /></div>
         </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.use_tor} onChange={(e) => set("use_tor", e.target.checked)} /> {t("poolNew.useTor")}</label>
         <div className="flex gap-2">

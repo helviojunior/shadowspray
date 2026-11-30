@@ -14,7 +14,7 @@
   "wordlists": "Wordlists",
   "config": "Configuração",
   "docker": "Docker",
-  "pools": "Spray Pools",
+  "pools": "Worker Pools",
   "webhooks": "Webhooks",
   "settings": "Geral",
   "audit": "Auditoria",
