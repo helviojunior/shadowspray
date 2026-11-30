@@ -1,0 +1,282 @@
+# TODO — ShadowSpray (`shadowspray`)
+
+Orquestrador de **Password Spray** para testes autorizados. Backend 100% Go,
+banco único em SQLite, front-end no padrão **ShadowIndex**, canal `/api` com
+criptografia de payload adicional (além do TLS).
+
+Este projeto é um **fork do NullOps** (gerenciador de arquivos web em Go): a
+infraestrutura de base é reaproveitada, as features de arquivo são descartadas,
+a **engine de spray** vem do `o365spray` e a **engenharia de trabalho + UI**
+vêm do `shadowindex`.
+
+Legend: `[x]` done · `[ ]` pending · `[~]` partial · `[!]` decisão/risco em aberto
+
+---
+
+## 0. Objetivo e escopo
+
+- Orquestrar password spraying de forma distribuída, resiliente e auditável,
+  para engajamentos **autorizados**.
+- Banco **único em SQLite** guardando tudo: auth/sessões + controle de spray
+  (campanhas, jobs, filas) + resultados (credenciais, tentativas).
+- Tela para configurar **hosts Docker** (local via socket ou remoto via tcp/http)
+  e distribuir os jobs entre eles (**pool de múltiplos hosts**).
+- Reproduzir a engenharia de spray do `o365spray`: separação dos alvos em
+  arquivos pequenos (jobs), execução em container Docker, rotação de IP de
+  origem (Tor), retentativas, detecção de lockout, dedup e parsing de resultados.
+- **Fora de escopo:** todo o gerenciador de arquivos do NullOps (upload/download,
+  editor, pads, share links, navegação de diretórios).
+
+### Decisões de arquitetura (confirmadas)
+
+- [x] **Sprayer plugável** — orquestrador agnóstico; imagem/comando do container
+      configuráveis. **TrevorSpray é o 1º plugin** (reusa a imagem do o365spray).
+- [x] **Pool de múltiplos hosts Docker** — cadastro de N hosts (local + remotos);
+      o orquestrador distribui jobs/concorrência entre eles (equivalente aos
+      múltiplos agentes do Jenkins; maximiza diversidade de IP de origem).
+- [x] **Tor no container por padrão** + proxy externo opcional por pool;
+      captura o exit-IP p/ o relatório de utilização.
+- [x] **Live updates por long-poll sobre o canal `/api` criptografado** (reusa o
+      mecanismo dos *pads* do NullOps; nada de WebSocket puro — atende 100% o
+      requisito de payload criptografado).
+- [x] **Sem bind-mount (fsmount) nos containers** — os arquivos de spray (entrada)
+      e os resultados (saída) trafegam **pela API Docker** (`CopyToContainer` /
+      `CopyFromContainer`, stream tar). Vale para host local e remoto por
+      igual; o orquestrador nunca depende de FS compartilhado com o host Docker.
+
+---
+
+## 1. Herança — o que vem de cada projeto
+
+### Reaproveitar do NullOps (base atual)  `[x]` = já existe e serve
+- [x] CLI em cobra (`cmd/`), layout `main.go`/`cmd`/`internal`/`pkg`, Makefile
+      com build local e cross-compile (Windows/Linux/macOS; amd64/386/arm64)
+- [x] **Canal `/api` criptografado**: ECDH P-256 → HKDF-SHA256 → AES-256-GCM,
+      uma chave por sessão (`pkg/crypto`, `pkg/api`) — **requisito #3**
+- [x] **Auth**: scrypt, MFA/TOTP (RFC 6238), throttling por IP, sessões em SQLite
+      (SHA-256 do id, chave AES embrulhada, `CryptoKey` não-extraível no browser),
+      re-checagem de conta por request (`pkg/auth`, `pkg/session`)
+- [x] HTTPS por padrão + ACME/Let's Encrypt; `create-tls`, `add-user`,
+      `list-users`/`del-user`/`sessions`/`mfa-qr` (`pkg/tlsutil`, `cmd/`)
+- [x] **SQLite puro-Go** (`modernc.org/sqlite`) — **requisito #5**
+- [x] **Embed + ofuscação do front servido da RAM** (zip + AES-256-GCM,
+      `tools/assetpack`, `pkg/assets`), chave por build (`build/.pepper`)
+- [x] Headers de segurança (CSP sem inline), trusted-proxy, audit log, verbosity
+- [x] Long-poll sobre canal criptografado (padrão dos *pads*) — **modelo p/ live updates**
+
+### Descartar do NullOps  `[ ]` = remover
+- [ ] Remover `pkg/fileops`, `pkg/pads`, `pkg/sharelink`, `pkg/uploadreq`,
+      `pkg/pathref` e as rotas de arquivo em `pkg/server` (`pads.go`,
+      `share.go`, `uploadreq.go`, `pathrefs.go`)
+- [ ] Remover o front-end atual (`frontend/`, estilo NullOps) por completo
+- [ ] Remover `senders/`, `examples/` e `cmd/web` flags de arquivo
+      (`--root`, `--readonly` de FS, `--allow-ext`, `--max-upload`, etc.)
+- [ ] Limpar README/INSTALL/docs do NullOps
+
+### Adotar do o365spray (engine de spray) — a **portar para Go**
+- [ ] Lógica do `prepara.py`: normalização user→email por domínio, **dedup**
+      contra o banco (pular cred já achada <30d, usuário inexistente, combo já
+      tentado), split em arquivos randômicos (`--min-lines`/`--max-lines`)
+- [ ] Runner Docker: build/run da imagem, mount do workdir, UID/GID passthrough,
+      `-up <arquivo>`, captura de stdout/arquivos de resultado
+- [ ] **Tor + proxychains** no container (rotação de IP, captura do exit-IP)
+- [ ] Retentativas com backoff + **detecção de lockout** ("accounts appear to be
+      locked"), contador de `attempt`
+- [ ] Parsing: `existent_users` / `tried_logins` / `valid_logins` → tabelas
+- [ ] Relatório de **utilização por IP de origem**
+- [ ] Schema `spray` / `credentials` / `tried_logins` (Postgres → **SQLite**)
+- [ ] Dockerfile da imagem trevorspray (reaproveitar `o365spray/Dockerfile` +
+      `run.sh` como asset/receita do plugin)
+
+### Adotar do shadowindex (UI + engenharia de trabalho)
+- [ ] Stack de front: React 19 + CRA/craco + **shadcn/ui** (new-york, neutral) +
+      Tailwind + radix + lucide + react-router v7 + axios + **i18n EN/PT-BR** +
+      sonner + recharts
+- [ ] `Layout` com sidebar agrupada, Dashboard, páginas de **Jobs** (cards de
+      status + tabs por fila + badges + auto-refresh)
+- [ ] **Padrão de worker**: singleton DB-polled, tabela de jobs com status
+      (pending/running/completed/failed/cancelled), **heartbeat + watchdog** que
+      reenfileira órfãos, `max_attempts`, progresso incremental
+- [ ] Conceito de **ScanPool** (concorrência simultânea, delays min/max,
+      include/exclude) → adaptado p/ **Spray Pool**
+
+---
+
+## 2. Rebrand (Fase 0)
+
+- [ ] Módulo Go `github.com/helviojunior/nullops` → `.../shadowspray`
+- [ ] Binário e comando `nullops` → `shadowspray`; `--data-dir` → `~/.shadowspray`
+      (`%USERPROFILE%\.shadowspray` no Windows), DB `shadowspray.db`
+- [ ] Título/branding "NullOps - Web Resource Manager" → "ShadowSpray"
+- [ ] ASCII logo (`internal/ascii`), README, INSTALL, LICENSE headers, CI badges
+- [ ] Ajustar subcomandos: manter `create-tls`, `add-user`/`users`/`sessions`/
+      `mfa-qr`, `web`, `version`; remover flags de FS
+
+---
+
+## 3. Modelo de dados — SQLite único (Fase 1)
+
+Portar o schema do o365spray (Postgres) + tabelas de orquestração. Timestamps em
+UTC (TEXT ISO-8601 ou INTEGER epoch), PKs `INTEGER PRIMARY KEY AUTOINCREMENT`,
+concorrência via transações/`busy_timeout` (WAL ligado).
+
+- [ ] **Auth/infra** (herdado): `users`, `sessions`, settings
+- [ ] `campaigns` — uma campanha de spray (= "build"): nome, domínio, formato de
+      linha, min/max linhas, concorrência, pool, janela de execução, criado_por,
+      status, timestamps
+- [ ] `targets` — insumos da campanha: listas de users, passwords, credentials
+      (ou referência a arquivos importados)
+- [ ] `spray_files` / `jobs` — cada arquivo de spray é um **job**: campanha,
+      índice, caminho/conteúdo, status, attempt, host atribuído, started_at,
+      ended_at, src_ip, is_tor_ip, heartbeat_at, erro
+- [ ] `credentials` — creds válidas achadas (build, domain, username, password,
+      ip, created_at) — índice único + lookup
+- [ ] `tried_logins` — tentativas (build, domain, username, password, ip, status)
+      — índices de dedup + lookup
+- [ ] `docker_hosts` — hosts Docker cadastrados (nome, tipo local/remoto, endpoint
+      socket/tcp/http, TLS client certs, status/health, habilitado)
+- [ ] `spray_pools` — pool: concorrência simultânea, delay min/max, Tor on/off,
+      proxy opcional, include/exclude de hosts
+- [ ] `notifications` — config de webhooks (Discord/Attendant-like)
+- [ ] `audit` / `utilization view` — relatório por IP de origem
+- [ ] Migrations idempotentes no startup (equivalente ao `ensure_schema`)
+
+---
+
+## 4. Engine de spray em Go (Fase 2)
+
+- [ ] **Preparador** (port do `prepara.py`): ler users/passwords/credentials,
+      normalizar emails por domínio, dedup contra o banco (regras: cred <30d,
+      usuário inexistente, combo já tentado exceto lockout), gerar N blocos
+      randômicos (min/max linhas) → persistir como jobs
+- [ ] **Abstração de sprayer plugável**: interface `Sprayer` (imagem, args,
+      contrato de entrada `-up <file>`, contrato de saída: arquivos
+      `valid_logins`/`tried_logins`/`existent_users` + `trevorspray.log`)
+  - [ ] Plugin **TrevorSpray** (default) — imagem do o365spray
+- [ ] **Docker runner via SDK oficial** (`github.com/docker/docker/client`):
+      criar/rodar container, UID/GID, env, remover container — suportando
+      endpoint **local (unix socket)** e **remoto (tcp/http, com TLS)**
+  - [ ] **Sem bind-mount**: injetar os arquivos de spray no container com
+        `CopyToContainer` (tar) antes do start; recuperar os resultados com
+        `CopyFromContainer` (tar) após o término. Coletar o log via
+        `ContainerLogs`. Nada escrito no FS do host Docker.
+- [ ] **Tor/proxychains** dentro do container (receita do `run.sh`); capturar
+      exit-IP (`tor_info.json`); proxy externo opcional por pool
+- [ ] **Parser de resultados** → gravar `credentials` / `tried_logins`; detectar
+      `valid_logins` e disparar notificação
+- [ ] **Detecção de lockout** ("Do you want to continue this spray"/locked) →
+      marcar job p/ retry
+- [ ] **Relatório de utilização** por IP de origem (equivalente ao
+      `spray_ctrl.py utilization`)
+
+---
+
+## 5. Orquestrador nativo (Fase 3) — substitui o Jenkinsfile
+
+- [ ] **Worker pool** DB-polled (padrão shadowindex): puxa jobs `pending`,
+      respeita a concorrência do pool e distribui entre os `docker_hosts`
+      habilitados (round-robin/health-aware)
+- [ ] **Retentativas**: `attempt++` com backoff (base + incremento por tentativa,
+      como o `sleep(30*2 + 30*n)` do Jenkins), `max_attempts` (default ~5)
+- [ ] **Heartbeat + watchdog**: reconcilia jobs `running` sem heartbeat (crash/
+      reboot) ou presos além do tempo máximo → reenfileira `pending`
+- [ ] Ciclo start→run→parse→end gravando no banco (equivalente a
+      `spray_ctrl.py start/end` + `import_creds.py`, mas tudo em Go/SQLite)
+- [ ] Controle de campanha: iniciar/pausar/cancelar; agregação final
+      (existent_users/tried_logins/valid_logins + exec_info)
+- [ ] Encerramento gracioso (sinais) parando containers em voo (como `tini`/trap)
+
+---
+
+## 6. Gestão de hosts Docker e pools (Fase 4)
+
+- [ ] CRUD de `docker_hosts` (local socket / remoto tcp/http + TLS client)
+- [ ] **Health-check** de cada host (ping ao daemon, versão, imagem disponível),
+      status ao vivo na UI
+- [ ] Build/garantia da imagem do sprayer em cada host (com cache/"fresh <24h"
+      como no Jenkins) antes de atribuir jobs
+- [ ] CRUD de `spray_pools` (concorrência, delays, Tor, proxy, include/exclude
+      de hosts) — adaptação do ScanPool do shadowindex
+
+---
+
+## 7. API criptografada + endpoints (Fase 5)
+
+- [ ] Manter handshake ECDH + envelope AES-GCM; **todas** as rotas de dados sob
+      `/api` criptografado
+- [ ] Endpoints REST (dentro do envelope): campanhas (CRUD + start/pause/cancel),
+      jobs (listar/filtrar/retry/cancelar), resultados (credentials/tried/valid +
+      export), docker-hosts (CRUD + health), spray-pools (CRUD), settings,
+      notifications, dashboard/stats, utilização
+- [ ] **Long-poll** de eventos de job sobre o canal criptografado (status,
+      progresso, novas creds) — reusa a infra dos pads
+- [ ] Preservar auth/MFA/sessão/throttle/trusted-proxy herdados
+
+---
+
+## 8. Front-end estilo ShadowIndex (Fase 6)
+
+Portar o shell e o visual do shadowindex, **trocando a camada de transporte**
+(axios puro → envelope criptografado; WebSocket → long-poll criptografado).
+
+- [ ] Trazer `components/ui` (shadcn new-york, neutral), `Layout`, contexts,
+      hooks, i18n (EN/PT-BR), tema claro/escuro, sonner, recharts
+- [ ] **Camada de API**: wrapper que cifra/decifra o payload (reusa o client JS
+      WebCrypto do NullOps) por baixo do axios; adaptar `useWebSocket` → hook de
+      **long-poll** criptografado p/ live updates
+- [ ] Sidebar/rotas do ShadowSpray:
+  - [ ] **Dashboard** (resumo: campanhas ativas, jobs por status, creds achadas,
+        IPs usados, timeline) — recharts
+  - [ ] **Campanhas** (listar/criar/detalhe; wizard: users/passwords/creds +
+        domínio + min/max linhas + pool)
+  - [ ] **Jobs** (cards de status + tabs por fila + badges + retry/cancelar +
+        auto-refresh; padrão `GitCloneJobs`)
+  - [ ] **Resultados** (Credenciais válidas, Tried logins, Existent users +
+        export CSV/XLSX)
+  - [ ] **Hosts Docker** (CRUD + health + build de imagem)
+  - [ ] **Spray Pools** (CRUD — adaptação do ScanPools)
+  - [ ] **Utilização** (tabela por IP de origem / janela de uso)
+  - [ ] **Configurações** (gerais, notificações, Tor/proxy) + **Auditoria**
+- [ ] Respeitar convenções do shadowindex (largura/margens: `<main>` já aplica
+      `p-6`; raiz de página = `space-y-6`, sem `p-6`/`w-full`/container próprio)
+- [ ] Build do front primeiro → `assetpack` (embed+ofuscação) → `go build`
+
+---
+
+## 9. Notificações (Fase 7)
+
+- [ ] Webhook ao achar credencial válida (Discord-like `payload_json` + imagem,
+      e/ou API "Attendant"-like) — port de `attendant_send.py`/credfound
+- [ ] Resumo final da campanha (exec_info + valid_logins)
+- [ ] Config por campanha/global; segredos só em settings (nunca em CLI)
+
+---
+
+## 10. Build, distribuição e qualidade (Fase 8–9)
+
+- [ ] Adicionar dep do Docker SDK ao `go.mod`; manter binário único com front
+      embarcado
+- [ ] Makefile: build do front → assetpack → cross-compile; alvo para a imagem
+      do sprayer (TrevorSpray)
+- [ ] CI (GitHub Actions): gofmt/vet, `go test -race` + cobertura, testes do
+      front (vitest), build, smoke test, gosec/secret-scan; release multi-plataforma
+- [ ] Testes Go: preparador/dedup, parser de resultados, orquestrador (retry/
+      watchdog/heartbeat), runner Docker (mock do SDK), schema/migrations,
+      utilização; HTTP tests sob canal criptografado; herdados (crypto, auth,
+      MFA, sessão, lockout)
+- [ ] Testes de front: camada de cripto/envelope, long-poll, rotas, filtros de job
+- [ ] Validação ponta-a-ponta no browser (login, criar campanha, rodar contra um
+      host Docker de teste, ver jobs/resultados ao vivo, i18n, sem erros de console)
+
+---
+
+## 11. Riscos / decisões em aberto `[!]`
+
+- [!] Imagem do sprayer precisa estar **presente em cada host Docker remoto**
+      (build remoto vs. registry): definir estratégia de distribuição da imagem
+- [!] Execução Tor em cada job adiciona ~120s de bootstrap: avaliar container Tor
+      persistente por host vs. por job
+- [!] Legalidade/ética: deixar explícito no README e na UI que é ferramenta para
+      **testes autorizados**; trilha de auditoria obrigatória
+- [!] Confirmar versão/licença do TrevorSpray e compatibilidade do contrato de
+      saída (nomes de arquivos) usados pelo parser
