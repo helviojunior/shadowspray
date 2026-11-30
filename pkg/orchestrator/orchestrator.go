@@ -39,9 +39,10 @@ func DefaultConfig() Config {
 	}
 }
 
-// Notifier is told when a credential is found (wired to the webhook engine).
+// Notifier is told about campaign events (wired to the webhook engine).
 type Notifier interface {
 	CredentialFound(c sprayer.Credential, campaign *spraydb.Campaign)
+	CampaignCompleted(campaign *spraydb.Campaign, summary map[string]string)
 }
 
 // Orchestrator drives campaigns.
@@ -121,8 +122,22 @@ func (o *Orchestrator) RunCampaign(ctx context.Context, campaignID int64) error 
 	}
 	_ = o.store.SetCampaignStatus(campaignID, status)
 	log.Info("campaign finished", "id", campaignID, "status", status)
+
+	if status == spraydb.CampaignCompleted && o.notifier != nil {
+		stats, _ := o.store.JobStats(campaignID)
+		creds, _ := o.store.ListCredentials(campaignID)
+		o.notifier.CampaignCompleted(camp, map[string]string{
+			"status":    status,
+			"valid":     itoa(len(creds)),
+			"completed": itoa(stats[spraydb.JobCompleted]),
+			"failed":    itoa(stats[spraydb.JobFailed]),
+			"total":     itoa(camp.TotalJobs),
+		})
+	}
 	return nil
 }
+
+func itoa(n int) string { return fmt.Sprintf("%d", n) }
 
 // worker claims and processes jobs for one host slot until the queue is fully
 // drained (no pending AND no running jobs remain).

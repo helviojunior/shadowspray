@@ -196,21 +196,38 @@ func SampleVars() map[string]string {
 // CredentialFound implements orchestrator.Notifier: it fires every enabled
 // webhook subscribed to the credential-found event.
 func (e *Engine) CredentialFound(c sprayer.Credential, campaign *spraydb.Campaign) {
-	hooks, err := e.store.ListWebhooksForEvent(spraydb.EventCredentialFound)
-	if err != nil || len(hooks) == 0 {
-		return
-	}
 	name := ""
 	if campaign != nil {
 		name = campaign.Name
 	}
-	vars := VarsFor(c, name, "")
+	e.fireEvent(spraydb.EventCredentialFound, VarsFor(c, name, ""))
+}
+
+// CampaignCompleted fires webhooks subscribed to the campaign-completed event
+// with a summary (campaign name/domain + the provided counts).
+func (e *Engine) CampaignCompleted(campaign *spraydb.Campaign, summary map[string]string) {
+	vars := map[string]string{}
+	for k, v := range summary {
+		vars[k] = v
+	}
+	if campaign != nil {
+		vars["campaign"] = campaign.Name
+		vars["domain"] = campaign.Domain
+	}
+	e.fireEvent(spraydb.EventCampaignCompleted, vars)
+}
+
+func (e *Engine) fireEvent(event string, vars map[string]string) {
+	hooks, err := e.store.ListWebhooksForEvent(event)
+	if err != nil || len(hooks) == 0 {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	for _, w := range hooks {
 		for _, r := range e.Fire(ctx, w, vars) {
 			if r.Error != "" {
-				log.Warn("webhook send failed", "webhook", w.Name, "err", r.Error)
+				log.Warn("webhook send failed", "webhook", w.Name, "event", event, "err", r.Error)
 			}
 		}
 	}

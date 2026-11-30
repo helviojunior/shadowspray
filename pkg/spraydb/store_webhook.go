@@ -10,7 +10,10 @@ import (
 )
 
 // Webhook event names.
-const EventCredentialFound = "credential_found"
+const (
+	EventCredentialFound   = "credential_found"
+	EventCampaignCompleted = "campaign_completed"
+)
 
 // CreateWebhook inserts a webhook.
 func (s *Store) CreateWebhook(w *Webhook) error {
