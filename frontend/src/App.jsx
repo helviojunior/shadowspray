@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { AuthProvider, useAuth } from "contexts/AuthContext";
 import { DialogProvider } from "contexts/DialogContext";
 import { ToastProvider } from "contexts/ToastContext";
+import { UiSettingsProvider } from "contexts/UiSettingsContext";
 import { I18nProvider } from "i18n";
 import AppLayout from "components/layout/AppLayout";
 import Login from "pages/Login";
@@ -46,7 +47,9 @@ function Root() {
       <ToastProvider>
         <AuthProvider>
           <DialogProvider>
-            <Outlet />
+            <UiSettingsProvider>
+              <Outlet />
+            </UiSettingsProvider>
           </DialogProvider>
         </AuthProvider>
       </ToastProvider>
@@ -96,11 +99,14 @@ const router = createBrowserRouter([
           { path: "/resources/wordlists/new", element: <WordlistNew /> },
           { path: "/hosts", element: <Hosts /> },
           { path: "/hosts/new", element: <HostNew /> },
+          { path: "/hosts/:guid/edit", element: <HostNew /> },
           { path: "/pools", element: <Pools /> },
           { path: "/pools/new", element: <PoolNew /> },
+          { path: "/pools/:guid/edit", element: <PoolNew /> },
           { path: "/audit", element: <Audit /> },
           { path: "/webhooks", element: <Webhooks /> },
           { path: "/webhooks/new", element: <WebhookNew /> },
+          { path: "/webhooks/:guid/edit", element: <WebhookNew /> },
           { path: "/settings", element: <SettingsPage /> },
           { path: "/account", element: <Account /> },
         ],

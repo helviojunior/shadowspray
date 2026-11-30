@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import { Plus, X } from "lucide-react";
 import { useCall } from "lib/ss";
 import { PageHeader } from "components/common";
@@ -12,6 +12,8 @@ const CTYPES = ["application/json", "application/x-www-form-urlencoded", "custom
 export default function WebhookNew() {
   const call = useCall();
   const navigate = useNavigate();
+  const { guid } = useParams();
+  const editing = !!guid;
   const [f, setF] = useState({
     webhook_name: "", url: "", method: "POST", content_type: "application/json",
     body_template: '{"user":"{username}","pass":"{password}"}', enabled: true,
@@ -25,17 +27,27 @@ export default function WebhookNew() {
   const addHeader = () => set("headers", [...f.headers, { key: "", value: "", secret: false }]);
   const setHeader = (i, k, v) => set("headers", f.headers.map((h, j) => (j === i ? { ...h, [k]: v } : h)));
 
+  useEffect(() => {
+    if (!editing) return;
+    call("webhook_get", { guid }).then((w) => setF({
+      webhook_name: w.Name, url: w.URL, method: w.Method, content_type: w.ContentType,
+      body_template: w.BodyTemplate || "", enabled: w.Enabled, event: w.Event,
+      recipients: w.Recipients || [],
+      headers: (w.Headers || []).map((h) => ({ key: h.key, value: h.value, secret: h.secret })),
+    })).catch((e) => setErr(e.message));
+  }, [editing, guid, call]);
+
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setErr("");
-    try { await call("webhook_create", f); navigate("/webhooks"); }
+    try { await call(editing ? "webhook_update" : "webhook_create", { ...f, guid }); navigate("/webhooks"); }
     catch (e2) { setErr(e2.message || "Falha"); }
     finally { setBusy(false); }
   };
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Novo webhook" subtitle="Alerta externo ao encontrar credencial ou ao concluir a campanha" />
+      <PageHeader title={editing ? "Editar webhook" : "Novo webhook"} subtitle="Alerta externo ao encontrar credencial ou ao concluir a campanha" />
       <form onSubmit={submit} className="space-y-5">
         {err && <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-500">{err}</div>}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -99,7 +111,7 @@ export default function WebhookNew() {
         </div>
 
         <div className="flex gap-2">
-          <Button type="submit" loading={busy}>Criar webhook</Button>
+          <Button type="submit" loading={busy}>{editing ? "Salvar" : "Criar webhook"}</Button>
           <Button type="button" variant="outline" onClick={() => navigate("/webhooks")}>Cancelar</Button>
         </div>
       </form>

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import { useCall } from "lib/ss";
 import { PageHeader } from "components/common";
 import { Button } from "components/ui/button";
@@ -9,22 +9,32 @@ import { Label } from "components/ui/label";
 export default function HostNew() {
   const call = useCall();
   const navigate = useNavigate();
+  const { guid } = useParams();
+  const editing = !!guid;
   const [f, setF] = useState({ host_name: "", kind: "remote", endpoint: "", tls_ca: "", tls_cert: "", tls_key: "", enabled: true });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
 
+  useEffect(() => {
+    if (!editing) return;
+    call("host_get", { guid }).then((h) => setF({
+      host_name: h.Name, kind: h.Kind, endpoint: h.Endpoint,
+      tls_ca: h.TLSCA || "", tls_cert: h.TLSCert || "", tls_key: h.TLSKey || "", enabled: h.Enabled,
+    })).catch((e) => setErr(e.message));
+  }, [editing, guid, call]);
+
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setErr("");
-    try { await call("host_create", f); navigate("/hosts"); }
+    try { await call(editing ? "host_update" : "host_create", { ...f, guid }); navigate("/hosts"); }
     catch (e2) { setErr(e2.message || "Falha"); }
     finally { setBusy(false); }
   };
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Novo Docker host" subtitle="Local (socket/DOCKER_HOST) ou remoto (tcp/http + mTLS)" />
+      <PageHeader title={editing ? "Editar Docker host" : "Novo Docker host"} subtitle="Local (socket/DOCKER_HOST) ou remoto (tcp/http + mTLS)" />
       <form onSubmit={submit} className="space-y-5">
         {err && <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-500">{err}</div>}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -47,7 +57,7 @@ export default function HostNew() {
         )}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.enabled} onChange={(e) => set("enabled", e.target.checked)} /> Habilitado</label>
         <div className="flex gap-2">
-          <Button type="submit" loading={busy}>Adicionar host</Button>
+          <Button type="submit" loading={busy}>{editing ? "Salvar" : "Adicionar host"}</Button>
           <Button type="button" variant="outline" onClick={() => navigate("/hosts")}>Cancelar</Button>
         </div>
       </form>

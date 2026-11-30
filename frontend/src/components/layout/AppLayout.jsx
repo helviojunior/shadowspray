@@ -7,11 +7,10 @@ import {
 } from "lucide-react";
 import { cn } from "lib/utils";
 import { useAuth } from "contexts/AuthContext";
+import { useUiSettings } from "contexts/UiSettingsContext";
 import { useI18n, LANGUAGE_OPTIONS } from "i18n";
 import { Button } from "components/ui/button";
 
-// Default active color for the selected sidebar item (matches shadowindex).
-const SIDEBAR_ACTIVE_COLOR = "#34d399";
 const APP_VERSION = "dev";
 
 // Multi-level menu (accordion groups), same shape as shadowindex.
@@ -99,6 +98,7 @@ export default function AppLayout({ darkMode, setDarkMode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const { sidebarActiveColor: activeColor, logoUrl, logoAlign } = useUiSettings();
 
   const { menuId: activeMenuId, subMenuId: activeSubMenuId } = findActiveMenu(location.pathname);
 
@@ -149,7 +149,7 @@ export default function AppLayout({ darkMode, setDarkMode }) {
         <Link
           to={item.path}
           title={effectiveCollapsed ? item.label : undefined}
-          style={isActive ? { color: SIDEBAR_ACTIVE_COLOR } : undefined}
+          style={isActive ? { color: activeColor } : undefined}
           className={cn(
             "flex items-center transition-all text-sm relative",
             effectiveCollapsed ? "justify-center p-2.5" : "justify-start gap-3 px-4 py-2.5",
@@ -196,7 +196,7 @@ export default function AppLayout({ darkMode, setDarkMode }) {
                   <Link
                     key={child.id}
                     to={child.path}
-                    style={childActive ? { color: SIDEBAR_ACTIVE_COLOR, backgroundColor: colorWithAlpha(SIDEBAR_ACTIVE_COLOR, 0.1) } : undefined}
+                    style={childActive ? { color: activeColor, backgroundColor: colorWithAlpha(activeColor, 0.1) } : undefined}
                     className={cn("block px-4 py-2 text-sm transition-colors", childActive ? "font-medium" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
                     onClick={() => setHoveredMenu(null)}
                   >
@@ -217,7 +217,7 @@ export default function AppLayout({ darkMode, setDarkMode }) {
                 <Link
                   key={child.id}
                   to={child.path}
-                  style={childActive ? { color: SIDEBAR_ACTIVE_COLOR } : undefined}
+                  style={childActive ? { color: activeColor } : undefined}
                   className={cn("block w-full pl-11 pr-4 py-2 text-sm transition-colors", childActive ? "font-medium" : "text-muted-foreground/70 hover:text-foreground hover:bg-white/5")}
                 >
                   {child.label}
@@ -234,9 +234,18 @@ export default function AppLayout({ darkMode, setDarkMode }) {
     <div className="flex flex-col h-screen overflow-hidden bg-background">
       {/* Top header - full width */}
       <header className="flex items-center justify-between bg-card border-b border-border z-50">
-        <div className="flex items-center gap-2 px-4 py-3 border-r border-border w-52">
-          <ShieldAlert className="h-6 w-6 text-primary shrink-0" />
-          <span className="text-lg font-bold tracking-tight">ShadowSpray</span>
+        <div className={cn(
+          "flex items-center gap-2 px-4 py-3 border-r border-border w-52",
+          logoAlign === "center" ? "justify-center" : logoAlign === "right" ? "justify-end" : "justify-start"
+        )}>
+          {logoUrl ? (
+            <img src={logoUrl} alt="Logo" className="h-7 w-auto max-w-full object-contain" />
+          ) : (
+            <>
+              <ShieldAlert className="h-6 w-6 text-primary shrink-0" />
+              <span className="text-lg font-bold tracking-tight">ShadowSpray</span>
+            </>
+          )}
         </div>
         <div className="flex items-center gap-3 flex-1 justify-end px-6 py-3">
           <LanguageSelect />

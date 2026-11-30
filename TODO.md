@@ -349,7 +349,7 @@ Portar o shell e o visual do shadowindex, **trocando a camada de transporte**
         (user/password) por docker, e **gate anti-lockout** (máx. N senhas
         distintas por usuário por janela, ex. 3 em 24h) — edita as chaves
         `spray.*` em `app_settings`
-  - [ ] **Aparência/branding** (igual ao shadowindex): logo do sistema, favicon,
+  - [x] **Aparência/branding** (igual ao shadowindex): logo + favicon (URL ou upload), alinhamento da logo e **cor do item ativo** da sidebar, configuráveis em Configurações → Aparência
         **alinhamento da logo** (esquerda/centralizada/direita) e **cor do item
         selecionado** da sidebar. Aceita **URL externa** OU **upload** (upload
         tem precedência); mudanças de URL/cor/alinhamento aplicadas no "Salvar",
@@ -359,7 +359,7 @@ Portar o shell e o visual do shadowindex, **trocando a camada de transporte**
       **formulários em páginas** (não modais); **confirmações em modal próprio**
       (`useDialog`)
       `p-6`; raiz de página = `space-y-6`, sem `p-6`/`w-full`/container próprio)
-- [ ] **Branding server-side**: como o front é embarcado/servido da RAM, os
+- [x] **Branding server-side**: uploads em `<data-dir>/branding` servidos por rota `/branding/`; valores em `app_settings` (`branding.*`); `UiSettingsContext` aplica logo/favicon/cor em runtime
       arquivos enviados (logo/favicon) ficam em `<data-dir>/branding` e são
       servidos por rota própria (fora do bundle embarcado); os valores (URLs,
       alinhamento, cor) ficam em `app_settings` (`branding.*`). Favicon/logo/cor

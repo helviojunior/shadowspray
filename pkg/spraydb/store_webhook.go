@@ -116,6 +116,17 @@ func (s *Store) ListWebhooksForEvent(event string) ([]*Webhook, error) {
 	return out, rows.Err()
 }
 
+// UpdateWebhook updates a webhook (by GUID).
+func (s *Store) UpdateWebhook(w *Webhook) error {
+	rec, _ := json.Marshal(w.Recipients)
+	hdr, _ := json.Marshal(w.Headers)
+	_, err := s.db.Exec(`UPDATE webhooks SET name=?, enabled=?, event=?, url=?, method=?,
+		content_type=?, body_template=?, recipients=?, headers=? WHERE guid=?`,
+		w.Name, b2i(w.Enabled), w.Event, w.URL, w.Method, w.ContentType, w.BodyTemplate,
+		string(rec), string(hdr), w.GUID)
+	return err
+}
+
 // DeleteWebhook removes a webhook by GUID.
 func (s *Store) DeleteWebhook(guid string) error {
 	_, err := s.db.Exec(`DELETE FROM webhooks WHERE guid=?`, guid)

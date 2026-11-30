@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Trash2, Send } from "lucide-react";
+import { Plus, Trash2, Send, Pencil } from "lucide-react";
 import { useCall } from "lib/ss";
 import { useDialog } from "contexts/DialogContext";
 import { PageHeader, Table, Spinner, Badge, useAsync } from "components/common";
@@ -43,6 +43,7 @@ export default function Webhooks() {
               key: "act", header: "", render: (w) => (
                 <div className="flex gap-2">
                   <button className="text-primary hover:underline" onClick={() => test(w.GUID)} title="Testar"><Send className="h-4 w-4" /></button>
+                  <Link className="text-foreground/70 hover:text-foreground" to={`/webhooks/${w.GUID}/edit`} title="Editar"><Pencil className="h-4 w-4" /></Link>
                   <button className="text-red-500 hover:underline" onClick={() => del(w)} title="Remover"><Trash2 className="h-4 w-4" /></button>
                 </div>
               ),

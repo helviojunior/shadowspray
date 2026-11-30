@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Activity, Trash2, Hammer, Boxes } from "lucide-react";
+import { Plus, Activity, Trash2, Hammer, Boxes, Pencil } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
 import { useDialog } from "contexts/DialogContext";
 import { PageHeader, Table, Badge, Spinner, useAsync } from "components/common";
@@ -71,6 +71,7 @@ export default function Hosts() {
               key: "act", header: "", render: (h) => (
                 <div className="flex gap-2">
                   <button className="text-blue-500 hover:underline" onClick={() => check(h.GUID)} title="Checar"><Activity className="h-4 w-4" /></button>
+                  <Link className="text-foreground/70 hover:text-foreground" to={`/hosts/${h.GUID}/edit`} title="Editar"><Pencil className="h-4 w-4" /></Link>
                   <button className="text-amber-500 hover:underline" onClick={() => { setBuildHost(h); setRemoveOld(true); }} title="Build imagem"><Hammer className="h-4 w-4" /></button>
                   <button className="text-cyan-500 hover:underline" onClick={() => openImages(h)} title="Imagens"><Boxes className="h-4 w-4" /></button>
                   <button className="text-red-500 hover:underline" onClick={() => del(h)} title="Remover"><Trash2 className="h-4 w-4" /></button>

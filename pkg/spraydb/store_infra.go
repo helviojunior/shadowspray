@@ -88,6 +88,14 @@ func (s *Store) GetDockerHostByGUID(guid string) (*DockerHost, error) {
 	return h, err
 }
 
+// UpdateDockerHost updates a host's configuration (by GUID).
+func (s *Store) UpdateDockerHost(h *DockerHost) error {
+	_, err := s.db.Exec(`UPDATE docker_hosts SET name=?, kind=?, endpoint=?,
+		tls_ca=?, tls_cert=?, tls_key=?, enabled=? WHERE guid=?`,
+		h.Name, h.Kind, h.Endpoint, h.TLSCA, h.TLSCert, h.TLSKey, b2i(h.Enabled), h.GUID)
+	return err
+}
+
 // UpdateDockerHostHealth records a health-check result.
 func (s *Store) UpdateDockerHostHealth(id int64, status, version string, imageReady bool) error {
 	_, err := s.db.Exec(`UPDATE docker_hosts SET status=?, version=?, image_ready=?, last_check=? WHERE id=?`,
@@ -169,6 +177,25 @@ func (s *Store) GetSprayPool(id int64) (*SprayPool, error) {
 		return nil, ErrNotFound
 	}
 	return p, err
+}
+
+// GetSprayPoolByGUID returns a pool by GUID.
+func (s *Store) GetSprayPoolByGUID(guid string) (*SprayPool, error) {
+	row := s.db.QueryRow(`SELECT `+poolCols+` FROM spray_pools WHERE guid=?`, guid)
+	p, err := scanPool(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return p, err
+}
+
+// UpdateSprayPool updates a pool (by GUID).
+func (s *Store) UpdateSprayPool(p *SprayPool) error {
+	_, err := s.db.Exec(`UPDATE spray_pools SET name=?, simultaneous=?, delay_min_ms=?,
+		delay_max_ms=?, use_tor=?, proxy=?, include_hosts=?, exclude_hosts=? WHERE guid=?`,
+		p.Name, p.Simultaneous, p.DelayMinMS, p.DelayMaxMS, b2i(p.UseTor), p.Proxy,
+		p.IncludeHosts, p.ExcludeHosts, p.GUID)
+	return err
 }
 
 // DeleteSprayPool removes a pool by GUID.

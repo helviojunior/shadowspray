@@ -45,7 +45,17 @@ type API struct {
 	// TestWebhook sends a sample event through a webhook and returns the result
 	// (wired to the webhook engine).
 	TestWebhook func(w *spraydb.Webhook) any
+	// UploadBranding saves a logo/favicon file and returns its served URL.
+	UploadBranding func(kind, filename string, content []byte) (string, error)
 }
+
+// Branding setting keys.
+const (
+	keyLogoURL      = "branding.logo_url"
+	keyFaviconURL   = "branding.favicon_url"
+	keyLogoAlign    = "branding.logo_align"
+	keySidebarColor = "branding.sidebar_active_color"
+)
 
 // maskWebhook blanks secret header values before returning a webhook to the UI.
 func maskWebhook(w *spraydb.Webhook) {
@@ -115,6 +125,11 @@ type req struct {
 	WordlistName string `json:"wordlist_name"`
 	Source       string `json:"source"`
 	Content      string `json:"content"`
+
+	// branding upload (Kind is shared with the host-kind field above:
+	// "logo" | "favicon")
+	FileName string `json:"file_name"`
+	Data     string `json:"data"` // base64 image bytes
 
 	// webhook create/test (Method is shared with the sprayer-method field above)
 	WebhookName  string                  `json:"webhook_name"`
@@ -223,6 +238,23 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 			return nil, err
 		}
 		return h, nil
+	case "host_get":
+		h, err := a.Store.GetDockerHostByGUID(p.GUID)
+		if err != nil {
+			return nil, notFound("host not found")
+		}
+		return h, nil
+	case "host_update":
+		h, err := a.Store.GetDockerHostByGUID(p.GUID)
+		if err != nil {
+			return nil, notFound("host not found")
+		}
+		h.Name, h.Kind, h.Endpoint = p.HostName, orDefault(p.Kind, h.Kind), p.Endpoint
+		h.TLSCA, h.TLSCert, h.TLSKey, h.Enabled = p.TLSCA, p.TLSCert, p.TLSKey, p.Enabled
+		if err := a.Store.UpdateDockerHost(h); err != nil {
+			return nil, err
+		}
+		return h, nil
 	case "host_delete":
 		return map[string]any{"ok": true}, a.Store.DeleteDockerHost(p.GUID)
 	case "host_check":
@@ -253,6 +285,24 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 	case "pool_create":
 		pool := &spraydb.SprayPool{Name: p.PoolName, Simultaneous: p.Simultaneous, DelayMinMS: p.DelayMin, DelayMaxMS: p.DelayMax, UseTor: p.UseTor, Proxy: p.Proxy, IncludeHosts: p.IncludeHosts, ExcludeHosts: p.ExcludeHosts}
 		if err := a.Store.CreateSprayPool(pool); err != nil {
+			return nil, err
+		}
+		return pool, nil
+	case "pool_get":
+		pool, err := a.Store.GetSprayPoolByGUID(p.GUID)
+		if err != nil {
+			return nil, notFound("pool not found")
+		}
+		return pool, nil
+	case "pool_update":
+		pool, err := a.Store.GetSprayPoolByGUID(p.GUID)
+		if err != nil {
+			return nil, notFound("pool not found")
+		}
+		pool.Name, pool.Simultaneous = p.PoolName, p.Simultaneous
+		pool.DelayMinMS, pool.DelayMaxMS, pool.UseTor, pool.Proxy = p.DelayMin, p.DelayMax, p.UseTor, p.Proxy
+		pool.IncludeHosts, pool.ExcludeHosts = p.IncludeHosts, p.ExcludeHosts
+		if err := a.Store.UpdateSprayPool(pool); err != nil {
 			return nil, err
 		}
 		return pool, nil
@@ -313,6 +363,39 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		}
 		maskWebhook(w)
 		return w, nil
+	case "webhook_get":
+		w, err := a.Store.GetWebhookByGUID(p.GUID)
+		if err != nil {
+			return nil, notFound("webhook not found")
+		}
+		maskWebhook(w)
+		return w, nil
+	case "webhook_update":
+		cur, err := a.Store.GetWebhookByGUID(p.GUID)
+		if err != nil {
+			return nil, notFound("webhook not found")
+		}
+		// Preserve secret header values the UI never re-showed (incoming blank).
+		oldSecret := map[string]string{}
+		for _, h := range cur.Headers {
+			if h.Secret {
+				oldSecret[h.Key] = h.Value
+			}
+		}
+		headers := p.Headers
+		for i := range headers {
+			if headers[i].Secret && headers[i].Value == "" {
+				headers[i].Value = oldSecret[headers[i].Key]
+			}
+		}
+		cur.Name, cur.Enabled, cur.Event, cur.URL = p.WebhookName, p.Enabled, p.Event, p.URL
+		cur.Method, cur.ContentType, cur.BodyTemplate = p.Method, p.ContentType, p.BodyTemplate
+		cur.Recipients, cur.Headers = p.Recipients, headers
+		if err := a.Store.UpdateWebhook(cur); err != nil {
+			return nil, err
+		}
+		maskWebhook(cur)
+		return cur, nil
 	case "webhook_delete":
 		return map[string]any{"ok": true}, a.Store.DeleteWebhook(p.GUID)
 	case "webhook_test":
@@ -338,6 +421,34 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		}
 		a.Store.LoadGateFromSettings() // apply anti-lockout changes immediately
 		return map[string]any{"ok": true}, nil
+
+	// --- branding (appearance) ---
+	case "branding_get":
+		get := func(k string) string { v, _, _ := a.Store.GetSetting(k); return v }
+		return map[string]any{
+			"logo_url":             get(keyLogoURL),
+			"favicon_url":          get(keyFaviconURL),
+			"logo_align":           orDefault(get(keyLogoAlign), "left"),
+			"sidebar_active_color": orDefault(get(keySidebarColor), "#34d399"),
+		}, nil
+	case "branding_upload":
+		if a.UploadBranding == nil {
+			return nil, badReq("uploads not available")
+		}
+		raw, err := base64.StdEncoding.DecodeString(p.Data)
+		if err != nil {
+			return nil, badReq("invalid image data")
+		}
+		url, err := a.UploadBranding(p.Kind, p.FileName, raw)
+		if err != nil {
+			return nil, badReq(err.Error())
+		}
+		key := keyLogoURL
+		if p.Kind == "favicon" {
+			key = keyFaviconURL
+		}
+		_ = a.Store.SetSetting(key, url)
+		return map[string]any{"url": url}, nil
 	}
 	return nil, notFound("Unknown action: " + action)
 }

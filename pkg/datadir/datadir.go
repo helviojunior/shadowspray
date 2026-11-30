@@ -77,6 +77,9 @@ func (d *Dir) DatabaseFile() string { return filepath.Join(d.Root, "shadowspray.
 // WordlistsDir holds the uploaded/downloaded wordlist files.
 func (d *Dir) WordlistsDir() string { return filepath.Join(d.Root, "wordlists") }
 
+// BrandingDir holds uploaded branding files (logo, favicon).
+func (d *Dir) BrandingDir() string { return filepath.Join(d.Root, "branding") }
+
 // PadsDir holds the encrypted PastePad contents, one file per pad UUID.
 func (d *Dir) PadsDir() string { return filepath.Join(d.Root, "pads") }
 

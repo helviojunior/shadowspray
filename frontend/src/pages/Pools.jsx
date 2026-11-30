@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, Pencil } from "lucide-react";
 import { useCall } from "lib/ss";
 import { useDialog } from "contexts/DialogContext";
 import { PageHeader, Table, Spinner, useAsync } from "components/common";
@@ -34,7 +34,12 @@ export default function Pools() {
             { key: "delay", header: "Delay (ms)", render: (p) => `${p.DelayMinMS}–${p.DelayMaxMS}` },
             { key: "tor", header: "Tor", render: (p) => (p.UseTor ? "sim" : "não") },
             { key: "proxy", header: "Proxy", render: (p) => p.Proxy || "—" },
-            { key: "act", header: "", render: (p) => <button className="text-red-500 hover:underline" onClick={() => del(p)}><Trash2 className="h-4 w-4" /></button> },
+            { key: "act", header: "", render: (p) => (
+              <div className="flex gap-2">
+                <Link className="text-foreground/70 hover:text-foreground" to={`/pools/${p.GUID}/edit`} title="Editar"><Pencil className="h-4 w-4" /></Link>
+                <button className="text-red-500 hover:underline" onClick={() => del(p)} title="Remover"><Trash2 className="h-4 w-4" /></button>
+              </div>
+            ) },
           ]}
           rows={data || []}
         />

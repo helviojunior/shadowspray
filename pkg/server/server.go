@@ -60,6 +60,9 @@ type Config struct {
 	Users          *auth.Store
 	// Dispatcher routes decrypted application actions (ShadowSpray API).
 	Dispatcher api.Dispatcher
+	// BrandingDir, when set, is served (read-only) at /branding/ for uploaded
+	// logo/favicon files (the rest of the front-end is embedded).
+	BrandingDir string
 }
 
 // Server is the web server.
@@ -96,6 +99,9 @@ func newServer(cfg Config) *Server {
 	s.base, s.cancelBase = context.WithCancel(context.Background())
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", s.handleAPI)
+	if cfg.BrandingDir != "" {
+		mux.Handle("/branding/", http.StripPrefix("/branding/", http.FileServer(http.Dir(cfg.BrandingDir))))
+	}
 	mux.Handle("/", s.logAccess(assets.Handler()))
 	s.http = &http.Server{
 		Addr:              cfg.Addr,

@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -209,6 +210,25 @@ func runWeb(cmd *cobra.Command, args []string) error {
 			defer cancel()
 			return wh.Fire(tctx, w, webhook.SampleVars())
 		},
+		UploadBranding: func(kind, filename string, content []byte) (string, error) {
+			if kind != "logo" && kind != "favicon" {
+				return "", fmt.Errorf("invalid kind")
+			}
+			dir := d.BrandingDir()
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				return "", err
+			}
+			ext := strings.ToLower(filepath.Ext(filename))
+			if ext == "" || len(ext) > 6 {
+				ext = ".png"
+			}
+			name := kind + ext
+			if err := os.WriteFile(filepath.Join(dir, name), content, 0o600); err != nil {
+				return "", err
+			}
+			// cache-bust so the browser reloads after a re-upload
+			return fmt.Sprintf("/branding/%s?t=%d", name, time.Now().Unix()), nil
+		},
 	}
 
 	// Periodic host health-check (ping + image presence; no image build).
@@ -241,6 +261,7 @@ func runWeb(cmd *cobra.Command, args []string) error {
 		TrustedProxies:  trusted,
 		Users:           store,
 		Dispatcher:      dispatcher,
+		BrandingDir:     d.BrandingDir(),
 	})
 	if err != nil {
 		return err
