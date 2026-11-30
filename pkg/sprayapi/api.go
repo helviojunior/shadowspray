@@ -620,6 +620,7 @@ func (a *API) createCampaign(p *req) (any, error) {
 	blocks, st, err := prepare.Generate(prepare.Input{
 		Users: users, Passwords: passwords, Creds: creds, Domain: p.Domain,
 		MinLines: camp.MinLines, MaxLines: camp.MaxLines, LineFmt: camp.LineFmt,
+		UsersOnly: camp.Mode == spraydb.ModeUserEnum,
 	}, a.Store.ShouldSkipCombo, nil)
 	if err != nil {
 		return nil, badReq(err.Error())

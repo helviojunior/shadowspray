@@ -29,6 +29,9 @@ type Input struct {
 	MinLines  int
 	MaxLines  int
 	LineFmt   string
+	// UsersOnly produces username/e-mail blocks with no password dimension
+	// (user enumeration): one e-mail per line, no combinations required.
+	UsersOnly bool
 }
 
 // Block is a generated spray file: a slice of lines that becomes one job.
@@ -136,9 +139,16 @@ func Generate(in Input, skip SkipFunc, rnd *rand.Rand) ([]Block, Stats, error) {
 	}
 
 	st := Stats{Users: len(usersRaw), Emails: len(emails), Passwords: len(passwords)}
-	st.Combos = len(emails)*len(passwords) + len(creds)
-	if st.Combos == 0 {
-		return nil, st, fmt.Errorf("no combinations to generate")
+	if in.UsersOnly {
+		st.Combos = len(emails)
+		if st.Combos == 0 {
+			return nil, st, fmt.Errorf("no users to enumerate")
+		}
+	} else {
+		st.Combos = len(emails)*len(passwords) + len(creds)
+		if st.Combos == 0 {
+			return nil, st, fmt.Errorf("no combinations to generate")
+		}
 	}
 
 	var blocks []Block
@@ -156,7 +166,9 @@ func Generate(in Input, skip SkipFunc, rnd *rand.Rand) ([]Block, Stats, error) {
 	}
 
 	add := func(email, password string) error {
-		if skip != nil {
+		// The anti-lockout gate only applies to password attempts, not to
+		// user enumeration (which sends no passwords).
+		if skip != nil && !in.UsersOnly {
 			s, _, err := skip(email, password)
 			if err != nil {
 				return err
@@ -166,7 +178,12 @@ func Generate(in Input, skip SkipFunc, rnd *rand.Rand) ([]Block, Stats, error) {
 				return nil
 			}
 		}
-		line := strings.ReplaceAll(strings.ReplaceAll(lineFmt, "{email}", email), "{password}", password)
+		var line string
+		if in.UsersOnly {
+			line = email // user enumeration: just the e-mail, no password
+		} else {
+			line = strings.ReplaceAll(strings.ReplaceAll(lineFmt, "{email}", email), "{password}", password)
+		}
 		cur = append(cur, line)
 		st.Written++
 		if len(cur) >= limit {
@@ -175,19 +192,27 @@ func Generate(in Input, skip SkipFunc, rnd *rand.Rand) ([]Block, Stats, error) {
 		return nil
 	}
 
-	for _, c := range creds {
-		email, password, ok := strings.Cut(c, ":")
-		if !ok {
-			continue
-		}
-		if err := add(email, password); err != nil {
-			return nil, st, err
-		}
-	}
-	for _, pw := range passwords {
+	if in.UsersOnly {
 		for _, email := range emails {
-			if err := add(email, pw); err != nil {
+			if err := add(email, ""); err != nil {
 				return nil, st, err
+			}
+		}
+	} else {
+		for _, c := range creds {
+			email, password, ok := strings.Cut(c, ":")
+			if !ok {
+				continue
+			}
+			if err := add(email, password); err != nil {
+				return nil, st, err
+			}
+		}
+		for _, pw := range passwords {
+			for _, email := range emails {
+				if err := add(email, pw); err != nil {
+					return nil, st, err
+				}
 			}
 		}
 	}
