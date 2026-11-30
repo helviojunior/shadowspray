@@ -16,8 +16,21 @@ const PROFILES = [
   { v: "python-direto", label: "Direto (sem Tor)" },
 ];
 
-function lines(s) {
-  return (s || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+function WordlistSelect({ lists, value, onChange }) {
+  return (
+    <select
+      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <option value="">— Nenhuma —</option>
+      {(lists || []).map((w) => (
+        <option key={w.GUID} value={w.GUID}>
+          {w.Name} ({(w.Lines || 0).toLocaleString()} linhas)
+        </option>
+      ))}
+    </select>
+  );
 }
 
 export default function CampaignNew() {
@@ -25,9 +38,10 @@ export default function CampaignNew() {
   const navigate = useNavigate();
   const { data: pools } = useAsync(() => call("pool_list"), []);
   const { data: clients } = useAsync(() => call("client_list"), []);
+  const { data: wordlists } = useAsync(() => call("wordlist_list"), []);
   const [f, setF] = useState({
     name: "", client_guid: "", mode: "spray", domain: "", profile: "full", pool_id: 0,
-    min_lines: 50, max_lines: 50, users: "", passwords: "", creds: "",
+    min_lines: 50, max_lines: 50, user_wordlist: "", pass_wordlist: "", creds_wordlist: "",
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -40,7 +54,7 @@ export default function CampaignNew() {
       const res = await call("campaign_create", {
         name: f.name, client_guid: f.client_guid, mode: f.mode, domain: f.domain, profile: f.profile,
         pool_id: Number(f.pool_id) || 0, min_lines: Number(f.min_lines), max_lines: Number(f.max_lines),
-        users: lines(f.users), passwords: lines(f.passwords), creds: lines(f.creds),
+        user_wordlist: f.user_wordlist, pass_wordlist: f.pass_wordlist, creds_wordlist: f.creds_wordlist,
       });
       navigate(`/campaigns/${res.campaign.GUID}`);
     } catch (e2) {
@@ -112,18 +126,23 @@ export default function CampaignNew() {
         {isSpray && (
           <div className="grid gap-4 lg:grid-cols-3">
             <div className="space-y-1.5">
-              <Label>Usuários (um por linha)</Label>
-              <textarea className="h-40 w-full rounded-md border border-input bg-background p-3 font-mono text-xs" value={f.users} onChange={(e) => set("users", e.target.value)} placeholder="jdoe&#10;asilva" />
+              <Label>Wordlist de usuários</Label>
+              <WordlistSelect lists={wordlists} value={f.user_wordlist} onChange={(v) => set("user_wordlist", v)} />
             </div>
             <div className="space-y-1.5">
-              <Label>Senhas (uma por linha)</Label>
-              <textarea className="h-40 w-full rounded-md border border-input bg-background p-3 font-mono text-xs" value={f.passwords} onChange={(e) => set("passwords", e.target.value)} placeholder="Verao@2025" />
+              <Label>Wordlist de senhas</Label>
+              <WordlistSelect lists={wordlists} value={f.pass_wordlist} onChange={(v) => set("pass_wordlist", v)} />
             </div>
             <div className="space-y-1.5">
-              <Label>Credenciais email:senha (opcional)</Label>
-              <textarea className="h-40 w-full rounded-md border border-input bg-background p-3 font-mono text-xs" value={f.creds} onChange={(e) => set("creds", e.target.value)} placeholder="vip@empresa.com:Senha1" />
+              <Label>Wordlist de credenciais (email:senha, opcional)</Label>
+              <WordlistSelect lists={wordlists} value={f.creds_wordlist} onChange={(v) => set("creds_wordlist", v)} />
             </div>
           </div>
+        )}
+        {isSpray && !(wordlists || []).length && (
+          <p className="text-sm text-muted-foreground">
+            Nenhuma wordlist cadastrada. Cadastre em <a className="underline" href="/resources/wordlists">Recursos → Wordlists</a>.
+          </p>
         )}
 
         <Button type="submit" loading={busy}>Criar campanha</Button>

@@ -101,6 +101,10 @@ type req struct {
 	Users     []string `json:"users"`
 	Passwords []string `json:"passwords"`
 	Creds     []string `json:"creds"`
+	// wordlist references (GUIDs) — campaign targets come from uploaded wordlists
+	UserWordlist  string `json:"user_wordlist"`
+	PassWordlist  string `json:"pass_wordlist"`
+	CredsWordlist string `json:"creds_wordlist"`
 
 	// clients / recon
 	Domains    []string `json:"domains"`
@@ -579,8 +583,18 @@ func (a *API) createCampaign(p *req) (any, error) {
 		return map[string]any{"campaign": camp, "jobs": 1}, nil
 	}
 
+	// Targets come from uploaded wordlists (the inline arrays remain as fallback).
+	users := append([]string{}, p.Users...)
+	passwords := append([]string{}, p.Passwords...)
+	creds := append([]string{}, p.Creds...)
+	if a.Wordlists != nil {
+		users = append(users, a.wordlistLines(p.UserWordlist)...)
+		passwords = append(passwords, a.wordlistLines(p.PassWordlist)...)
+		creds = append(creds, a.wordlistLines(p.CredsWordlist)...)
+	}
+
 	blocks, st, err := prepare.Generate(prepare.Input{
-		Users: p.Users, Passwords: p.Passwords, Creds: p.Creds, Domain: p.Domain,
+		Users: users, Passwords: passwords, Creds: creds, Domain: p.Domain,
 		MinLines: camp.MinLines, MaxLines: camp.MaxLines, LineFmt: camp.LineFmt,
 	}, a.Store.ShouldSkipCombo, nil)
 	if err != nil {
@@ -696,6 +710,24 @@ func exportResult(format, basename, sheet string, headers []string, rows [][]str
 		"data":         base64.StdEncoding.EncodeToString(b),
 		"rows":         len(rows),
 	}, nil
+}
+
+// wordlistLines returns the non-empty lines of a wordlist by GUID ("" -> none).
+func (a *API) wordlistLines(guid string) []string {
+	if guid == "" || a.Wordlists == nil {
+		return nil
+	}
+	b, _, err := a.Wordlists.Content(guid)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, ln := range strings.Split(string(b), "\n") {
+		if s := strings.TrimSpace(ln); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func cleanDomains(in []string) []string {
