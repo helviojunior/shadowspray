@@ -77,6 +77,16 @@ func AuditInfo(msg string, keyvals ...interface{}) {
 	writeAudit("info", msg, keyvals)
 }
 
+// AuditDebug records an audit event in the audit file (always, for the forensic
+// trail) but only prints it to the console at debug verbosity (-v). Used for
+// routine, high-volume events (page access, successful API actions) so the
+// console stays quiet during normal operation.
+func AuditDebug(msg string, keyvals ...interface{}) {
+	Logger.Helper()
+	Logger.Log(log.DebugLevel, msg, keyvals...)
+	writeAudit("info", msg, keyvals)
+}
+
 // AuditWarn logs an audit event at warn level.
 func AuditWarn(msg string, keyvals ...interface{}) {
 	Logger.Helper()

@@ -64,8 +64,9 @@ if [ "${USE_TOR}" = "1" ]; then
     fi
     sleep 1
   done
-  # Audited public-IP lookup through Tor.
-  python3 /opt/shadowspray/get_ip.py --tor || true
+  # Audited public-IP lookup THROUGH Tor (same egress path as the spray, so the
+  # reported IP/IsTor actually reflect what the target will see).
+  proxychains4 -q python3 /opt/shadowspray/get_ip.py --tor || true
   cat tor_info.json 2>/dev/null || true
   exec sudo -u "${RUN_USER}" -H -E bash -c 'proxychains4 -q trevorspray "$@"' bash "$@"
 else

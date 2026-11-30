@@ -57,9 +57,16 @@ func candidates(version string) []candidate {
 	return out
 }
 
-// TrevorSprayContext returns the build-context FS and its root. It tries the
-// cached/downloaded GitHub archive first and falls back to the embedded context.
+// TrevorSprayContext returns the build-context FS and its root. For a real
+// release version it tries the cached/downloaded GitHub archive first and falls
+// back to the embedded context. For a non-release (dev) build it uses the
+// embedded context directly — that copy is compiled from the local source, so a
+// developer's edits take effect after `go build` without clearing the cache or
+// pushing to main.
 func TrevorSprayContext(version string) (fs.FS, string) {
+	if !releaseRe.MatchString(strings.TrimSpace(version)) {
+		return dockerassets.TrevorSpray, dockerassets.TrevorSprayRoot
+	}
 	if cache, err := cacheDir(); err == nil {
 		for _, c := range candidates(version) {
 			dir := filepath.Join(cache, c.ref)

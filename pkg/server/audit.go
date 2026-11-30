@@ -26,7 +26,7 @@ func userAgent(r *http.Request) string {
 func (s *Server) logAccess(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && assets.IsPageRequest(r.URL.Path) {
-			auditInfo("access", "ip", s.clientIP(r), "path", r.URL.Path, "ua", userAgent(r))
+			auditDebug("access", "ip", s.clientIP(r), "path", r.URL.Path, "ua", userAgent(r))
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -58,7 +58,8 @@ func (s *Server) auditAction(r *http.Request, user, action string, plain []byte,
 		auditWarn("api action failed", append(kv, "err", err.Error())...)
 		return
 	}
-	auditInfo("api action", kv...)
+	// Successful mutating actions: kept in the audit file, console only at -v.
+	auditDebug("api action", kv...)
 }
 
 // statusWriter captures the response status for the trace log.
@@ -97,5 +98,6 @@ func (s *Server) traceRequests(next http.Handler) http.Handler {
 	})
 }
 
-func auditInfo(msg string, kv ...any) { log.AuditInfo(msg, kv...) }
-func auditWarn(msg string, kv ...any) { log.AuditWarn(msg, kv...) }
+func auditInfo(msg string, kv ...any)  { log.AuditInfo(msg, kv...) }
+func auditDebug(msg string, kv ...any) { log.AuditDebug(msg, kv...) }
+func auditWarn(msg string, kv ...any)  { log.AuditWarn(msg, kv...) }
