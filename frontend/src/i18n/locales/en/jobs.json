@@ -7,5 +7,12 @@
   "attempt": "Attempt",
   "srcIp": "Source IP",
   "instance": "Instance",
-  "retry": "Requeue"
+  "retry": "Requeue",
+  "statPending": "Pending",
+  "statRunning": "Running",
+  "statCompleted": "Completed",
+  "statFailed": "Failed",
+  "statCancelled": "Cancelled",
+  "statTotal": "Total",
+  "retryFailed": "Retry failed"
 }

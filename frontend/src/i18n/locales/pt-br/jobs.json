@@ -7,5 +7,12 @@
   "attempt": "Tentativa",
   "srcIp": "IP origem",
   "instance": "Instância",
-  "retry": "Reenfileirar"
+  "retry": "Reenfileirar",
+  "statPending": "Pendente",
+  "statRunning": "Rodando",
+  "statCompleted": "Concluído",
+  "statFailed": "Falhou",
+  "statCancelled": "Cancelado",
+  "statTotal": "Total",
+  "retryFailed": "Refazer falhados"
 }
