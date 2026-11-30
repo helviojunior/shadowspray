@@ -7,10 +7,11 @@ import { Input } from "components/ui/input";
 import { Label } from "components/ui/label";
 import { useI18n } from "i18n";
 
+// O365 tenant recon is a client-level feature (Clients → Recon), not a campaign
+// mode, so it is intentionally not offered here.
 const MODES = [
   { v: "spray", label: "modeSpray" },
   { v: "user-enum", label: "modeUserEnum" },
-  { v: "tenant-recon", label: "modeTenantRecon" },
 ];
 const PROFILES = [
   { v: "full", label: "profileFull" },

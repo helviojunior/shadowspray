@@ -12,6 +12,17 @@ const FG = {
 // eslint-disable-next-line no-control-regex
 const ANSI_RE = /\u001b\[([0-9;]*)m/g;
 
+// AnsiOutput renders raw program output as a <pre>, parsing/colorizing ANSI SGR
+// escapes (so TrevorSpray/Docker output never shows literal "[37m[39;49;00m"
+// garbage). Use it everywhere raw tool output is displayed.
+export function AnsiOutput({ text, className = "" }) {
+  return (
+    <pre className={`overflow-auto whitespace-pre-wrap break-words font-mono leading-relaxed ${className}`}>
+      {ansiToSpans(text)}
+    </pre>
+  );
+}
+
 // ansiToSpans turns a string with ANSI escapes into an array of styled <span>s.
 export function ansiToSpans(text) {
   if (!text) return null;

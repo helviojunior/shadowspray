@@ -285,7 +285,8 @@ func (o *Orchestrator) persist(camp *spraydb.Campaign, out *sprayer.Outcome) {
 			CampaignID: camp.ID, Domain: out.Tenant.Domain, TenantName: out.Tenant.TenantName,
 			TenantID: out.Tenant.TenantID, NamespaceType: out.Tenant.NamespaceType,
 			AuthURL: out.Tenant.AuthURL, STS: out.Tenant.STS, Brand: out.Tenant.Brand,
-			MDI: out.Tenant.MDI, RelatedDomains: out.Tenant.RelatedDomains, Raw: out.Tenant.Raw,
+			MDI: out.Tenant.MDI, RelatedDomains: out.Tenant.RelatedDomains,
+			SharepointURL: out.Tenant.SharepointURL, SPF: out.Tenant.SPF, Raw: out.Tenant.Raw,
 		})
 	}
 }

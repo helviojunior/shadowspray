@@ -207,23 +207,26 @@ func (s *Store) UpsertTenantInfo(t *TenantInfo) error {
 	}
 	_, err := s.db.Exec(`INSERT INTO tenant_info
 		(created_at, campaign_id, domain, tenant_name, tenant_id, namespace_type,
-		 auth_url, sts, related_domains, brand, mdi, raw)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+		 auth_url, sts, related_domains, brand, mdi, sharepoint_url, spf, raw)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(domain) DO UPDATE SET
 		 created_at=excluded.created_at, campaign_id=excluded.campaign_id,
 		 tenant_name=excluded.tenant_name, tenant_id=excluded.tenant_id,
 		 namespace_type=excluded.namespace_type, auth_url=excluded.auth_url,
 		 sts=excluded.sts, related_domains=excluded.related_domains,
-		 brand=excluded.brand, mdi=excluded.mdi, raw=excluded.raw`,
+		 brand=excluded.brand, mdi=excluded.mdi,
+		 sharepoint_url=excluded.sharepoint_url, spf=excluded.spf, raw=excluded.raw`,
 		t.CreatedAt.Unix(), t.CampaignID, t.Domain, t.TenantName, t.TenantID,
-		t.NamespaceType, t.AuthURL, t.STS, t.RelatedDomains, t.Brand, t.MDI, t.Raw)
+		t.NamespaceType, t.AuthURL, t.STS, t.RelatedDomains, t.Brand, t.MDI,
+		t.SharepointURL, t.SPF, t.Raw)
 	return err
 }
 
 // ListTenantInfo returns stored O365 tenant recon results newest first.
 func (s *Store) ListTenantInfo() ([]*TenantInfo, error) {
 	rows, err := s.db.Query(`SELECT id, created_at, campaign_id, domain, tenant_name,
-		tenant_id, namespace_type, auth_url, sts, related_domains, brand, mdi, raw
+		tenant_id, namespace_type, auth_url, sts, related_domains, brand, mdi,
+		sharepoint_url, spf, raw
 		FROM tenant_info ORDER BY created_at DESC, id DESC`)
 	if err != nil {
 		return nil, err
@@ -233,15 +236,16 @@ func (s *Store) ListTenantInfo() ([]*TenantInfo, error) {
 	for rows.Next() {
 		var t TenantInfo
 		var created int64
-		var name, tid, ns, auth, sts, rel, brand, mdi, raw sql.NullString
+		var name, tid, ns, auth, sts, rel, brand, mdi, sp, spf, raw sql.NullString
 		if err := rows.Scan(&t.ID, &created, &t.CampaignID, &t.Domain, &name, &tid, &ns,
-			&auth, &sts, &rel, &brand, &mdi, &raw); err != nil {
+			&auth, &sts, &rel, &brand, &mdi, &sp, &spf, &raw); err != nil {
 			return nil, err
 		}
 		t.CreatedAt = time.Unix(created, 0)
 		t.TenantName, t.TenantID, t.NamespaceType = name.String, tid.String, ns.String
 		t.AuthURL, t.STS, t.RelatedDomains = auth.String, sts.String, rel.String
-		t.Brand, t.MDI, t.Raw = brand.String, mdi.String, raw.String
+		t.Brand, t.MDI = brand.String, mdi.String
+		t.SharepointURL, t.SPF, t.Raw = sp.String, spf.String, raw.String
 		out = append(out, &t)
 	}
 	return out, rows.Err()

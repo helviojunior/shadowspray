@@ -73,6 +73,7 @@ type Tried struct{ Domain, Username, Password, IP, Status string }
 type Tenant struct {
 	Domain, TenantName, TenantID, NamespaceType   string
 	AuthURL, STS, Brand, MDI, RelatedDomains, Raw string
+	SharepointURL, SPF                            string
 }
 
 // Outcome is the parsed result of a job run.

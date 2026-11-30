@@ -3,6 +3,8 @@ package sprayer
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -183,9 +185,30 @@ func lines(b []byte) []string {
 
 // parseTenant extracts a best-effort tenant summary from the recon log. The raw
 // log is always retained so nothing is lost if the format shifts.
+// ANSI SGR escape sequences the recon tool emits; stripped before parsing so
+// color codes never leak into the extracted values.
+var ansiRe = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+var (
+	spRe       = regexp.MustCompile(`(?i)https://[a-z0-9-]+\.sharepoint\.com`)
+	onmsRe     = regexp.MustCompile(`(?i)([a-z0-9-]+)\.onmicrosoft\.com`)
+	spfRe      = regexp.MustCompile(`(?i)v=spf1[^"']*`)
+	domainRe   = regexp.MustCompile(`(?i)\b([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}\b`)
+	tenantGUID = regexp.MustCompile(`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`)
+)
+
+func stripANSI(s string) string { return ansiRe.ReplaceAllString(s, "") }
+
+// parseTenant extracts a best-effort tenant summary from the recon log. The raw
+// log is always retained so nothing is lost if the format shifts.
 func parseTenant(domain string, log []byte) *Tenant {
 	t := &Tenant{Domain: domain, Raw: string(log)}
-	for _, ln := range lines(log) {
+	related := map[string]struct{}{}
+	for _, rawLn := range lines(log) {
+		ln := strings.TrimSpace(stripANSI(rawLn))
+		if ln == "" {
+			continue
+		}
 		low := strings.ToLower(ln)
 		switch {
 		case strings.Contains(low, "namespace") && t.NamespaceType == "":
@@ -196,10 +219,64 @@ func parseTenant(domain string, log []byte) *Tenant {
 			}
 		case strings.Contains(low, "tenant name") && t.TenantName == "":
 			t.TenantName = afterColon(ln)
+		case strings.Contains(low, "found tenant name") && t.Brand == "":
+			if m := regexp.MustCompile(`"([^"]+)"`).FindStringSubmatch(ln); m != nil {
+				t.Brand = m[1]
+			}
 		case strings.Contains(low, "tenant id") && t.TenantID == "":
 			t.TenantID = afterColon(ln)
 		case (strings.Contains(low, "sts") || strings.Contains(low, "auth url")) && t.AuthURL == "":
 			t.AuthURL = afterColon(ln)
+		}
+
+		// SharePoint URL (explicit in the output if present).
+		if t.SharepointURL == "" {
+			if m := spRe.FindString(ln); m != "" {
+				t.SharepointURL = m
+			}
+		}
+		// SPF record from a TXT line.
+		if t.SPF == "" {
+			if m := spfRe.FindString(ln); m != "" {
+				t.SPF = strings.Trim(strings.TrimSpace(m), `"'`)
+			}
+		}
+		// Brand fallback and related domains from onmicrosoft references.
+		if m := onmsRe.FindStringSubmatch(ln); m != nil {
+			if t.Brand == "" {
+				t.Brand = m[1]
+			}
+		}
+		// Tenant id fallback from a GUID in the openid-configuration URLs.
+		if t.TenantID == "" {
+			if g := tenantGUID.FindString(ln); g != "" {
+				t.TenantID = g
+			}
+		}
+		// Collect FQDNs mentioned on "domain"/"related" lines as related domains.
+		if strings.Contains(low, "domain") || strings.Contains(low, "federat") {
+			for _, d := range domainRe.FindAllString(low, -1) {
+				d = strings.TrimSuffix(d, ".")
+				if d != domain && !strings.HasSuffix(d, "sharepoint.com") &&
+					!strings.Contains(d, "windows.net") && !strings.Contains(d, "microsoftonline") {
+					related[d] = struct{}{}
+				}
+			}
+		}
+	}
+
+	// Derive the SharePoint URL from the tenant brand when not printed directly.
+	if t.SharepointURL == "" && t.Brand != "" {
+		t.SharepointURL = "https://" + strings.ToLower(t.Brand) + ".sharepoint.com"
+	}
+	if len(related) > 0 {
+		ds := make([]string, 0, len(related))
+		for d := range related {
+			ds = append(ds, d)
+		}
+		sort.Strings(ds)
+		if b, err := json.Marshal(ds); err == nil {
+			t.RelatedDomains = string(b)
 		}
 	}
 	return t

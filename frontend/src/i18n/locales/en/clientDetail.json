@@ -23,5 +23,10 @@
   "collected": "Collected",
   "relatedDomains": "Related domains",
   "showOutput": "show full output",
-  "hideOutput": "hide full output"
+  "hideOutput": "hide full output",
+  "reconInfo": "Recon information",
+  "noReconYet": "No recon information yet. Run a recon on the Recon tab.",
+  "sharepointUrl": "SharePoint URL",
+  "spf": "SPF",
+  "otherDomains": "Other domains"
 }

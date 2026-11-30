@@ -149,6 +149,8 @@ type TenantInfo struct {
 	RelatedDomains string // JSON array
 	Brand          string
 	MDI            string
+	SharepointURL  string
+	SPF            string
 	Raw            string // full recon JSON
 }
 

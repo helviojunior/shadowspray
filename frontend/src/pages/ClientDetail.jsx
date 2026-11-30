@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Pencil, PlayCircle, Terminal, RefreshCw } from "lucide-react";
+import { Pencil, PlayCircle, Terminal, RefreshCw, Copy } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
 import { useI18n } from "i18n";
 import { useToast } from "contexts/ToastContext";
 import { PageHeader, Badge, Spinner, Table, useAsync } from "components/common";
 import { Button } from "components/ui/button";
+import { AnsiOutput } from "lib/ansi";
 import { cn } from "lib/utils";
+
+// parseDomains turns the RelatedDomains JSON-array string into a string[].
+function parseDomains(s) {
+  if (!s) return [];
+  try { const a = JSON.parse(s); return Array.isArray(a) ? a : []; } catch { return []; }
+}
 
 function Field({ label, children }) {
   return (
@@ -40,7 +47,7 @@ function TenantCard({ ten }) {
           <button className="text-xs text-primary hover:underline" onClick={() => setShowRaw((v) => !v)}>
             {showRaw ? t("clientDetail.hideOutput") : t("clientDetail.showOutput")}
           </button>
-          {showRaw && <pre className="mt-2 max-h-80 overflow-auto rounded-md bg-black/60 p-3 font-mono text-[11px] leading-relaxed">{ten.Raw}</pre>}
+          {showRaw && <AnsiOutput text={ten.Raw} className="mt-2 max-h-80 rounded-md bg-black/80 p-3 text-[11px]" />}
         </div>
       )}
     </div>
@@ -73,6 +80,9 @@ export default function ClientDetail() {
     } catch { /* ignore */ }
   }, [call, guid]);
 
+  // Load tenant recon results on mount too, so the overview "Recon Information"
+  // card is populated without opening the Recon tab.
+  useEffect(() => { call("tenant_list").then((x) => setTenants(x || [])).catch(() => {}); }, [call]);
   useEffect(() => { if (tab === "recon") loadRecon(); }, [tab, loadRecon]);
   // Poll while a recon run is in progress.
   useEffect(() => {
@@ -101,6 +111,10 @@ export default function ClientDetail() {
   };
 
   const clientTenants = tenants.filter((t) => (client.Domains || []).includes(t.Domain));
+  const copy = async (text) => {
+    try { await navigator.clipboard.writeText(text); toast.success(t("common.copied")); }
+    catch { /* clipboard unavailable */ }
+  };
 
   return (
     <div className="space-y-6">
@@ -121,14 +135,52 @@ export default function ClientDetail() {
       </div>
 
       {tab === "overview" && (
-        <div className="grid gap-5 rounded-lg border border-border bg-card p-6 sm:grid-cols-2">
-          <Field label={t("common.name")}>{client.Name}</Field>
-          <Field label={t("common.created")}>{fmtDate(client.CreatedAt)}</Field>
-          <div className="sm:col-span-2 space-y-1">
-            <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("common.domains")}</div>
-            <div className="flex flex-wrap gap-2">
-              {(client.Domains || []).map((d) => <span key={d} className="rounded-full bg-muted px-2 py-0.5 text-xs">{d}</span>)}
+        <div className="space-y-6">
+          <div className="grid gap-5 rounded-lg border border-border bg-card p-6 sm:grid-cols-2">
+            <Field label={t("common.name")}>{client.Name}</Field>
+            <Field label={t("common.created")}>{fmtDate(client.CreatedAt)}</Field>
+            <div className="sm:col-span-2 space-y-1">
+              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("common.domains")}</div>
+              <div className="flex flex-wrap gap-2">
+                {(client.Domains || []).map((d) => <span key={d} className="rounded-full bg-muted px-2 py-0.5 text-xs">{d}</span>)}
+              </div>
             </div>
+          </div>
+
+          <div className="space-y-5 rounded-lg border border-border bg-card p-6">
+            <h2 className="font-semibold">{t("clientDetail.reconInfo")}</h2>
+            {clientTenants.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("clientDetail.noReconYet")}</p>
+            ) : (
+              <div className="space-y-6">
+                {clientTenants.map((ten) => {
+                  const others = parseDomains(ten.RelatedDomains);
+                  return (
+                    <div key={ten.ID} className="space-y-4">
+                      {clientTenants.length > 1 && <div className="text-sm font-semibold">{ten.Domain}</div>}
+                      <Field label={t("clientDetail.sharepointUrl")}>
+                        {ten.SharepointURL ? (
+                          <span className="inline-flex items-center gap-2">
+                            <a href={ten.SharepointURL} target="_blank" rel="noreferrer" className="break-all text-primary hover:underline">{ten.SharepointURL}</a>
+                            <button type="button" onClick={() => copy(ten.SharepointURL)} title={t("common.copy")} className="text-muted-foreground transition-colors hover:text-foreground"><Copy className="h-3.5 w-3.5" /></button>
+                          </span>
+                        ) : "—"}
+                      </Field>
+                      <Field label={t("clientDetail.spf")}>
+                        {ten.SPF ? <code className="break-all text-xs">{ten.SPF}</code> : "—"}
+                      </Field>
+                      <Field label={t("clientDetail.otherDomains")}>
+                        {others.length ? (
+                          <div className="flex flex-wrap gap-2">
+                            {others.map((d) => <span key={d} className="rounded-full bg-muted px-2 py-0.5 text-xs">{d}</span>)}
+                          </div>
+                        ) : "—"}
+                      </Field>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}

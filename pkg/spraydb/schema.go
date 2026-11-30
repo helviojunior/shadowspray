@@ -111,6 +111,8 @@ CREATE TABLE IF NOT EXISTS tenant_info (
 	related_domains TEXT,
 	brand           TEXT,
 	mdi             TEXT,
+	sharepoint_url  TEXT,
+	spf             TEXT,
 	raw             TEXT
 );
 
@@ -270,6 +272,8 @@ func Open(path string) (*Store, error) {
 func migrate(db *sql.DB) {
 	for _, stmt := range []string{
 		`ALTER TABLE campaigns ADD COLUMN client_id INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE tenant_info ADD COLUMN sharepoint_url TEXT`,
+		`ALTER TABLE tenant_info ADD COLUMN spf TEXT`,
 	} {
 		_, _ = db.Exec(stmt)
 	}

@@ -23,5 +23,10 @@
   "collected": "Coletado",
   "relatedDomains": "Domínios relacionados",
   "showOutput": "ver saída completa",
-  "hideOutput": "ocultar saída completa"
+  "hideOutput": "ocultar saída completa",
+  "reconInfo": "Recon information",
+  "noReconYet": "Nenhuma informação de recon ainda. Rode um recon na aba Recon.",
+  "sharepointUrl": "URL do SharePoint",
+  "spf": "SPF",
+  "otherDomains": "Outros domínios"
 }
