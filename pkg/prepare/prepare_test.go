@@ -116,3 +116,32 @@ func TestEmailDomainOverride(t *testing.T) {
 		t.Fatalf("domain not overridden: %v", blocks[0].Lines)
 	}
 }
+
+func TestStripWindowsDomainPrefix(t *testing.T) {
+	// Spray: "CORP\user" and "corp.local\user@old.com" both reduce to the bare
+	// username under the campaign domain.
+	blocks, _, err := Generate(Input{
+		Users:     []string{"viveo.corp\\p.alexandre", "viveo.corp\\jdoe@old.com"},
+		Passwords: []string{"P"}, Domain: "viveo.com.br", MinLines: 10, MaxLines: 10,
+	}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := blocks[0].Lines
+	want := map[string]bool{"p.alexandre@viveo.com.br:P": true, "jdoe@viveo.com.br:P": true}
+	for _, l := range got {
+		if !want[l] {
+			t.Fatalf("unexpected line (domain prefix not stripped?): %q in %v", l, got)
+		}
+	}
+	// User enumeration: same stripping, one e-mail per line.
+	eb, _, err := Generate(Input{
+		Users: []string{"VIVEO.CORP\\ghost"}, Domain: "viveo.com.br", MinLines: 10, MaxLines: 10, UsersOnly: true,
+	}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if eb[0].Lines[0] != "ghost@viveo.com.br" {
+		t.Fatalf("enum prefix not stripped: %v", eb[0].Lines)
+	}
+}

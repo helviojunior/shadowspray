@@ -83,12 +83,21 @@ func dedup(values []string, lower bool) []string {
 	return out
 }
 
+// stripWinDomain removes a Windows/AD domain prefix ("CORP\user", "corp.local\user")
+// from a username, keeping only the sAMAccountName part after the last backslash.
+func stripWinDomain(u string) string {
+	if i := strings.LastIndexByte(u, '\\'); i >= 0 {
+		return u[i+1:]
+	}
+	return u
+}
+
 // normalizeEmails applies the domain rules from prepara.py.
 func normalizeEmails(users []string, domain string) ([]string, error) {
 	var out []string
 	seen := map[string]bool{}
 	for _, u := range users {
-		u = strings.TrimSpace(u)
+		u = stripWinDomain(strings.TrimSpace(u))
 		if u == "" {
 			continue
 		}
@@ -224,6 +233,7 @@ func Generate(in Input, skip SkipFunc, rnd *rand.Rand) ([]Block, Stats, error) {
 			if !ok {
 				continue
 			}
+			email = stripWinDomain(email)
 			if err := add(email, password); err != nil {
 				return nil, st, err
 			}
