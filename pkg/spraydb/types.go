@@ -1,0 +1,200 @@
+// Package spraydb is the ShadowSpray control/results data model, persisted in
+// the single SQLite database (shared file with sessions/auth).
+//
+// It ports the o365spray control schema (spray/credentials/tried_logins) to
+// SQLite and adds the orchestration tables that replace the Jenkins pipeline:
+// campaigns, jobs, Docker hosts, spray pools, plus O365 tenant recon results.
+package spraydb
+
+import "time"
+
+// Campaign mode.
+const (
+	ModeSpray       = "spray"        // password spraying
+	ModeUserEnum    = "user-enum"    // valid-user enumeration
+	ModeTenantRecon = "tenant-recon" // O365 tenant enumeration
+)
+
+// Container profile for a job/pool.
+const (
+	ProfileFull   = "full"          // Tor/proxychains in the container (IP rotation)
+	ProfileDirect = "python-direto" // plain Python image, no Tor
+)
+
+// Campaign status.
+const (
+	CampaignDraft     = "draft"
+	CampaignPreparing = "preparing"
+	CampaignRunning   = "running"
+	CampaignPaused    = "paused"
+	CampaignCompleted = "completed"
+	CampaignFailed    = "failed"
+	CampaignCancelled = "cancelled"
+)
+
+// Job status (mirrors the shadowindex worker lifecycle).
+const (
+	JobPending   = "pending"
+	JobRunning   = "running"
+	JobCompleted = "completed"
+	JobFailed    = "failed"
+	JobCancelled = "cancelled"
+)
+
+// Docker host kind.
+const (
+	HostLocal  = "local"
+	HostRemote = "remote"
+)
+
+// Docker host health.
+const (
+	HostUnknown     = "unknown"
+	HostHealthy     = "healthy"
+	HostUnreachable = "unreachable"
+)
+
+// Campaign is one spray/enum/recon run (the o365spray "build").
+type Campaign struct {
+	ID        int64
+	GUID      string
+	Name      string
+	Mode      string // ModeSpray | ModeUserEnum | ModeTenantRecon
+	Domain    string
+	Sprayer   string // plugin name, e.g. "trevorspray"
+	Method    string // sprayer-specific method/module (optional)
+	Profile   string // ProfileFull | ProfileDirect
+	PoolID    int64  // 0 = none
+	Status    string
+	LineFmt   string // e.g. "{email}:{password}"
+	MinLines  int
+	MaxLines  int
+	MaxTries  int
+	TotalJobs int
+	CreatedBy string
+	Notes     string
+	CreatedAt time.Time
+	StartedAt *time.Time
+	EndedAt   *time.Time
+}
+
+// Job is one unit of work (an o365spray split file), dispatched to a container.
+// The spray file content is stored in the DB (Content) so nothing is written to
+// the Docker host filesystem: it is streamed into the container via the API.
+type Job struct {
+	ID          int64
+	CampaignID  int64
+	Index       int
+	TargetFile  string // logical name, e.g. "spray_000001.txt"
+	Content     string // email:password lines (empty for recon jobs)
+	Status      string
+	Attempt     int
+	HostID      int64  // assigned Docker host (0 = unassigned)
+	InstanceID  string // ephemeral Docker instance UUID that ran this job
+	SrcIP       string
+	IsTorIP     bool
+	Error       string
+	Summary     string // JSON counts (valid/tried/existent)
+	CreatedAt   time.Time
+	StartedAt   *time.Time
+	EndedAt     *time.Time
+	HeartbeatAt *time.Time
+}
+
+// Credential is a valid login found.
+type Credential struct {
+	ID         int64
+	CreatedAt  time.Time
+	CampaignID int64
+	Domain     string
+	Username   string
+	Password   string
+	IP         string
+}
+
+// TriedLogin is a login attempt (also stores user-enum verdicts).
+type TriedLogin struct {
+	ID         int64
+	CreatedAt  time.Time
+	CampaignID int64
+	Domain     string
+	Username   string
+	Password   string
+	IP         string
+	Status     string
+}
+
+// TenantInfo is the result of an O365 tenant recon for a domain.
+type TenantInfo struct {
+	ID             int64
+	CreatedAt      time.Time
+	CampaignID     int64
+	Domain         string
+	TenantName     string
+	TenantID       string
+	NamespaceType  string // Managed | Federated | Unknown
+	AuthURL        string
+	STS            string
+	RelatedDomains string // JSON array
+	Brand          string
+	MDI            string
+	Raw            string // full recon JSON
+}
+
+// DockerHost is a configured Docker endpoint (local socket or remote tcp/http).
+type DockerHost struct {
+	ID         int64
+	GUID       string
+	Name       string
+	Kind       string // HostLocal | HostRemote
+	Endpoint   string // unix:///var/run/docker.sock | tcp://host:2376
+	TLSCA      string // PEM (remote TLS, optional)
+	TLSCert    string
+	TLSKey     string
+	Enabled    bool
+	Status     string // HostUnknown | HostHealthy | HostUnreachable
+	Version    string
+	ImageReady bool
+	LastCheck  *time.Time
+	CreatedAt  time.Time
+}
+
+// ExternalCall is one outbound HTTP request/response captured inside a sprayer
+// container (by the requests/httpx shim) and merged into the local audit trail.
+// Secrets are pre-masked by the container. InstanceID identifies the ephemeral
+// Docker instance; SrcRowID is the container-side fingerprint for idempotent sync.
+type ExternalCall struct {
+	ID         int64
+	CreatedAt  time.Time
+	InstanceID string
+	HostID     int64
+	CampaignID int64
+	JobID      int64
+	Provider   string
+	Context    string
+	Method     string
+	URL        string
+	RemoteIP   string
+	StatusCode int
+	DurationMS int
+	ReqHeaders string // JSON (masked)
+	ReqPayload string // JSON (masked/truncated)
+	RespPayload string // JSON (masked/truncated)
+	Error      string
+	SrcRowID   string
+}
+
+// SprayPool groups execution policy (concurrency, delays, Tor/proxy, host set).
+type SprayPool struct {
+	ID           int64
+	GUID         string
+	Name         string
+	Simultaneous int // concurrent containers
+	DelayMinMS   int
+	DelayMaxMS   int
+	UseTor       bool
+	Proxy        string // optional external proxy
+	IncludeHosts string // CSV of host GUIDs ("" = all enabled)
+	ExcludeHosts string
+	CreatedAt    time.Time
+}

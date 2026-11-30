@@ -143,6 +143,12 @@ concorrência via transações/`busy_timeout` (WAL ligado).
 - [ ] `spray_pools` — pool: concorrência simultânea, delay min/max, Tor on/off,
       proxy opcional, include/exclude de hosts
 - [ ] `notifications` — config de webhooks (Discord/Attendant-like)
+- [ ] `external_calls` — **trilha de auditoria de requisições HTTP** feitas de
+      dentro dos containers (método, URL, IP remoto, status, duração, headers/
+      payload mascarados, erro) + **`docker_instance_id`**, `host_id`,
+      `campaign_id`, `job_id` e `src_rowid` (fingerprint do container → merge
+      idempotente). Espelha o `external_api_calls` do shadowindex.
+- [ ] `jobs.instance_id` — UUID da instância Docker efêmera que rodou o job
 - [ ] `audit` / `utilization view` — relatório por IP de origem
 - [ ] Migrations idempotentes no startup (equivalente ao `ensure_schema`)
 
@@ -180,12 +186,45 @@ concorrência via transações/`busy_timeout` (WAL ligado).
         `ContainerLogs`. Nada escrito no FS do host Docker.
 - [ ] **Tor/proxychains** dentro do container (receita do `run.sh`); capturar
       exit-IP (`tor_info.json`); proxy externo opcional por pool
+- [ ] **Coleta do IP externo via script Python** (não mais `curl`): o boot do
+      container busca o IP público por um script Python que usa o mesmo shim de
+      auditoria, para que essa requisição também entre na trilha
 - [ ] **Parser de resultados** → gravar `credentials` / `tried_logins`; detectar
       `valid_logins` e disparar notificação
 - [ ] **Detecção de lockout** ("Do you want to continue this spray"/locked) →
       marcar job p/ retry
 - [ ] **Relatório de utilização** por IP de origem (equivalente ao
       `spray_ctrl.py utilization`)
+
+### 4.1 Trilha de auditoria de requisições (shim Python no container)
+
+Como o TrevorSpray é Python, interceptamos **todo o HTTP de saída** dentro do
+container e gravamos a trilha — mesmo conceito do `external_http.py`/ExternalCalls
+do shadowindex, porém capturado na origem (container) e sincronizado para a base
+local sem bind-mount.
+
+- [ ] **Shim de `requests`** (e `httpx`/`urllib3` se o TrevorSpray usar):
+      fork/monkey-patch instalado no container que registra request+response de
+      cada chamada (método, URL, IP remoto, status, duração, headers/payload
+      **mascarando segredos**, erro)
+- [ ] **SQLite por instância no próprio host Docker**: o shim grava num
+      `audit.db` local ao container (ex.: `/u01/audit.db`) — nada de rede extra
+- [ ] **`docker_instance_id`**: UUID gerado na primeira execução e **persistido
+      na instância** (arquivo no container) até sua finalização; carimbado em
+      **toda** linha da trilha. Gerado pelo orquestrador (Go), injetado por env
+      (`SHADOWSPRAY_INSTANCE_ID`) e também persistido pelo container, para
+      correlacionar job ↔ instância sem precisar ler de volta
+- [ ] **IP externo via Python** (ver 4): a coleta do IP público no boot usa o
+      shim → vira a 1ª entrada auditada da instância
+- [ ] **Sync sem bind-mount**: ao finalizar o job, o orquestrador faz
+      `CopyFromContainer` do `audit.db`, lê e **faz merge idempotente** em
+      `external_calls` (dedup por `instance_id + src_rowid`) com `campaign_id`/
+      `job_id`/`host_id`
+- [ ] **UI**: tela de **Auditoria** lista as chamadas com o `docker_instance_id`
+      exibido e **filtrável** (separar por instância), além de provider/status/
+      período (espelha ExternalCalls do shadowindex)
+- [x] Modelo de dados pronto (`pkg/spraydb`: `external_calls`, `jobs.instance_id`,
+      `InsertExternalCall` idempotente, `ListExternalCalls`, `DistinctInstances`)
 
 ---
 
@@ -259,8 +298,18 @@ Portar o shell e o visual do shadowindex, **trocando a camada de transporte**
   - [ ] **Spray Pools** (CRUD — adaptação do ScanPools)
   - [ ] **Utilização** (tabela por IP de origem / janela de uso)
   - [ ] **Configurações** (gerais, notificações, Tor/proxy) + **Auditoria**
+  - [ ] **Aparência/branding** (igual ao shadowindex): logo do sistema, favicon,
+        **alinhamento da logo** (esquerda/centralizada/direita) e **cor do item
+        selecionado** da sidebar. Aceita **URL externa** OU **upload** (upload
+        tem precedência); mudanças de URL/cor/alinhamento aplicadas no "Salvar",
+        uploads aplicados na hora
 - [ ] Respeitar convenções do shadowindex (largura/margens: `<main>` já aplica
       `p-6`; raiz de página = `space-y-6`, sem `p-6`/`w-full`/container próprio)
+- [ ] **Branding server-side**: como o front é embarcado/servido da RAM, os
+      arquivos enviados (logo/favicon) ficam em `<data-dir>/branding` e são
+      servidos por rota própria (fora do bundle embarcado); os valores (URLs,
+      alinhamento, cor) ficam em `app_settings` (`branding.*`). Favicon/logo/cor
+      aplicados no `index.html`/Layout em runtime a partir das settings
 - [ ] Build do front primeiro → `assetpack` (embed+ofuscação) → `go build`
 
 ---

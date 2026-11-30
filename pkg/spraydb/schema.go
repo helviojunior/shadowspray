@@ -1,0 +1,226 @@
+package spraydb
+
+import (
+	"database/sql"
+	"os"
+	"time"
+
+	_ "modernc.org/sqlite" // pure-Go SQLite (no cgo: keeps cross-compiling simple)
+)
+
+// schema is the full ShadowSpray control/results DDL. Idempotent
+// (CREATE ... IF NOT EXISTS), applied on Open. Timestamps are Unix epoch
+// seconds (INTEGER), consistent with the sessions table.
+const schema = `
+CREATE TABLE IF NOT EXISTS campaigns (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	guid        TEXT    NOT NULL UNIQUE,
+	name        TEXT    NOT NULL,
+	mode        TEXT    NOT NULL DEFAULT 'spray',
+	domain      TEXT,
+	sprayer     TEXT    NOT NULL DEFAULT 'trevorspray',
+	method      TEXT,
+	profile     TEXT    NOT NULL DEFAULT 'full',
+	pool_id     INTEGER NOT NULL DEFAULT 0,
+	status      TEXT    NOT NULL DEFAULT 'draft',
+	line_fmt    TEXT    NOT NULL DEFAULT '{email}:{password}',
+	min_lines   INTEGER NOT NULL DEFAULT 40,
+	max_lines   INTEGER NOT NULL DEFAULT 60,
+	max_tries   INTEGER NOT NULL DEFAULT 5,
+	total_jobs  INTEGER NOT NULL DEFAULT 0,
+	created_by  TEXT,
+	notes       TEXT,
+	created_at  INTEGER NOT NULL,
+	started_at  INTEGER,
+	ended_at    INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_campaigns_status ON campaigns(status);
+
+CREATE TABLE IF NOT EXISTS jobs (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	campaign_id  INTEGER NOT NULL,
+	idx          INTEGER NOT NULL,
+	target_file  TEXT    NOT NULL,
+	content      TEXT    NOT NULL DEFAULT '',
+	status       TEXT    NOT NULL DEFAULT 'pending',
+	attempt      INTEGER NOT NULL DEFAULT 0,
+	host_id      INTEGER NOT NULL DEFAULT 0,
+	instance_id  TEXT,
+	src_ip       TEXT,
+	is_tor_ip    INTEGER NOT NULL DEFAULT 0,
+	error        TEXT,
+	summary      TEXT,
+	created_at   INTEGER NOT NULL,
+	started_at   INTEGER,
+	ended_at     INTEGER,
+	heartbeat_at INTEGER,
+	UNIQUE(campaign_id, idx)
+);
+CREATE INDEX IF NOT EXISTS idx_jobs_status   ON jobs(status);
+CREATE INDEX IF NOT EXISTS idx_jobs_campaign ON jobs(campaign_id, status);
+
+CREATE TABLE IF NOT EXISTS credentials (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	created_at  INTEGER NOT NULL,
+	campaign_id INTEGER NOT NULL DEFAULT 0,
+	domain      TEXT,
+	username    TEXT,
+	password    TEXT,
+	ip          TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS creds_idx
+	ON credentials(campaign_id, domain, username, password, ip);
+CREATE INDEX IF NOT EXISTS idx_credentials_lookup
+	ON credentials(domain, username, created_at);
+
+CREATE TABLE IF NOT EXISTS tried_logins (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	created_at  INTEGER NOT NULL,
+	campaign_id INTEGER NOT NULL DEFAULT 0,
+	domain      TEXT,
+	username    TEXT,
+	password    TEXT,
+	ip          TEXT,
+	status      TEXT    NOT NULL DEFAULT 'unknown'
+);
+CREATE UNIQUE INDEX IF NOT EXISTS tried_idx
+	ON tried_logins(campaign_id, domain, username, password, ip);
+CREATE INDEX IF NOT EXISTS idx_tried_logins_lookup
+	ON tried_logins(domain, username, password, status);
+
+CREATE TABLE IF NOT EXISTS tenant_info (
+	id              INTEGER PRIMARY KEY AUTOINCREMENT,
+	created_at      INTEGER NOT NULL,
+	campaign_id     INTEGER NOT NULL DEFAULT 0,
+	domain          TEXT    NOT NULL UNIQUE,
+	tenant_name     TEXT,
+	tenant_id       TEXT,
+	namespace_type  TEXT,
+	auth_url        TEXT,
+	sts             TEXT,
+	related_domains TEXT,
+	brand           TEXT,
+	mdi             TEXT,
+	raw             TEXT
+);
+
+CREATE TABLE IF NOT EXISTS docker_hosts (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	guid        TEXT    NOT NULL UNIQUE,
+	name        TEXT    NOT NULL,
+	kind        TEXT    NOT NULL DEFAULT 'local',
+	endpoint    TEXT    NOT NULL,
+	tls_ca      TEXT,
+	tls_cert    TEXT,
+	tls_key     TEXT,
+	enabled     INTEGER NOT NULL DEFAULT 1,
+	status      TEXT    NOT NULL DEFAULT 'unknown',
+	version     TEXT,
+	image_ready INTEGER NOT NULL DEFAULT 0,
+	last_check  INTEGER,
+	created_at  INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS spray_pools (
+	id            INTEGER PRIMARY KEY AUTOINCREMENT,
+	guid          TEXT    NOT NULL UNIQUE,
+	name          TEXT    NOT NULL,
+	simultaneous  INTEGER NOT NULL DEFAULT 3,
+	delay_min_ms  INTEGER NOT NULL DEFAULT 100,
+	delay_max_ms  INTEGER NOT NULL DEFAULT 500,
+	use_tor       INTEGER NOT NULL DEFAULT 1,
+	proxy         TEXT,
+	include_hosts TEXT,
+	exclude_hosts TEXT,
+	created_at    INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+	key        TEXT PRIMARY KEY,
+	value      TEXT,
+	updated_at INTEGER NOT NULL
+);
+
+-- Outbound HTTP audit trail. Rows are captured INSIDE the sprayer container by a
+-- requests/httpx shim into a per-container SQLite, then merged here on job sync.
+-- instance_id ties every row to the ephemeral Docker instance that made it, so
+-- the audit UI can filter/separate by instance. Secrets arrive pre-masked.
+CREATE TABLE IF NOT EXISTS external_calls (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	created_at   INTEGER NOT NULL,
+	instance_id  TEXT,
+	host_id      INTEGER NOT NULL DEFAULT 0,
+	campaign_id  INTEGER NOT NULL DEFAULT 0,
+	job_id       INTEGER NOT NULL DEFAULT 0,
+	provider     TEXT,
+	context      TEXT,
+	method       TEXT,
+	url          TEXT,
+	remote_ip    TEXT,
+	status_code  INTEGER,
+	duration_ms  INTEGER,
+	req_headers  TEXT,
+	req_payload  TEXT,
+	resp_payload TEXT,
+	error        TEXT,
+	-- stable per-row fingerprint from the container, so repeated syncs are idempotent
+	src_rowid    TEXT,
+	UNIQUE(instance_id, src_rowid)
+);
+CREATE INDEX IF NOT EXISTS idx_extcall_created  ON external_calls(created_at);
+CREATE INDEX IF NOT EXISTS idx_extcall_instance ON external_calls(instance_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_extcall_job      ON external_calls(job_id);
+`
+
+// Store is the SQLite-backed ShadowSpray data store.
+type Store struct {
+	db *sql.DB
+}
+
+// Open opens (or creates) the ShadowSpray database at path (mode 0600) and
+// applies the schema. It shares the file with the sessions/auth stores; WAL
+// keeps concurrent access across the independent connections safe.
+func Open(path string) (*Store, error) {
+	if f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600); err == nil {
+		f.Close()
+	}
+	_ = os.Chmod(path, 0o600)
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(ON)")
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &Store{db: db}, nil
+}
+
+// DB exposes the underlying handle (for the orchestrator's custom queries).
+func (s *Store) DB() *sql.DB { return s.db }
+
+// Close closes the database.
+func (s *Store) Close() error { return s.db.Close() }
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func nullUnix(t *time.Time) sql.NullInt64 {
+	if t == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: t.Unix(), Valid: true}
+}
+
+func fromUnix(n sql.NullInt64) *time.Time {
+	if !n.Valid {
+		return nil
+	}
+	t := time.Unix(n.Int64, 0)
+	return &t
+}

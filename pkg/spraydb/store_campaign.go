@@ -1,0 +1,117 @@
+package spraydb
+
+import (
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// ErrNotFound is returned when a lookup matches no row.
+var ErrNotFound = errors.New("spraydb: not found")
+
+// CreateCampaign inserts a campaign, assigning a GUID and created_at if unset.
+func (s *Store) CreateCampaign(c *Campaign) error {
+	if c.GUID == "" {
+		c.GUID = uuid.NewString()
+	}
+	if c.CreatedAt.IsZero() {
+		c.CreatedAt = time.Now()
+	}
+	res, err := s.db.Exec(`INSERT INTO campaigns
+		(guid, name, mode, domain, sprayer, method, profile, pool_id, status,
+		 line_fmt, min_lines, max_lines, max_tries, total_jobs, created_by, notes,
+		 created_at, started_at, ended_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		c.GUID, c.Name, c.Mode, c.Domain, c.Sprayer, c.Method, c.Profile, c.PoolID,
+		c.Status, c.LineFmt, c.MinLines, c.MaxLines, c.MaxTries, c.TotalJobs,
+		c.CreatedBy, c.Notes, c.CreatedAt.Unix(), nullUnix(c.StartedAt), nullUnix(c.EndedAt))
+	if err != nil {
+		return err
+	}
+	c.ID, _ = res.LastInsertId()
+	return nil
+}
+
+func scanCampaign(sc interface{ Scan(...any) error }) (*Campaign, error) {
+	var c Campaign
+	var domain, method, createdBy, notes sql.NullString
+	var created int64
+	var started, ended sql.NullInt64
+	err := sc.Scan(&c.ID, &c.GUID, &c.Name, &c.Mode, &domain, &c.Sprayer, &method,
+		&c.Profile, &c.PoolID, &c.Status, &c.LineFmt, &c.MinLines, &c.MaxLines,
+		&c.MaxTries, &c.TotalJobs, &createdBy, &notes, &created, &started, &ended)
+	if err != nil {
+		return nil, err
+	}
+	c.Domain, c.Method, c.CreatedBy, c.Notes = domain.String, method.String, createdBy.String, notes.String
+	c.CreatedAt = time.Unix(created, 0)
+	c.StartedAt, c.EndedAt = fromUnix(started), fromUnix(ended)
+	return &c, nil
+}
+
+const campaignCols = `id, guid, name, mode, domain, sprayer, method, profile,
+	pool_id, status, line_fmt, min_lines, max_lines, max_tries, total_jobs,
+	created_by, notes, created_at, started_at, ended_at`
+
+// GetCampaign returns a campaign by id.
+func (s *Store) GetCampaign(id int64) (*Campaign, error) {
+	row := s.db.QueryRow(`SELECT `+campaignCols+` FROM campaigns WHERE id = ?`, id)
+	c, err := scanCampaign(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return c, err
+}
+
+// GetCampaignByGUID returns a campaign by its GUID.
+func (s *Store) GetCampaignByGUID(guid string) (*Campaign, error) {
+	row := s.db.QueryRow(`SELECT `+campaignCols+` FROM campaigns WHERE guid = ?`, guid)
+	c, err := scanCampaign(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return c, err
+}
+
+// ListCampaigns returns campaigns, newest first.
+func (s *Store) ListCampaigns() ([]*Campaign, error) {
+	rows, err := s.db.Query(`SELECT ` + campaignCols + ` FROM campaigns ORDER BY created_at DESC, id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*Campaign
+	for rows.Next() {
+		c, err := scanCampaign(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// SetCampaignStatus updates status and optionally stamps started/ended.
+func (s *Store) SetCampaignStatus(id int64, status string) error {
+	now := time.Now().Unix()
+	switch status {
+	case CampaignRunning:
+		_, err := s.db.Exec(`UPDATE campaigns SET status=?,
+			started_at = COALESCE(started_at, ?) WHERE id=?`, status, now, id)
+		return err
+	case CampaignCompleted, CampaignFailed, CampaignCancelled:
+		_, err := s.db.Exec(`UPDATE campaigns SET status=?, ended_at=? WHERE id=?`, status, now, id)
+		return err
+	default:
+		_, err := s.db.Exec(`UPDATE campaigns SET status=? WHERE id=?`, status, id)
+		return err
+	}
+}
+
+// SetCampaignTotalJobs records how many jobs the preparer produced.
+func (s *Store) SetCampaignTotalJobs(id int64, n int) error {
+	_, err := s.db.Exec(`UPDATE campaigns SET total_jobs=? WHERE id=?`, n, id)
+	return err
+}

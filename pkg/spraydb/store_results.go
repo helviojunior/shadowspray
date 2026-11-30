@@ -1,0 +1,178 @@
+package spraydb
+
+import (
+	"database/sql"
+	"strings"
+	"time"
+)
+
+// Status strings produced by the sprayer / enum that the dedup rules key on.
+const (
+	StatusUserNotExist = "User does not exist"
+	StatusLocked       = "Account appears to be locked."
+)
+
+// InsertCredential stores a found credential, de-duplicated on
+// (campaign, domain, username, password, ip). NULLs are normalised to '' so the
+// unique index actually dedups.
+func (s *Store) InsertCredential(c *Credential) error {
+	if c.CreatedAt.IsZero() {
+		c.CreatedAt = time.Now()
+	}
+	_, err := s.db.Exec(`INSERT OR IGNORE INTO credentials
+		(created_at, campaign_id, domain, username, password, ip)
+		VALUES (?,?,?,?,?,?)`,
+		c.CreatedAt.Unix(), c.CampaignID, c.Domain, c.Username, c.Password, c.IP)
+	return err
+}
+
+// InsertTriedLogin stores an attempt/enum verdict, de-duplicated the same way.
+func (s *Store) InsertTriedLogin(t *TriedLogin) error {
+	if t.CreatedAt.IsZero() {
+		t.CreatedAt = time.Now()
+	}
+	if t.Status == "" {
+		t.Status = "unknown"
+	}
+	_, err := s.db.Exec(`INSERT OR IGNORE INTO tried_logins
+		(created_at, campaign_id, domain, username, password, ip, status)
+		VALUES (?,?,?,?,?,?,?)`,
+		t.CreatedAt.Unix(), t.CampaignID, t.Domain, t.Username, t.Password, t.IP, t.Status)
+	return err
+}
+
+// ShouldSkipCombo ports o365spray's should_skip_combo: a (email, password) is
+// skipped when the user already has a recent credential, is known not to exist,
+// or the exact combo was already tried (unless that attempt was a lockout).
+func (s *Store) ShouldSkipCombo(email, password string) (bool, string, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	at := strings.IndexByte(email, '@')
+	if at <= 0 {
+		return true, "invalid email", nil
+	}
+	username, domain := email[:at], email[at+1:]
+	cutoff := time.Now().Add(-30 * 24 * time.Hour).Unix()
+
+	// 1) credential already found for this user in the last 30 days.
+	var pw sql.NullString
+	err := s.db.QueryRow(`SELECT password FROM credentials
+		WHERE domain=? AND username=? AND created_at>=? LIMIT 1`,
+		domain, username, cutoff).Scan(&pw)
+	if err == nil {
+		return true, "credential already found", nil
+	} else if err != sql.ErrNoRows {
+		return false, "", err
+	}
+
+	// 2) user known not to exist.
+	var one int
+	err = s.db.QueryRow(`SELECT 1 FROM tried_logins
+		WHERE domain=? AND username=? AND status=? LIMIT 1`,
+		domain, username, StatusUserNotExist).Scan(&one)
+	if err == nil {
+		return true, "user does not exist", nil
+	} else if err != sql.ErrNoRows {
+		return false, "", err
+	}
+
+	// 3) exact combo already tried (lockouts don't count — they get retried).
+	err = s.db.QueryRow(`SELECT 1 FROM tried_logins
+		WHERE domain=? AND username=? AND password=? AND status<>? LIMIT 1`,
+		domain, username, password, StatusLocked).Scan(&one)
+	if err == nil {
+		return true, "already tried", nil
+	} else if err != sql.ErrNoRows {
+		return false, "", err
+	}
+
+	return false, "", nil
+}
+
+// ListCredentials returns found credentials for a campaign (0 = all).
+func (s *Store) ListCredentials(campaignID int64) ([]*Credential, error) {
+	q := `SELECT id, created_at, campaign_id, domain, username, password, ip FROM credentials`
+	var args []any
+	if campaignID != 0 {
+		q += ` WHERE campaign_id=?`
+		args = append(args, campaignID)
+	}
+	q += ` ORDER BY created_at DESC, id DESC`
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*Credential
+	for rows.Next() {
+		var c Credential
+		var created int64
+		var dom, usr, pwd, ip sql.NullString
+		if err := rows.Scan(&c.ID, &created, &c.CampaignID, &dom, &usr, &pwd, &ip); err != nil {
+			return nil, err
+		}
+		c.CreatedAt = time.Unix(created, 0)
+		c.Domain, c.Username, c.Password, c.IP = dom.String, usr.String, pwd.String, ip.String
+		out = append(out, &c)
+	}
+	return out, rows.Err()
+}
+
+// UpsertTenantInfo stores/updates the recon result for a domain (keyed by domain).
+func (s *Store) UpsertTenantInfo(t *TenantInfo) error {
+	if t.CreatedAt.IsZero() {
+		t.CreatedAt = time.Now()
+	}
+	_, err := s.db.Exec(`INSERT INTO tenant_info
+		(created_at, campaign_id, domain, tenant_name, tenant_id, namespace_type,
+		 auth_url, sts, related_domains, brand, mdi, raw)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(domain) DO UPDATE SET
+		 created_at=excluded.created_at, campaign_id=excluded.campaign_id,
+		 tenant_name=excluded.tenant_name, tenant_id=excluded.tenant_id,
+		 namespace_type=excluded.namespace_type, auth_url=excluded.auth_url,
+		 sts=excluded.sts, related_domains=excluded.related_domains,
+		 brand=excluded.brand, mdi=excluded.mdi, raw=excluded.raw`,
+		t.CreatedAt.Unix(), t.CampaignID, t.Domain, t.TenantName, t.TenantID,
+		t.NamespaceType, t.AuthURL, t.STS, t.RelatedDomains, t.Brand, t.MDI, t.Raw)
+	return err
+}
+
+// Utilization is a source-IP usage window (o365spray's "utilization" report).
+type Utilization struct {
+	SrcIP string
+	First time.Time
+	Last  time.Time
+}
+
+// Utilization reports, per source IP, the first start and last end across jobs.
+func (s *Store) Utilization(campaignID int64) ([]Utilization, error) {
+	q := `SELECT src_ip, MIN(started_at), COALESCE(MAX(ended_at), MAX(started_at))
+		FROM jobs WHERE src_ip IS NOT NULL AND src_ip <> ''`
+	var args []any
+	if campaignID != 0 {
+		q += ` AND campaign_id=?`
+		args = append(args, campaignID)
+	}
+	q += ` GROUP BY src_ip ORDER BY 2`
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Utilization
+	for rows.Next() {
+		var u Utilization
+		var first, last sql.NullInt64
+		if err := rows.Scan(&u.SrcIP, &first, &last); err != nil {
+			return nil, err
+		}
+		if first.Valid {
+			u.First = time.Unix(first.Int64, 0)
+		}
+		if last.Valid {
+			u.Last = time.Unix(last.Int64, 0)
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}

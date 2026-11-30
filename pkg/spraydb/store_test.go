@@ -1,0 +1,198 @@
+package spraydb
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func openTest(t *testing.T) *Store {
+	t.Helper()
+	s, err := Open(filepath.Join(t.TempDir(), "shadowspray.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+func TestCampaignJobLifecycle(t *testing.T) {
+	s := openTest(t)
+
+	c := &Campaign{Name: "acme", Mode: ModeSpray, Domain: "acme.com", Sprayer: "trevorspray",
+		Profile: ProfileFull, Status: CampaignDraft, LineFmt: "{email}:{password}", MaxTries: 5}
+	if err := s.CreateCampaign(c); err != nil {
+		t.Fatalf("create campaign: %v", err)
+	}
+	if c.ID == 0 || c.GUID == "" {
+		t.Fatal("campaign id/guid not set")
+	}
+
+	jobs := []*Job{
+		{CampaignID: c.ID, Index: 0, TargetFile: "spray_000001.txt", Content: "a@acme.com:P@ss1"},
+		{CampaignID: c.ID, Index: 1, TargetFile: "spray_000002.txt", Content: "b@acme.com:P@ss1"},
+	}
+	if err := s.CreateJobs(jobs); err != nil {
+		t.Fatalf("create jobs: %v", err)
+	}
+	if err := s.SetCampaignTotalJobs(c.ID, len(jobs)); err != nil {
+		t.Fatalf("total jobs: %v", err)
+	}
+
+	// Claim both jobs; a third claim must return nil (empty queue).
+	j1, err := s.ClaimNextJob(c.ID, 7)
+	if err != nil || j1 == nil {
+		t.Fatalf("claim1: %v / %v", err, j1)
+	}
+	if j1.Status != JobRunning || j1.HostID != 7 {
+		t.Fatalf("claim1 not running on host 7: %+v", j1)
+	}
+	if err := s.SetJobInstance(j1.ID, "inst-aaa"); err != nil {
+		t.Fatalf("set instance: %v", err)
+	}
+	if _, err := s.ClaimNextJob(c.ID, 7); err != nil {
+		t.Fatalf("claim2: %v", err)
+	}
+	j3, err := s.ClaimNextJob(c.ID, 7)
+	if err != nil {
+		t.Fatalf("claim3: %v", err)
+	}
+	if j3 != nil {
+		t.Fatalf("expected empty queue, got %+v", j3)
+	}
+
+	// Finish j1 as completed.
+	if err := s.FinishJob(j1.ID, JobCompleted, "203.0.113.5", true, "", `{"valid":1}`); err != nil {
+		t.Fatalf("finish: %v", err)
+	}
+	got, err := s.GetJob(j1.ID)
+	if err != nil {
+		t.Fatalf("get job: %v", err)
+	}
+	if got.Status != JobCompleted || got.SrcIP != "203.0.113.5" || !got.IsTorIP || got.InstanceID != "inst-aaa" {
+		t.Fatalf("finished job wrong: %+v", got)
+	}
+
+	stats, err := s.JobStats(c.ID)
+	if err != nil {
+		t.Fatalf("stats: %v", err)
+	}
+	if stats[JobCompleted] != 1 || stats[JobRunning] != 1 {
+		t.Fatalf("unexpected stats: %+v", stats)
+	}
+}
+
+func TestReconcileOrphans(t *testing.T) {
+	s := openTest(t)
+	c := &Campaign{Name: "x", Mode: ModeSpray, Status: CampaignRunning}
+	if err := s.CreateCampaign(c); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateJobs([]*Job{{CampaignID: c.ID, Index: 0, TargetFile: "f"}}); err != nil {
+		t.Fatal(err)
+	}
+	j, _ := s.ClaimNextJob(c.ID, 1)
+	// Force a stale heartbeat.
+	if _, err := s.db.Exec(`UPDATE jobs SET heartbeat_at=? WHERE id=?`, time.Now().Add(-time.Hour).Unix(), j.ID); err != nil {
+		t.Fatal(err)
+	}
+	orphans, err := s.ReconcileOrphans(time.Now().Add(-10 * time.Minute))
+	if err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	if len(orphans) != 1 {
+		t.Fatalf("expected 1 orphan, got %d", len(orphans))
+	}
+	if err := s.RequeueJob(orphans[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	re, _ := s.GetJob(j.ID)
+	if re.Status != JobPending || re.Attempt != 1 {
+		t.Fatalf("requeue wrong: %+v", re)
+	}
+}
+
+func TestDedupAndSkipCombo(t *testing.T) {
+	s := openTest(t)
+
+	// A found credential makes future combos for that user skippable.
+	if err := s.InsertCredential(&Credential{CampaignID: 1, Domain: "acme.com", Username: "found", Password: "pw", IP: "1.1.1.1"}); err != nil {
+		t.Fatal(err)
+	}
+	// Duplicate insert is ignored.
+	if err := s.InsertCredential(&Credential{CampaignID: 1, Domain: "acme.com", Username: "found", Password: "pw", IP: "1.1.1.1"}); err != nil {
+		t.Fatal(err)
+	}
+	creds, _ := s.ListCredentials(0)
+	if len(creds) != 1 {
+		t.Fatalf("expected 1 credential after dedup, got %d", len(creds))
+	}
+
+	skip, reason, err := s.ShouldSkipCombo("found@acme.com", "whatever")
+	if err != nil || !skip {
+		t.Fatalf("expected skip for found user: %v %q", err, reason)
+	}
+
+	// Non-existent user.
+	if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "ghost", Status: StatusUserNotExist}); err != nil {
+		t.Fatal(err)
+	}
+	if skip, _, _ := s.ShouldSkipCombo("ghost@acme.com", "x"); !skip {
+		t.Fatal("expected skip for non-existent user")
+	}
+
+	// Already-tried combo.
+	if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "bob", Password: "P1", Status: "Invalid password"}); err != nil {
+		t.Fatal(err)
+	}
+	if skip, _, _ := s.ShouldSkipCombo("bob@acme.com", "P1"); !skip {
+		t.Fatal("expected skip for already-tried combo")
+	}
+	// Fresh combo for bob is not skipped.
+	if skip, _, _ := s.ShouldSkipCombo("bob@acme.com", "P2"); skip {
+		t.Fatal("did not expect skip for fresh combo")
+	}
+}
+
+func TestExternalCallIdempotentMerge(t *testing.T) {
+	s := openTest(t)
+	call := &ExternalCall{InstanceID: "inst-1", JobID: 5, Provider: "o365", Method: "POST",
+		URL: "https://login.microsoftonline.com", StatusCode: 200, SrcRowID: "42"}
+	ins, err := s.InsertExternalCall(call)
+	if err != nil || !ins {
+		t.Fatalf("first insert: %v ins=%v", err, ins)
+	}
+	// Same (instance_id, src_rowid) must not duplicate.
+	ins2, err := s.InsertExternalCall(call)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ins2 {
+		t.Fatal("expected idempotent no-op on re-sync")
+	}
+	list, _ := s.ListExternalCalls(ExternalCallFilter{InstanceID: "inst-1"})
+	if len(list) != 1 {
+		t.Fatalf("expected 1 audited call, got %d", len(list))
+	}
+	insts, _ := s.DistinctInstances()
+	if len(insts) != 1 || insts[0] != "inst-1" {
+		t.Fatalf("distinct instances wrong: %v", insts)
+	}
+}
+
+func TestTenantUpsert(t *testing.T) {
+	s := openTest(t)
+	if err := s.UpsertTenantInfo(&TenantInfo{Domain: "acme.com", NamespaceType: "Managed", TenantID: "t1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpsertTenantInfo(&TenantInfo{Domain: "acme.com", NamespaceType: "Federated", TenantID: "t2"}); err != nil {
+		t.Fatal(err)
+	}
+	var ns, tid string
+	if err := s.db.QueryRow(`SELECT namespace_type, tenant_id FROM tenant_info WHERE domain=?`, "acme.com").Scan(&ns, &tid); err != nil {
+		t.Fatal(err)
+	}
+	if ns != "Federated" || tid != "t2" {
+		t.Fatalf("upsert did not update: ns=%s tid=%s", ns, tid)
+	}
+}
