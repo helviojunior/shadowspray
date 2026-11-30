@@ -167,10 +167,9 @@ concorrência via transações/`busy_timeout` (WAL ligado).
 
 ## 4. Engine de spray em Go (Fase 2)
 
-- [ ] **Preparador** (port do `prepara.py`): ler users/passwords/credentials,
-      normalizar emails por domínio, dedup contra o banco (regras: cred <30d,
-      usuário inexistente, combo já tentado exceto lockout), gerar N blocos
-      randômicos (min/max linhas) → persistir como jobs
+- [x] **Preparador** (`pkg/prepare`, port do `prepara.py`): normaliza emails por
+      domínio, dedup contra o banco (via `SkipFunc`→`ShouldSkipCombo`), gera N
+      blocos randômicos (min/max linhas) = jobs; testado
 - [x] **Abstração de sprayer plugável** (`pkg/sprayer`): interface `Sprayer`
       (`Plan`/`Parse`), registry de plugins; parse de
       `valid_logins`/`tried_logins`/`existent_users` + lockout + `tor_info.json`
@@ -261,13 +260,14 @@ local sem bind-mount.
 
 ## 6. Gestão de hosts Docker e pools (Fase 4)
 
-- [ ] CRUD de `docker_hosts` (local socket / remoto tcp/http + TLS client)
-- [ ] **Health-check** de cada host (ping ao daemon, versão, imagem disponível),
-      status ao vivo na UI
-- [ ] Build/garantia da imagem do sprayer em cada host (com cache/"fresh <24h"
-      como no Jenkins) antes de atribuir jobs
-- [ ] CRUD de `spray_pools` (concorrência, delays, Tor, proxy, include/exclude
-      de hosts) — adaptação do ScanPool do shadowindex
+- [x] CRUD de `docker_hosts` no store (local socket / remoto tcp/http + TLS)
+- [x] **Health-check** (`pkg/hostmgr`): ping ao daemon (versão) + imagem
+      disponível → atualiza status no banco
+- [x] **Build/ensure da imagem** do sprayer em qualquer host via API Docker,
+      **contexto embarcado** (`docker/embed.go`, sem bind-mount) — `EnsureImage`
+- [x] CRUD de `spray_pools` no store (concorrência, delays, Tor, proxy,
+      include/exclude de hosts)
+- [ ] UI de hosts/pools + health-check periódico agendado (Fase 6)
 
 ---
 

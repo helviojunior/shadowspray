@@ -1,0 +1,198 @@
+// Package prepare ports o365spray's prepara.py: it turns user/password/credential
+// lists into randomized spray blocks (each block becomes one job), normalizing
+// usernames to e-mails by domain and skipping combos already covered by the
+// database (found credential, non-existent user, already-tried).
+package prepare
+
+import (
+	"fmt"
+	"math/rand"
+	"regexp"
+	"strings"
+)
+
+var emailRE = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
+
+// DefaultLineFmt is the spray line layout.
+const DefaultLineFmt = "{email}:{password}"
+
+// SkipFunc decides whether a combo is already covered (dedup). Returns (skip,
+// reason, err). Pass nil to disable dedup.
+type SkipFunc func(email, password string) (bool, string, error)
+
+// Input describes the material for one campaign preparation.
+type Input struct {
+	Users     []string // usernames or e-mails
+	Passwords []string
+	Creds     []string // "email:password" pairs sprayed first
+	Domain    string   // forces the domain on every e-mail when set
+	MinLines  int
+	MaxLines  int
+	LineFmt   string
+}
+
+// Block is a generated spray file: a slice of lines that becomes one job.
+type Block struct {
+	Index      int
+	TargetFile string
+	Lines      []string
+}
+
+// Stats summarise a preparation.
+type Stats struct {
+	Users     int
+	Emails    int
+	Passwords int
+	Combos    int
+	Skipped   int
+	Written   int
+	Blocks    int
+}
+
+func isEmail(s string) bool { return emailRE.MatchString(s) }
+
+// dedup lowercases (optionally) and removes duplicates, preserving order.
+func dedup(values []string, lower bool) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, v := range values {
+		v = strings.TrimSpace(v)
+		if v == "" || strings.HasPrefix(v, "#") {
+			continue
+		}
+		key := v
+		if lower {
+			key = strings.ToLower(v)
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if lower {
+			out = append(out, key)
+		} else {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// normalizeEmails applies the domain rules from prepara.py.
+func normalizeEmails(users []string, domain string) ([]string, error) {
+	var out []string
+	seen := map[string]bool{}
+	for _, u := range users {
+		u = strings.TrimSpace(u)
+		if u == "" {
+			continue
+		}
+		var email string
+		if isEmail(u) {
+			if domain != "" {
+				local, _, _ := strings.Cut(u, "@")
+				email = local + "@" + domain
+			} else {
+				email = u
+			}
+		} else {
+			if domain == "" {
+				return nil, fmt.Errorf("invalid e-mail (no domain): %q", u)
+			}
+			email = u + "@" + domain
+		}
+		if !seen[email] {
+			seen[email] = true
+			out = append(out, email)
+		}
+	}
+	return out, nil
+}
+
+// Generate builds the spray blocks. The ordering matches prepara.py: credentials
+// first, then for each password every e-mail. Block sizes are random in
+// [MinLines, MaxLines]. rnd may be nil (a default source is used).
+func Generate(in Input, skip SkipFunc, rnd *rand.Rand) ([]Block, Stats, error) {
+	if in.MinLines <= 0 || in.MaxLines <= 0 {
+		return nil, Stats{}, fmt.Errorf("min/max lines must be > 0")
+	}
+	if in.MinLines > in.MaxLines {
+		return nil, Stats{}, fmt.Errorf("min-lines cannot exceed max-lines")
+	}
+	lineFmt := in.LineFmt
+	if lineFmt == "" {
+		lineFmt = DefaultLineFmt
+	}
+	if rnd == nil {
+		rnd = rand.New(rand.NewSource(1))
+	}
+
+	usersRaw := dedup(in.Users, true)
+	passwords := dedup(in.Passwords, false)
+	creds := dedup(in.Creds, false)
+
+	emails, err := normalizeEmails(usersRaw, in.Domain)
+	if err != nil {
+		return nil, Stats{}, err
+	}
+
+	st := Stats{Users: len(usersRaw), Emails: len(emails), Passwords: len(passwords)}
+	st.Combos = len(emails)*len(passwords) + len(creds)
+	if st.Combos == 0 {
+		return nil, st, fmt.Errorf("no combinations to generate")
+	}
+
+	var blocks []Block
+	var cur []string
+	limit := rnd.Intn(in.MaxLines-in.MinLines+1) + in.MinLines
+
+	flush := func() {
+		if len(cur) == 0 {
+			return
+		}
+		idx := len(blocks)
+		blocks = append(blocks, Block{Index: idx, TargetFile: fmt.Sprintf("spray_%06d.txt", idx+1), Lines: cur})
+		cur = nil
+		limit = rnd.Intn(in.MaxLines-in.MinLines+1) + in.MinLines
+	}
+
+	add := func(email, password string) error {
+		if skip != nil {
+			s, _, err := skip(email, password)
+			if err != nil {
+				return err
+			}
+			if s {
+				st.Skipped++
+				return nil
+			}
+		}
+		line := strings.ReplaceAll(strings.ReplaceAll(lineFmt, "{email}", email), "{password}", password)
+		cur = append(cur, line)
+		st.Written++
+		if len(cur) >= limit {
+			flush()
+		}
+		return nil
+	}
+
+	for _, c := range creds {
+		email, password, ok := strings.Cut(c, ":")
+		if !ok {
+			continue
+		}
+		if err := add(email, password); err != nil {
+			return nil, st, err
+		}
+	}
+	for _, pw := range passwords {
+		for _, email := range emails {
+			if err := add(email, pw); err != nil {
+				return nil, st, err
+			}
+		}
+	}
+	flush()
+
+	st.Blocks = len(blocks)
+	return blocks, st, nil
+}
