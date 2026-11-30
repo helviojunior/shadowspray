@@ -18,6 +18,8 @@ const PROFILES = [
   { v: "full", label: "profileFull" },
   { v: "python-direto", label: "profileDirect" },
 ];
+// User-enumeration techniques (TrevorSpray -ue).
+const ENUM_METHODS = ["onedrive", "teams_photo", "seamless_sso"];
 
 // Multi-select autocomplete: filter by typing, pick one or more wordlists
 // (shown as chips). `lists` is already filtered by the relevant kind.
@@ -82,7 +84,7 @@ export default function CampaignNew() {
   const { data: wordlists } = useAsync(() => call("wordlist_list"), []);
   const [f, setF] = useState({
     name: "", client_guid: "", mode: "spray", domain: "", profile: "full", pool_id: 0,
-    user_wordlists: [], pass_wordlists: [],
+    method: "onedrive", user_wordlists: [], pass_wordlists: [],
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -95,6 +97,7 @@ export default function CampaignNew() {
       const res = await call("campaign_create", {
         name: f.name, client_guid: f.client_guid, mode: f.mode, domain: f.domain, profile: f.profile,
         pool_id: Number(f.pool_id) || 0,
+        method: f.mode === "user-enum" ? f.method : "",
         user_wordlists: f.user_wordlists,
         pass_wordlists: f.mode === "spray" ? f.pass_wordlists : [],
       });
@@ -161,6 +164,14 @@ export default function CampaignNew() {
               {(pools || []).map((p) => <option key={p.GUID} value={p.ID}>{p.Name}</option>)}
             </select>
           </div>
+          {f.mode === "user-enum" && (
+            <div className="space-y-1.5">
+              <Label>{t("campaignNew.enumMethod")}</Label>
+              <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={f.method} onChange={(e) => set("method", e.target.value)}>
+                {ENUM_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </div>
+          )}
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2">

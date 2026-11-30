@@ -25,5 +25,6 @@
   "profileDirect": "Direto (sem Tor)",
   "usersWordlists": "Wordlists de usuários",
   "passwordsWordlists": "Wordlists de senhas",
-  "wordlistPlaceholder": "Buscar wordlists…"
+  "wordlistPlaceholder": "Buscar wordlists…",
+  "enumMethod": "Método de enumeração"
 }

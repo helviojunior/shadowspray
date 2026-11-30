@@ -80,16 +80,18 @@ func (t *TrevorSpray) Plan(p Params) (*Plan, error) {
 		pl.Cmd = []string{"-up", p.TargetFile}
 
 	case ModeUserEnum:
-		// User enumeration. The exact TrevorSpray flags are configurable via
-		// Method; default to a recon-style enumeration against the domain.
-		// NOTE: confirm the module flags against the pinned TrevorSpray version.
-		if len(p.Content) > 0 {
-			pl.Inputs[workDir+"/"+p.TargetFile] = p.Content
-			pl.Cmd = []string{"--recon", p.Domain, "-u", p.TargetFile}
-		} else {
-			pl.Cmd = []string{"--recon", p.Domain}
+		// User enumeration. TrevorSpray requires --recon AND --users together,
+		// and selects the technique with -ue (teams_photo|seamless_sso|onedrive).
+		// We pass -ue explicitly (and set TREVOR_userenum_method as a fallback) so
+		// it never falls back to the interactive method prompt, which blocks in a
+		// non-interactive container.
+		if len(p.Content) == 0 {
+			return nil, fmt.Errorf("trevorspray: user-enum job has no users")
 		}
-		pl.Cmd = appendMethod(pl.Cmd, p.Method)
+		method := normalizeEnumMethod(p.Method)
+		pl.Inputs[workDir+"/"+p.TargetFile] = p.Content
+		pl.Env = append(pl.Env, "TREVOR_userenum_method="+method)
+		pl.Cmd = []string{"--recon", p.Domain, "-u", p.TargetFile, "-ue", method}
 
 	case ModeTenantRecon:
 		if p.Domain == "" {
@@ -103,6 +105,20 @@ func (t *TrevorSpray) Plan(p Params) (*Plan, error) {
 		return nil, fmt.Errorf("trevorspray: unknown mode %q", p.Mode)
 	}
 	return pl, nil
+}
+
+// EnumMethods are the TrevorSpray user-enumeration techniques.
+var EnumMethods = []string{"onedrive", "teams_photo", "seamless_sso"}
+
+// normalizeEnumMethod validates the user-enum method, defaulting to onedrive.
+func normalizeEnumMethod(m string) string {
+	m = strings.TrimSpace(strings.ToLower(m))
+	for _, v := range EnumMethods {
+		if m == v {
+			return m
+		}
+	}
+	return "onedrive"
 }
 
 func appendMethod(cmd []string, method string) []string {
