@@ -23,7 +23,6 @@ import Attempts from "pages/Attempts";
 import Tenants from "pages/Tenants";
 import Utilization from "pages/Utilization";
 import Wordlists from "pages/Wordlists";
-import WordlistNew from "pages/WordlistNew";
 import Hosts from "pages/Hosts";
 import HostNew from "pages/HostNew";
 import HostDetail from "pages/HostDetail";
@@ -91,7 +90,6 @@ const router = createBrowserRouter([
         children: [
           { path: "/", element: <Dashboard /> },
           { path: "/clients", element: <Clients /> },
-          { path: "/clients/new", element: <ClientForm /> },
           { path: "/clients/:guid", element: <ClientDetail /> },
           { path: "/clients/:guid/edit", element: <ClientForm /> },
           { path: "/campaigns", element: <Campaigns /> },
@@ -104,17 +102,13 @@ const router = createBrowserRouter([
           { path: "/tenants", element: <Tenants /> },
           { path: "/utilization", element: <Utilization /> },
           { path: "/resources/wordlists", element: <Wordlists /> },
-          { path: "/resources/wordlists/new", element: <WordlistNew /> },
           { path: "/hosts", element: <Hosts /> },
-          { path: "/hosts/new", element: <HostNew /> },
           { path: "/hosts/:guid", element: <HostDetail /> },
           { path: "/hosts/:guid/edit", element: <HostNew /> },
           { path: "/pools", element: <Pools /> },
-          { path: "/pools/new", element: <PoolNew /> },
           { path: "/pools/:guid/edit", element: <PoolNew /> },
           { path: "/audit", element: <Audit /> },
           { path: "/webhooks", element: <Webhooks /> },
-          { path: "/webhooks/new", element: <WebhookNew /> },
           { path: "/webhooks/:guid/edit", element: <WebhookNew /> },
           { path: "/settings", element: <SettingsPage /> },
           { path: "/account", element: <Account /> },

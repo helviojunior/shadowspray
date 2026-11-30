@@ -1,15 +1,44 @@
-import { Link, useNavigate } from "react-router-dom";
-import { Plus, Trash2, Building2 } from "lucide-react";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Plus, Trash2, Building2, X, Search } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
 import { useDialog } from "contexts/DialogContext";
 import { PageHeader, Table, Spinner, useAsync } from "components/common";
 import { Button } from "components/ui/button";
+import { Input } from "components/ui/input";
+import { Label } from "components/ui/label";
+import { Card, CardContent } from "components/ui/card";
 
 export default function Clients() {
   const call = useCall();
   const navigate = useNavigate();
   const { confirm } = useDialog();
   const { data, loading, reload } = useAsync(() => call("client_list"), []);
+
+  const [name, setName] = useState("");
+  const [domains, setDomains] = useState([]);
+  const [dom, setDom] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [q, setQ] = useState("");
+
+  const addDomain = () => {
+    const d = dom.trim().toLowerCase();
+    if (d && !domains.includes(d)) setDomains([...domains, d]);
+    setDom("");
+  };
+
+  const create = async (e) => {
+    e.preventDefault();
+    if (domains.length === 0) { setErr("adicione ao menos um domínio"); return; }
+    setBusy(true); setErr("");
+    try {
+      await call("client_create", { name, domains });
+      setName(""); setDomains([]); setDom("");
+      reload();
+    } catch (e2) { setErr(e2.message || "Falha"); }
+    finally { setBusy(false); }
+  };
 
   const del = async (c) => {
     if (await confirm({ title: `Remover o cliente “${c.Name}”?`, variant: "danger" })) {
@@ -18,32 +47,79 @@ export default function Clients() {
     }
   };
 
+  const list = (data || []).filter((c) =>
+    !q || c.Name.toLowerCase().includes(q.toLowerCase()) || (c.Domains || []).some((d) => d.includes(q.toLowerCase()))
+  );
+
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Clientes"
-        subtitle="Cadastro de clientes e seus domínios"
-        actions={<Link to="/clients/new"><Button size="sm"><Plus className="h-4 w-4" /> Novo cliente</Button></Link>}
-      />
-      {loading ? <Spinner /> : (
-        <Table
-          rowKey={(c) => c.GUID}
-          onRowClick={(c) => navigate(`/clients/${c.GUID}`)}
-          empty="Nenhum cliente. Cadastre o primeiro."
-          columns={[
-            { key: "name", header: "Nome", render: (c) => <span className="inline-flex items-center gap-2 font-medium"><Building2 className="h-4 w-4 text-muted-foreground" />{c.Name}</span> },
-            { key: "domains", header: "Domínios", render: (c) => (c.Domains || []).join(", ") || "—" },
-            { key: "count", header: "#", render: (c) => (c.Domains || []).length },
-            { key: "created", header: "Criado", render: (c) => fmtDate(c.CreatedAt) },
-            { key: "act", header: "", render: (c) => (
-              <div onClick={(e) => e.stopPropagation()}>
-                <button className="text-red-500 hover:underline" onClick={() => del(c)} title="Remover"><Trash2 className="h-4 w-4" /></button>
+      <PageHeader title="Clientes" subtitle="Gerencie os clientes e seus domínios" />
+
+      {/* Novo cliente */}
+      <Card>
+        <div className="p-6">
+          <h2 className="font-semibold">Novo Cliente</h2>
+          <p className="mb-4 text-sm text-muted-foreground">Cadastre um cliente e um ou mais domínios</p>
+          <form onSubmit={create} className="space-y-4">
+            {err && <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-500">{err}</div>}
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="space-y-1.5"><Label>Nome do Cliente</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="ACME Corp" required /></div>
+              <div className="space-y-1.5">
+                <Label>Domínios</Label>
+                <div className="flex gap-2">
+                  <Input value={dom} onChange={(e) => setDom(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addDomain())} placeholder="empresa.com" />
+                  <Button type="button" variant="outline" onClick={addDomain}><Plus className="h-4 w-4" /></Button>
+                </div>
               </div>
-            ) },
-          ]}
-          rows={data || []}
-        />
-      )}
+            </div>
+            {domains.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {domains.map((d) => (
+                  <span key={d} className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary">
+                    {d}<button type="button" onClick={() => setDomains(domains.filter((x) => x !== d))}><X className="h-3 w-3" /></button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <Button type="submit" loading={busy}><Plus className="h-4 w-4" /> Adicionar Cliente</Button>
+          </form>
+        </div>
+      </Card>
+
+      {/* Clientes cadastrados */}
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3 p-6 pb-3">
+          <div>
+            <h2 className="font-semibold">Clientes Cadastrados</h2>
+            <p className="text-sm text-muted-foreground">{(data || []).length} cliente(s) no sistema</p>
+          </div>
+          <div className="relative w-full max-w-xs">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input className="pl-9" placeholder="Buscar por nome ou domínio…" value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
+        </div>
+        <CardContent>
+          {loading ? <Spinner /> : (
+            <Table
+              rowKey={(c) => c.GUID}
+              onRowClick={(c) => navigate(`/clients/${c.GUID}`)}
+              empty="Nenhum cliente cadastrado"
+              columns={[
+                { key: "name", header: "Nome", render: (c) => <span className="inline-flex items-center gap-2 font-medium"><Building2 className="h-4 w-4 text-muted-foreground" />{c.Name}</span> },
+                { key: "domains", header: "Domínios", render: (c) => (c.Domains || []).join(", ") || "—" },
+                { key: "count", header: "#", render: (c) => (c.Domains || []).length },
+                { key: "created", header: "Criado", render: (c) => fmtDate(c.CreatedAt) },
+                { key: "act", header: "", render: (c) => (
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <button className="text-red-500 hover:underline" onClick={() => del(c)} title="Remover"><Trash2 className="h-4 w-4" /></button>
+                  </div>
+                ) },
+              ]}
+              rows={list}
+            />
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
