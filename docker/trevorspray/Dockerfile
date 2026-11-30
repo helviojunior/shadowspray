@@ -36,8 +36,10 @@ RUN printf '%s\n' \
   '' '[ProxyList]' 'socks5  127.0.0.1 9050' \
   > /etc/proxychains4.conf
 
-# TrevorSpray
-RUN python3 -m pip install -U git+https://github.com/blacklanternsecurity/trevorspray
+# TrevorSpray + SOCKS support for native Tor routing (requests=PySocks,
+# httpx=socksio) so we never depend on proxychains/LD_PRELOAD.
+RUN python3 -m pip install -U git+https://github.com/blacklanternsecurity/trevorspray \
+ && python3 -m pip install -U pysocks socksio
 
 # ShadowSpray audit shim + helpers (sitecustomize auto-loads the shim for every
 # python process via PYTHONPATH).

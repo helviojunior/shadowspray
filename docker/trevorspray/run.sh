@@ -49,6 +49,12 @@ fi
 sudo -u "${RUN_USER}" mkdir -p /u01/trevorspray_result
 sudo -u "${RUN_USER}" bash -c 'ln -sf /u01/trevorspray_result "$HOME/.trevorspray"'
 
+# Tor SOCKS endpoint. We route Python HTTP (TrevorSpray's httpx, and get_ip.py's
+# requests) through it NATIVELY via proxy env vars / the requests proxies arg,
+# which is reliable — unlike proxychains' LD_PRELOAD, which Python HTTP clients
+# routinely bypass (that caused the real IP to leak while IsTor reported true).
+TOR_SOCKS="socks5h://127.0.0.1:9050"
+
 if [ "${USE_TOR}" = "1" ]; then
   echo "[+] Starting Tor..."
   su -s /bin/sh -c "tor -f /etc/tor/torrc" debian-tor &
@@ -64,11 +70,14 @@ if [ "${USE_TOR}" = "1" ]; then
     fi
     sleep 1
   done
-  # Audited public-IP lookup THROUGH Tor (same egress path as the spray, so the
-  # reported IP/IsTor actually reflect what the target will see).
-  proxychains4 -q python3 /opt/shadowspray/get_ip.py --tor || true
+  # Route all Python HTTP through Tor's SOCKS. httpx (TrevorSpray) and requests
+  # both honour these; socks5h resolves DNS through Tor too (no DNS leak).
+  export ALL_PROXY="${TOR_SOCKS}" HTTPS_PROXY="${TOR_SOCKS}" HTTP_PROXY="${TOR_SOCKS}" TOR_SOCKS="${TOR_SOCKS}"
+  # Audited public-IP lookup THROUGH Tor (same egress path as the spray).
+  python3 /opt/shadowspray/get_ip.py --tor || true
   cat tor_info.json 2>/dev/null || true
-  exec sudo -u "${RUN_USER}" -H -E bash -c 'proxychains4 -q trevorspray "$@"' bash "$@"
+  exec sudo -u "${RUN_USER}" -H bash -c \
+    'export ALL_PROXY="'"${TOR_SOCKS}"'" HTTPS_PROXY="'"${TOR_SOCKS}"'" HTTP_PROXY="'"${TOR_SOCKS}"'" PYTHONPATH="'"${PYTHONPATH}"'" SHADOWSPRAY_INSTANCE_ID="'"${SHADOWSPRAY_INSTANCE_ID}"'" SHADOWSPRAY_AUDIT_DB="'"${SHADOWSPRAY_AUDIT_DB}"'"; exec trevorspray "$@"' bash "$@"
 else
   echo "[+] Direct mode (no Tor)."
   python3 /opt/shadowspray/get_ip.py || true
