@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/helviojunior/nullops/internal/version"
-	"github.com/helviojunior/nullops/pkg/fileops"
+	"github.com/helviojunior/shadowspray/internal/version"
+	"github.com/helviojunior/shadowspray/pkg/fileops"
 )
 
 // Error is an application-level error returned inside the encrypted body.

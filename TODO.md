@@ -132,7 +132,12 @@ concorrência via transações/`busy_timeout` (WAL ligado).
 - [ ] `credentials` — creds válidas achadas (build, domain, username, password,
       ip, created_at) — índice único + lookup
 - [ ] `tried_logins` — tentativas (build, domain, username, password, ip, status)
-      — índices de dedup + lookup
+      — índices de dedup + lookup; também recebe o resultado de `user-enum`
+      (usuário válido/inexistente)
+- [ ] `tenant_info` — **resultado da enumeração do tenant O365** (domínio,
+      tenant name/id, namespace type Managed/Federated, auth URL/STS, domínios
+      associados, brand/MDI, data da coleta, job de origem) — armazenar todos os
+      valores retornados pelo recon
 - [ ] `docker_hosts` — hosts Docker cadastrados (nome, tipo local/remoto, endpoint
       socket/tcp/http, TLS client certs, status/health, habilitado)
 - [ ] `spray_pools` — pool: concorrência simultânea, delay min/max, Tor on/off,
@@ -153,6 +158,19 @@ concorrência via transações/`busy_timeout` (WAL ligado).
       contrato de entrada `-up <file>`, contrato de saída: arquivos
       `valid_logins`/`tried_logins`/`existent_users` + `trevorspray.log`)
   - [ ] Plugin **TrevorSpray** (default) — imagem do o365spray
+  - [ ] **Modos de operação** do plugin (selecionáveis na campanha/job):
+    - [ ] `spray` — password spray (fluxo atual)
+    - [ ] `user-enum` — **enumeração de usuários válidos**; permitir escolher o
+          **método do TrevorSpray** (ex.: `--recon`/módulos de enum disponíveis)
+    - [ ] `tenant-recon` — **enumeração do tenant Office365** (recon do TrevorSpray)
+  - [ ] **Seleção de método** por job (quais módulos/engines do TrevorSpray usar)
+- [ ] **Perfis de container** (selecionáveis por job/pool):
+  - [ ] `full` — com **Tor/proxychains** (rotação de IP) — padrão p/ `spray`
+  - [ ] `python-direto` — imagem Python **sem Tor** (saída pelo IP do host),
+        mais leve e sem o bootstrap de ~120s — opção p/ `user-enum` e padrão p/
+        `tenant-recon`
+  - [ ] `user-enum` pode rodar em **qualquer um dos dois perfis** (direto ou Tor),
+        à escolha do operador
 - [ ] **Docker runner via SDK oficial** (`github.com/docker/docker/client`):
       criar/rodar container, UID/GID, env, remover container — suportando
       endpoint **local (unix socket)** e **remoto (tcp/http, com TLS)**
@@ -233,6 +251,10 @@ Portar o shell e o visual do shadowindex, **trocando a camada de transporte**
         auto-refresh; padrão `GitCloneJobs`)
   - [ ] **Resultados** (Credenciais válidas, Tried logins, Existent users +
         export CSV/XLSX)
+  - [ ] **Enumeração de usuários** (jobs `user-enum`: válidos/inexistentes,
+        escolha de método e perfil direto/Tor)
+  - [ ] **Tenant O365** (recon: lançar enumeração + visualizar/`tenant_info`
+        armazenado por domínio)
   - [ ] **Hosts Docker** (CRUD + health + build de imagem)
   - [ ] **Spray Pools** (CRUD — adaptação do ScanPools)
   - [ ] **Utilização** (tabela por IP de origem / janela de uso)

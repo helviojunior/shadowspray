@@ -1,4 +1,4 @@
-module github.com/helviojunior/nullops
+module github.com/helviojunior/shadowspray
 
 go 1.26.0
 

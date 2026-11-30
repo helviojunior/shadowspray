@@ -22,13 +22,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/helviojunior/nullops/pkg/auth"
-	"github.com/helviojunior/nullops/pkg/crypto"
-	"github.com/helviojunior/nullops/pkg/fileops"
-	"github.com/helviojunior/nullops/pkg/pads"
-	"github.com/helviojunior/nullops/pkg/pathref"
-	"github.com/helviojunior/nullops/pkg/session"
-	"github.com/helviojunior/nullops/pkg/uploadreq"
+	"github.com/helviojunior/shadowspray/pkg/auth"
+	"github.com/helviojunior/shadowspray/pkg/crypto"
+	"github.com/helviojunior/shadowspray/pkg/fileops"
+	"github.com/helviojunior/shadowspray/pkg/pads"
+	"github.com/helviojunior/shadowspray/pkg/pathref"
+	"github.com/helviojunior/shadowspray/pkg/session"
+	"github.com/helviojunior/shadowspray/pkg/uploadreq"
 )
 
 type env struct {
@@ -274,7 +274,7 @@ func TestSessionRevocation(t *testing.T) {
 		t.Fatal(r)
 	}
 	time.Sleep(10 * time.Millisecond)
-	e.store.DeleteUser("alice") // `nullops sessions revoke --user alice`
+	e.store.DeleteUser("alice") // `shadowspray sessions revoke --user alice`
 	if r := c.call("list", map[string]string{"path": ""}); r["_status"] != float64(401) {
 		t.Fatalf("revoked session still works: %v", r)
 	}

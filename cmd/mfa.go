@@ -3,8 +3,8 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/helviojunior/nullops/internal/ascii"
-	"github.com/helviojunior/nullops/pkg/auth"
+	"github.com/helviojunior/shadowspray/internal/ascii"
+	"github.com/helviojunior/shadowspray/pkg/auth"
 	"github.com/spf13/cobra"
 )
 
@@ -18,9 +18,9 @@ art, together with the setup key and the otpauth:// URI. Use it to add the
 account to a new authenticator app without changing the secret.
 
 The QR code contains the user's secret: show it only to that user. To issue a
-new secret (and invalidate the old one) use: nullops add-user -u <name> --update --mfa`),
+new secret (and invalidate the old one) use: shadowspray add-user -u <name> --update --mfa`),
 	Example: `
-   - nullops mfa-qr -u bob`,
+   - shadowspray mfa-qr -u bob`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		d, err := dataDir()
 		if err != nil {
@@ -35,7 +35,7 @@ new secret (and invalidate the old one) use: nullops add-user -u <name> --update
 			return fmt.Errorf("user %q not found", mfaQRUser)
 		}
 		if !u.HasMFA() {
-			return fmt.Errorf("user %q has no MFA; enable it with: nullops add-user -u %s --update --mfa", u.Username, u.Username)
+			return fmt.Errorf("user %q has no MFA; enable it with: shadowspray add-user -u %s --update --mfa", u.Username, u.Username)
 		}
 		printMFAEnrollment(u.Username, u.MFASecret)
 		return nil

@@ -1,6 +1,6 @@
 package main
 
-import "github.com/helviojunior/nullops/cmd"
+import "github.com/helviojunior/shadowspray/cmd"
 
 func main() {
 	cmd.Execute()

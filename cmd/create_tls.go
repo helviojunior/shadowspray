@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/helviojunior/nullops/internal/ascii"
-	"github.com/helviojunior/nullops/pkg/log"
-	"github.com/helviojunior/nullops/pkg/tlsutil"
+	"github.com/helviojunior/shadowspray/internal/ascii"
+	"github.com/helviojunior/shadowspray/pkg/log"
+	"github.com/helviojunior/shadowspray/pkg/tlsutil"
 	"github.com/spf13/cobra"
 )
 
@@ -45,12 +45,12 @@ with --force (e.g. from cron). Try --acme-staging first to avoid rate limits.
 HTTPS matters: the encrypted /api channel relies on WebCrypto, which browsers
 only expose on https:// pages (or on http://localhost).`),
 	Example: `
-   - nullops create-tls
-   - nullops create-tls --host files.corp.local --host 10.0.0.5 --days 365
-   - nullops create-tls --cert server.crt --key server.key --force
-   - nullops create-tls --acme --domain files.example.com --acme-email admin@example.com
-   - nullops create-tls --acme --domain files.example.com --domain www.files.example.com --acme-staging
-   - nullops create-tls --acme --domain files.example.com --acme-http-addr :8080 --force   # renew; port 80 forwarded to 8080`,
+   - shadowspray create-tls
+   - shadowspray create-tls --host files.corp.local --host 10.0.0.5 --days 365
+   - shadowspray create-tls --cert server.crt --key server.key --force
+   - shadowspray create-tls --acme --domain files.example.com --acme-email admin@example.com
+   - shadowspray create-tls --acme --domain files.example.com --domain www.files.example.com --acme-staging
+   - shadowspray create-tls --acme --domain files.example.com --acme-http-addr :8080 --force   # renew; port 80 forwarded to 8080`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		d, err := dataDir()
 		if err != nil {

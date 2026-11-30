@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/helviojunior/nullops/internal/version"
+	"github.com/helviojunior/shadowspray/internal/version"
 )
 
-// The icon: the terminal prompt of the NullOps logo, a red stepped ">" with a
+// The icon: the terminal prompt of the ShadowSpray logo, a red stepped ">" with a
 // white "_" cursor. Each line is split in segments so the colors never shift
 // the alignment.
 var iconLines = [][2]string{ // {red chevron, white cursor}
@@ -25,7 +25,7 @@ var iconLines = [][2]string{ // {red chevron, white cursor}
 	{`         `, `      |______________|`},
 }
 
-// "NullOps" in the slant figlet font: "Null" white, "Ops" red (as in the logo).
+// "ShadowSpray" in the slant figlet font: "Null" white, "Ops" red (as in the logo).
 var nameLines = [][2]string{ // {white, red}
 	{`                ____`, ``},
 	{`   ____  __  __/ / /`, `___  ____  _____`},
@@ -45,7 +45,7 @@ const (
 	nameTop   = 2  // icon line where the name starts
 )
 
-// Logo returns the nullops ascii logo
+// Logo returns the shadowspray ascii logo
 func Logo() string {
 	var b strings.Builder
 	b.WriteString("\n")

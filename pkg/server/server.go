@@ -23,17 +23,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/helviojunior/nullops/pkg/api"
-	"github.com/helviojunior/nullops/pkg/assets"
-	"github.com/helviojunior/nullops/pkg/auth"
-	"github.com/helviojunior/nullops/pkg/crypto"
-	"github.com/helviojunior/nullops/pkg/fileops"
-	"github.com/helviojunior/nullops/pkg/log"
-	"github.com/helviojunior/nullops/pkg/pads"
-	"github.com/helviojunior/nullops/pkg/pathref"
-	"github.com/helviojunior/nullops/pkg/session"
-	"github.com/helviojunior/nullops/pkg/sharelink"
-	"github.com/helviojunior/nullops/pkg/uploadreq"
+	"github.com/helviojunior/shadowspray/pkg/api"
+	"github.com/helviojunior/shadowspray/pkg/assets"
+	"github.com/helviojunior/shadowspray/pkg/auth"
+	"github.com/helviojunior/shadowspray/pkg/crypto"
+	"github.com/helviojunior/shadowspray/pkg/fileops"
+	"github.com/helviojunior/shadowspray/pkg/log"
+	"github.com/helviojunior/shadowspray/pkg/pads"
+	"github.com/helviojunior/shadowspray/pkg/pathref"
+	"github.com/helviojunior/shadowspray/pkg/session"
+	"github.com/helviojunior/shadowspray/pkg/sharelink"
+	"github.com/helviojunior/shadowspray/pkg/uploadreq"
 )
 
 const (
@@ -188,7 +188,7 @@ func securityHeaders(next http.Handler) http.Handler {
 			// blob: frames: PDF preview of a decrypted download
 			"frame-src 'self' blob:; "+
 			"base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
-		h.Set("Server", "nullops")
+		h.Set("Server", "shadowspray")
 		next.ServeHTTP(w, r)
 	})
 }

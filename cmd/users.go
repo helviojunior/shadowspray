@@ -7,10 +7,10 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/helviojunior/nullops/internal/ascii"
-	"github.com/helviojunior/nullops/pkg/auth"
-	"github.com/helviojunior/nullops/pkg/log"
-	"github.com/helviojunior/nullops/pkg/session"
+	"github.com/helviojunior/shadowspray/internal/ascii"
+	"github.com/helviojunior/shadowspray/pkg/auth"
+	"github.com/helviojunior/shadowspray/pkg/log"
+	"github.com/helviojunior/shadowspray/pkg/session"
 	"github.com/spf13/cobra"
 )
 
@@ -18,7 +18,7 @@ var listUsersCmd = &cobra.Command{
 	Use:     "list-users",
 	Short:   "List the users allowed to sign in",
 	Long:    ascii.LogoHelp(`List the users in <data-dir>/users.json (no secrets are shown).`),
-	Example: "\n   - nullops list-users",
+	Example: "\n   - shadowspray list-users",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		d, err := dataDir()
 		if err != nil {
@@ -30,7 +30,7 @@ var listUsersCmd = &cobra.Command{
 		}
 		users := store.List()
 		if len(users) == 0 {
-			fmt.Println("no users (run `nullops add-user -u <name>`)")
+			fmt.Println("no users (run `shadowspray add-user -u <name>`)")
 			return nil
 		}
 		w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
@@ -54,7 +54,7 @@ var delUserCmd = &cobra.Command{
 	Use:     "del-user <username>",
 	Short:   "Delete a user and revoke its sessions",
 	Long:    ascii.LogoHelp(`Delete a user from <data-dir>/users.json and revoke every session it has.`),
-	Example: "\n   - nullops del-user bob",
+	Example: "\n   - shadowspray del-user bob",
 	Args:    cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		d, err := dataDir()
@@ -89,13 +89,13 @@ var sessOpts = struct {
 var sessionsCmd = &cobra.Command{
 	Use:   "sessions",
 	Short: "List or revoke active web sessions",
-	Long: ascii.LogoHelp(`List the active sessions stored in <data-dir>/nullops.db, or revoke them.
+	Long: ascii.LogoHelp(`List the active sessions stored in <data-dir>/shadowspray.db, or revoke them.
 A running server notices a revoked session within a few seconds.`),
 	Example: `
-   - nullops sessions
-   - nullops sessions revoke 3fa9c1
-   - nullops sessions revoke --user bob
-   - nullops sessions revoke --all`,
+   - shadowspray sessions
+   - shadowspray sessions revoke 3fa9c1
+   - shadowspray sessions revoke --user bob
+   - shadowspray sessions revoke --all`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		st, err := openSessions()
 		if err != nil {

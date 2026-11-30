@@ -7,16 +7,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/helviojunior/nullops/pkg/auth"
-	"github.com/helviojunior/nullops/pkg/log"
-	"github.com/helviojunior/nullops/pkg/session"
+	"github.com/helviojunior/shadowspray/pkg/auth"
+	"github.com/helviojunior/shadowspray/pkg/log"
+	"github.com/helviojunior/shadowspray/pkg/session"
 )
 
 // loginTTL is how long a started login may take (user -> [MFA] -> password).
 const loginTTL = 5 * time.Minute
 
 // mfaIssuer is shown in authenticator apps.
-const mfaIssuer = "NullOps - Web Resource Manager"
+const mfaIssuer = "ShadowSpray - Password Spray Orchestrator"
 
 // loginStep implements the multi-step login over the encrypted channel:
 //

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/helviojunior/nullops/pkg/pads"
-	"github.com/helviojunior/nullops/pkg/session"
+	"github.com/helviojunior/shadowspray/pkg/pads"
+	"github.com/helviojunior/shadowspray/pkg/session"
 )
 
 // padAction handles PastePad over the encrypted channel:

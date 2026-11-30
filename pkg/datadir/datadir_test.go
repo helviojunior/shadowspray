@@ -14,7 +14,7 @@ func TestResolveDefaultIsInHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Root != filepath.Join(home, ".nullops") {
+	if d.Root != filepath.Join(home, ".shadowspray") {
 		t.Fatalf("got %s", d.Root)
 	}
 	if err := d.Ensure(); err != nil {
@@ -24,7 +24,7 @@ func TestResolveDefaultIsInHome(t *testing.T) {
 	if err != nil || !st.IsDir() || st.Mode().Perm() != 0o700 {
 		t.Fatalf("dir: %v %v", st.Mode(), err)
 	}
-	if d.UsersFile() != filepath.Join(home, ".nullops", "users.json") {
+	if d.UsersFile() != filepath.Join(home, ".shadowspray", "users.json") {
 		t.Fatal(d.UsersFile())
 	}
 	custom, _ := Resolve("~/other")

@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/helviojunior/nullops/internal/ascii"
-	"github.com/helviojunior/nullops/pkg/datadir"
-	"github.com/helviojunior/nullops/pkg/log"
+	"github.com/helviojunior/shadowspray/internal/ascii"
+	"github.com/helviojunior/shadowspray/pkg/datadir"
+	"github.com/helviojunior/shadowspray/pkg/log"
 	"github.com/spf13/cobra"
 )
 
@@ -18,22 +18,22 @@ var globalOpts = struct {
 }{}
 
 var rootCmd = &cobra.Command{
-	Use:   "nullops",
-	Short: "nullops (NullOps - Web Resource Manager) is a stand-alone, encrypted web resource manager",
+	Use:   "shadowspray",
+	Short: "shadowspray (ShadowSpray - Password Spray Orchestrator) is a stand-alone, encrypted web resource manager",
 	Long:  ascii.Logo(),
 	Example: `
-   - nullops create-tls
-   - nullops create-tls --host files.corp.local --host 10.0.0.5
-   - nullops create-tls --cert /etc/ssl/my.crt --key /etc/ssl/my.key
+   - shadowspray create-tls
+   - shadowspray create-tls --host files.corp.local --host 10.0.0.5
+   - shadowspray create-tls --cert /etc/ssl/my.crt --key /etc/ssl/my.key
 
-   - nullops add-user -u admin
-   - nullops add-user -u bob -p 'S3cret!' --readonly
-   - nullops add-user -u bob --update
-   - nullops mfa-qr -u bob
+   - shadowspray add-user -u admin
+   - shadowspray add-user -u bob -p 'S3cret!' --readonly
+   - shadowspray add-user -u bob --update
+   - shadowspray mfa-qr -u bob
 
-   - nullops web
-   - nullops web -r /data -b 0.0.0.0 -p 8443
-   - nullops web -r /srv/share --readonly --show-hidden`,
+   - shadowspray web
+   - shadowspray web -r /data -b 0.0.0.0 -p 8443
+   - shadowspray web -r /srv/share --readonly --show-hidden`,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 		if cmd.CalledAs() != "version" && !globalOpts.Silence {
 			fmt.Println(ascii.Logo())

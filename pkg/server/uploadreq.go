@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/helviojunior/nullops/pkg/crypto"
-	"github.com/helviojunior/nullops/pkg/fileops"
-	"github.com/helviojunior/nullops/pkg/session"
-	"github.com/helviojunior/nullops/pkg/uploadreq"
+	"github.com/helviojunior/shadowspray/pkg/crypto"
+	"github.com/helviojunior/shadowspray/pkg/fileops"
+	"github.com/helviojunior/shadowspray/pkg/session"
+	"github.com/helviojunior/shadowspray/pkg/uploadreq"
 )
 
 func tokenHint(t string) string {

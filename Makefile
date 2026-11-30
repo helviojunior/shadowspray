@@ -2,8 +2,8 @@
 TARGET=./build
 ARCHS=amd64 386 arm64
 GOOS=windows linux darwin
-PACKAGENAME="github.com/helviojunior/nullops"
-BINNAME=nullops
+PACKAGENAME="github.com/helviojunior/shadowspray"
+BINNAME=shadowspray
 
 FRONTEND_DIR=./frontend
 FRONTEND_DIST=./frontend/dist
@@ -77,7 +77,7 @@ PLAYWRIGHT_IMAGE ?= mcr.microsoft.com/playwright/python:v1.47.0-jammy
 
 screenshots: prepare	## Regenerate the README screenshots in docs/images (Docker + Playwright)
 	@W=$$(mktemp -d) ; \
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$$(cat ${TARGET}/.ldflags)" -o $$W/nullops . || exit 1 ; \
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$$(cat ${TARGET}/.ldflags)" -o $$W/shadowspray . || exit 1 ; \
 	bash tools/screenshots/make-demo.sh $$W/demo || exit 1 ; \
 	cp tools/screenshots/shoot.py tools/screenshots/run.sh $$W/ ; mkdir -p $$W/out ; \
 	docker run --rm -v $$W:/work $(PLAYWRIGHT_IMAGE) bash /work/run.sh || exit 1 ; \
@@ -114,7 +114,7 @@ get-version:
 
 prepare: assets get-version
 
-windows: prepare	## Make Windows x64/arm64 release archives (nullops-v<ver>-windows-<arch>.zip)
+windows: prepare	## Make Windows x64/arm64 release archives (shadowspray-v<ver>-windows-<arch>.zip)
 	@VERSTR=$$(cat ${TARGET}/.verstr) ; \
 	OUT=$$(cd ${TARGET} && pwd) ; \
 	for ARCH in ${ARCHS}; do \
@@ -129,7 +129,7 @@ windows: prepare	## Make Windows x64/arm64 release archives (nullops-v<ver>-wind
 	done; \
 	echo "Done."
 
-linux: prepare	## Make Linux x86/x64/arm64 release archives (nullops-v<ver>-linux-<arch>.tar.gz)
+linux: prepare	## Make Linux x86/x64/arm64 release archives (shadowspray-v<ver>-linux-<arch>.tar.gz)
 	@VERSTR=$$(cat ${TARGET}/.verstr) ; \
 	OUT=$$(cd ${TARGET} && pwd) ; \
 	for ARCH in ${ARCHS}; do \
@@ -141,7 +141,7 @@ linux: prepare	## Make Linux x86/x64/arm64 release archives (nullops-v<ver>-linu
 	done; \
 	echo "Done."
 
-mac: prepare	## Make Darwin (Mac) x64/arm64 release archives (nullops-v<ver>-darwin-<arch>.tar.gz)
+mac: prepare	## Make Darwin (Mac) x64/arm64 release archives (shadowspray-v<ver>-darwin-<arch>.tar.gz)
 	@VERSTR=$$(cat ${TARGET}/.verstr) ; \
 	OUT=$$(cd ${TARGET} && pwd) ; \
 	for ARCH in ${ARCHS}; do \
@@ -160,7 +160,7 @@ clean: ## Delete any binaries and generated front-end files
 	go clean -i -n ${PACKAGENAME} ; \
 	echo "Done."
 
-local: prepare	## Build a runnable binary for the local OS/arch (build/nullops[.exe])
+local: prepare	## Build a runnable binary for the local OS/arch (build/shadowspray[.exe])
 	@OS=$$(uname | tr '[:upper:]' '[:lower:]') ; \
 	ARCH=$$(if [ "$$(uname -m)" = "x86_64" ]; then echo "amd64"; else echo "arm64"; fi) ; \
 	EXT=$$(if [ "$$OS" = "windows" ]; then echo ".exe"; fi) ; \

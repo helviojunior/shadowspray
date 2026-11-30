@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/helviojunior/nullops/pkg/fileops"
-	"github.com/helviojunior/nullops/pkg/pathref"
+	"github.com/helviojunior/shadowspray/pkg/fileops"
+	"github.com/helviojunior/shadowspray/pkg/pathref"
 )
 
 // maxRefPaths caps one path_refs request.

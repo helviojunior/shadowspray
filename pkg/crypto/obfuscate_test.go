@@ -61,7 +61,7 @@ func TestObfuscateWrongSecret(t *testing.T) {
 // can be checked against the exact same bytes. secret, nonce and plaintext are
 // fixed; the XORed output is deterministic.
 func TestObfuscateVector(t *testing.T) {
-	o := NewObfuscator([]byte("nullops-test-secret"))
+	o := NewObfuscator([]byte("shadowspray-test-secret"))
 	nonce := []byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}
 	pt := []byte("hello world")
 	out := append([]byte(nil), pt...)

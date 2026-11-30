@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/helviojunior/nullops/pkg/log"
+	"github.com/helviojunior/shadowspray/pkg/log"
 )
 
 const (

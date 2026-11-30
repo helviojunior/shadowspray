@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/helviojunior/nullops/pkg/crypto"
+	"github.com/helviojunior/shadowspray/pkg/crypto"
 )
 
 // obfClient mirrors a browser that negotiated the obfuscated channel: the

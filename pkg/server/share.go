@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/helviojunior/nullops/pkg/sharelink"
+	"github.com/helviojunior/shadowspray/pkg/sharelink"
 )
 
 // shareIDHint shortens an id for the audit log (never log the token).

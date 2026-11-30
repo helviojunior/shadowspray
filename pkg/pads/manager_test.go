@@ -15,7 +15,7 @@ import (
 func newManager(t *testing.T) (*Manager, *Store, string) {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "nullops.db"))
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "shadowspray.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

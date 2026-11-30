@@ -21,7 +21,7 @@ package crypto
 //
 // Keystream (SHA-256 counter mode), per message/frame:
 //
-//	K_i       = SHA256("nullops/obf/v1" || secret || nonce || LE32(i)), i = 0,1,…
+//	K_i       = SHA256("shadowspray/obf/v1" || secret || nonce || LE32(i)), i = 0,1,…
 //	keystream = (K_0 || K_1 || …) truncated to len(plaintext)
 //	wire      = nonce(12) || (plaintext XOR keystream)
 //
@@ -56,11 +56,11 @@ var (
 )
 
 // obfInfo domain-separates the keystream from every other SHA-256 use.
-var obfInfo = []byte("nullops/obf/v1")
+var obfInfo = []byte("shadowspray/obf/v1")
 
 var (
-	obfTokenInfo = []byte("nullops/obf-token/v1")
-	obfHintInfo  = []byte("nullops/obf-hint/v1")
+	obfTokenInfo = []byte("shadowspray/obf-token/v1")
+	obfHintInfo  = []byte("shadowspray/obf-hint/v1")
 )
 
 // ObfSecret derives the keystream secret from a pre-shared upload token. Using

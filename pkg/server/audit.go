@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/helviojunior/nullops/pkg/api"
-	"github.com/helviojunior/nullops/pkg/assets"
-	"github.com/helviojunior/nullops/pkg/log"
+	"github.com/helviojunior/shadowspray/pkg/api"
+	"github.com/helviojunior/shadowspray/pkg/assets"
+	"github.com/helviojunior/shadowspray/pkg/log"
 )
 
 // Console audit log: page access, authentication and file operations.

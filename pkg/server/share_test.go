@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/helviojunior/nullops/pkg/session"
-	"github.com/helviojunior/nullops/pkg/sharelink"
+	"github.com/helviojunior/shadowspray/pkg/session"
+	"github.com/helviojunior/shadowspray/pkg/sharelink"
 )
 
 // newShareEnv builds a test server with share links enabled on the same DB.

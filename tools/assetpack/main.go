@@ -9,7 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/helviojunior/nullops/pkg/assets/bundle"
+	"github.com/helviojunior/shadowspray/pkg/assets/bundle"
 )
 
 func main() {

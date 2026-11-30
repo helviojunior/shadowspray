@@ -1,6 +1,6 @@
 // Package datadir resolves the on-disk location of the user's state: TLS
 // certificate/key, the user database and the sessions. Everything lives under
-// a single directory, ~/.nullops by default (%USERPROFILE%\.nullops on Windows).
+// a single directory, ~/.shadowspray by default (%USERPROFILE%\.shadowspray on Windows).
 package datadir
 
 import (
@@ -11,8 +11,8 @@ import (
 	"strings"
 )
 
-// Default is the default data directory: ".nullops" in the user's home.
-const Default = "~/.nullops"
+// Default is the default data directory: ".shadowspray" in the user's home.
+const Default = "~/.shadowspray"
 
 // Dir is a resolved data directory.
 type Dir struct {
@@ -64,7 +64,7 @@ func (d *Dir) KeyFile() string { return filepath.Join(d.TLSDir(), "key.pem") }
 func (d *Dir) UsersFile() string { return filepath.Join(d.Root, "users.json") }
 
 // DatabaseFile is the SQLite database: sessions and PastePad metadata/keys.
-func (d *Dir) DatabaseFile() string { return filepath.Join(d.Root, "nullops.db") }
+func (d *Dir) DatabaseFile() string { return filepath.Join(d.Root, "shadowspray.db") }
 
 // PadsDir holds the encrypted PastePad contents, one file per pad UUID.
 func (d *Dir) PadsDir() string { return filepath.Join(d.Root, "pads") }
