@@ -9,7 +9,7 @@ with an encrypted web UI embedded in the binary and served from memory.
 > worker/queue model and UI from `shadowindex`. See [TODO.md](TODO.md).
 
 ```bash
-shadowspray web -b 0.0.0.0 -p 8181
+shadowspray web -b 0.0.0.0 -p 8443
 ```
 
 > ⚠️ **Authorized testing only.** ShadowSpray is a red-team/pentest tool. Use it
@@ -62,7 +62,7 @@ GitHub release (`.../tags/v<version>.zip`, falling back to `main`) and cached in
 ```bash
 shadowspray create-tls                 # self-signed cert (auto on first run too)
 shadowspray add-user -u admin          # first run creates 'admin' with a random pass
-shadowspray web -b 0.0.0.0 -p 8181
+shadowspray web -b 0.0.0.0 -p 8443
 ```
 
 By default all state lives in the **current directory** (the execution

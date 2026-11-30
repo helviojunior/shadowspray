@@ -27,6 +27,7 @@ import (
 	"github.com/helviojunior/shadowspray/pkg/spraydb"
 	"github.com/helviojunior/shadowspray/pkg/tlsutil"
 	"github.com/helviojunior/shadowspray/pkg/webhook"
+	"github.com/helviojunior/shadowspray/pkg/wordlist"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
@@ -157,6 +158,10 @@ func runWeb(cmd *cobra.Command, args []string) error {
 	orch := orchestrator.New(sdb, runner, orchestrator.DefaultConfig())
 	wh := webhook.New(sdb)
 	orch.SetNotifier(wh) // fire webhooks when a credential is found
+	wordlists, err := wordlist.New(d.WordlistsDir(), sdb)
+	if err != nil {
+		return fmt.Errorf("wordlists: %w", err)
+	}
 	mgr := newCampaignManager(ctx, orch)
 
 	dispatcher := &sprayapi.API{
@@ -165,6 +170,7 @@ func runWeb(cmd *cobra.Command, args []string) error {
 		Auth:           !webOpts.NoAuth,
 		StartCampaign:  mgr.start,
 		CancelCampaign: mgr.cancel,
+		Wordlists:      wordlists,
 		CheckHost: func(guid string) {
 			h, err := sdb.GetDockerHostByGUID(guid)
 			if err != nil {
@@ -376,7 +382,7 @@ func init() {
 	rootCmd.AddCommand(webCmd)
 	f := webCmd.Flags()
 	f.StringVarP(&webOpts.Bind, "bind", "b", "127.0.0.1", "Bind address (0.0.0.0 for all interfaces)")
-	f.IntVarP(&webOpts.Port, "port", "p", 8181, "TCP port")
+	f.IntVarP(&webOpts.Port, "port", "p", 8443, "TCP port")
 	f.BoolVar(&webOpts.NoTLS, "no-tls", false, "Serve plain http://; the browser channel falls back to obfuscation (asks for confirmation)")
 	f.BoolVar(&webOpts.AllowCleartext, "allow-cleartext", false, "With --no-tls, also offer the raw cleartext channel (no obfuscation)")
 	f.BoolVarP(&webOpts.AssumeYes, "yes", "y", false, "Do not ask for confirmation (with --no-tls)")

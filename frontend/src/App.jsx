@@ -17,6 +17,7 @@ import Console from "pages/Console";
 import Credentials from "pages/Credentials";
 import Attempts from "pages/Attempts";
 import Tenants from "pages/Tenants";
+import Wordlists from "pages/Wordlists";
 import Hosts from "pages/Hosts";
 import Pools from "pages/Pools";
 import Audit from "pages/Audit";
@@ -85,6 +86,7 @@ const router = createBrowserRouter([
           { path: "/credentials", element: <Credentials /> },
           { path: "/attempts", element: <Attempts /> },
           { path: "/tenants", element: <Tenants /> },
+          { path: "/resources/wordlists", element: <Wordlists /> },
           { path: "/hosts", element: <Hosts /> },
           { path: "/pools", element: <Pools /> },
           { path: "/audit", element: <Audit /> },

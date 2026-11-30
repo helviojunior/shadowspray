@@ -71,8 +71,11 @@ func (d *Dir) KeyFile() string { return filepath.Join(d.TLSDir(), "key.pem") }
 // UsersFile is the JSON user database path.
 func (d *Dir) UsersFile() string { return filepath.Join(d.Root, "users.json") }
 
-// DatabaseFile is the SQLite database: sessions and PastePad metadata/keys.
+// DatabaseFile is the SQLite database: sessions and ShadowSpray state.
 func (d *Dir) DatabaseFile() string { return filepath.Join(d.Root, "shadowspray.db") }
+
+// WordlistsDir holds the uploaded/downloaded wordlist files.
+func (d *Dir) WordlistsDir() string { return filepath.Join(d.Root, "wordlists") }
 
 // PadsDir holds the encrypted PastePad contents, one file per pad UUID.
 func (d *Dir) PadsDir() string { return filepath.Join(d.Root, "pads") }

@@ -1,7 +1,7 @@
 # ShadowSpray with Docker-in-Docker.
 #
 #   docker compose up -d --build
-#   open https://localhost:8181   (self-signed cert: accept the warning)
+#   open https://localhost:8443   (self-signed cert: accept the warning)
 #
 # The `dind` service runs a nested Docker daemon (privileged). ShadowSpray's
 # "local" Docker host resolves to it via DOCKER_HOST, so every spray container
@@ -42,10 +42,10 @@ services:
       - SHADOWSPRAY_NO_TLS=${SHADOWSPRAY_NO_TLS:-false}
       - SHADOWSPRAY_YES=${SHADOWSPRAY_YES:-true}
       - SHADOWSPRAY_BIND=0.0.0.0
-      - SHADOWSPRAY_PORT=8181
+      - SHADOWSPRAY_PORT=8443
       - SHADOWSPRAY_TRUSTED_PROXY=${SHADOWSPRAY_TRUSTED_PROXY:-}
     ports:
-      - "${SHADOWSPRAY_BIND:-127.0.0.1}:${SHADOWSPRAY_PORT:-8181}:8181"
+      - "${SHADOWSPRAY_BIND:-127.0.0.1}:${SHADOWSPRAY_PORT:-8443}:8443"
     volumes:
       - shadowspray-data:/data             # SQLite, TLS, users (persistent)
       - shadowspray-home:/root/.shadowspray # downloaded deps cache (reused)
@@ -53,7 +53,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          "wget -q --no-check-certificate -O /dev/null https://localhost:8181/ || wget -q -O /dev/null http://localhost:8181/ || exit 1",
+          "wget -q --no-check-certificate -O /dev/null https://localhost:8443/ || wget -q -O /dev/null http://localhost:8443/ || exit 1",
         ]
       interval: 10s
       timeout: 5s

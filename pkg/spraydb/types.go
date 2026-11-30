@@ -159,6 +159,20 @@ type DockerHost struct {
 	CreatedAt  time.Time
 }
 
+// Wordlist is a named list of lines (users or passwords) stored on disk under
+// the data directory. Source is "upload" or "url".
+type Wordlist struct {
+	ID        int64
+	GUID      string
+	Name      string
+	Source    string
+	URL       string // when Source == "url"
+	Filename  string // relative to the wordlists dir, e.g. "<guid>.txt"
+	Lines     int    // non-empty line count
+	Size      int64  // bytes on disk
+	CreatedAt time.Time
+}
+
 // WebhookHeader is a custom header on a webhook. When Secret is true the value
 // is masked in the UI (never re-shown) and only sent on the request.
 type WebhookHeader struct {

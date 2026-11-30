@@ -1,0 +1,85 @@
+package spraydb
+
+import (
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// Wordlist sources.
+const (
+	WordlistUpload = "upload"
+	WordlistURL    = "url"
+)
+
+// CreateWordlist inserts a wordlist's metadata.
+func (s *Store) CreateWordlist(w *Wordlist) error {
+	if w.GUID == "" {
+		w.GUID = uuid.NewString()
+	}
+	if w.CreatedAt.IsZero() {
+		w.CreatedAt = time.Now()
+	}
+	if w.Source == "" {
+		w.Source = WordlistUpload
+	}
+	res, err := s.db.Exec(`INSERT INTO wordlists
+		(guid, name, source, url, filename, lines, size, created_at)
+		VALUES (?,?,?,?,?,?,?,?)`,
+		w.GUID, w.Name, w.Source, w.URL, w.Filename, w.Lines, w.Size, w.CreatedAt.Unix())
+	if err != nil {
+		return err
+	}
+	w.ID, _ = res.LastInsertId()
+	return nil
+}
+
+const wordlistCols = `id, guid, name, source, url, filename, lines, size, created_at`
+
+func scanWordlist(sc interface{ Scan(...any) error }) (*Wordlist, error) {
+	var w Wordlist
+	var url sql.NullString
+	var created int64
+	if err := sc.Scan(&w.ID, &w.GUID, &w.Name, &w.Source, &url, &w.Filename, &w.Lines, &w.Size, &created); err != nil {
+		return nil, err
+	}
+	w.URL = url.String
+	w.CreatedAt = time.Unix(created, 0)
+	return &w, nil
+}
+
+// ListWordlists returns all wordlists, newest first.
+func (s *Store) ListWordlists() ([]*Wordlist, error) {
+	rows, err := s.db.Query(`SELECT ` + wordlistCols + ` FROM wordlists ORDER BY created_at DESC, id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*Wordlist
+	for rows.Next() {
+		w, err := scanWordlist(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, w)
+	}
+	return out, rows.Err()
+}
+
+// GetWordlistByGUID returns one wordlist.
+func (s *Store) GetWordlistByGUID(guid string) (*Wordlist, error) {
+	row := s.db.QueryRow(`SELECT `+wordlistCols+` FROM wordlists WHERE guid=?`, guid)
+	w, err := scanWordlist(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return w, err
+}
+
+// DeleteWordlist removes a wordlist's metadata by GUID.
+func (s *Store) DeleteWordlist(guid string) error {
+	_, err := s.db.Exec(`DELETE FROM wordlists WHERE guid=?`, guid)
+	return err
+}

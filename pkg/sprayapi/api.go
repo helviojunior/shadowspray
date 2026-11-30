@@ -9,10 +9,14 @@ import (
 	"encoding/json"
 	"strings"
 
+	"context"
+	"time"
+
 	"github.com/helviojunior/shadowspray/internal/version"
 	"github.com/helviojunior/shadowspray/pkg/api"
 	"github.com/helviojunior/shadowspray/pkg/prepare"
 	"github.com/helviojunior/shadowspray/pkg/spraydb"
+	"github.com/helviojunior/shadowspray/pkg/wordlist"
 )
 
 // API is the ShadowSpray dispatcher.
@@ -27,6 +31,8 @@ type API struct {
 	CancelCampaign func(campaignID int64)
 	// CheckHost triggers a host health check (wired to hostmgr).
 	CheckHost func(guid string)
+	// Wordlists manages uploaded/downloaded wordlist files (optional).
+	Wordlists *wordlist.Manager
 	// TestWebhook sends a sample event through a webhook and returns the result
 	// (wired to the webhook engine).
 	TestWebhook func(w *spraydb.Webhook) any
@@ -92,6 +98,11 @@ type req struct {
 	Proxy        string `json:"proxy"`
 	IncludeHosts string `json:"include_hosts"`
 	ExcludeHosts string `json:"exclude_hosts"`
+
+	// wordlist create
+	WordlistName string `json:"wordlist_name"`
+	Source       string `json:"source"`
+	Content      string `json:"content"`
 
 	// webhook create/test (Method is shared with the sprayer-method field above)
 	WebhookName  string                  `json:"webhook_name"`
@@ -205,6 +216,36 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		return pool, nil
 	case "pool_delete":
 		return map[string]any{"ok": true}, a.Store.DeleteSprayPool(p.GUID)
+
+	// --- wordlists (Resources) ---
+	case "wordlist_list":
+		if a.Wordlists == nil {
+			return nil, badReq("wordlists not available")
+		}
+		return a.Store.ListWordlists()
+	case "wordlist_create":
+		if a.Wordlists == nil {
+			return nil, badReq("wordlists not available")
+		}
+		if p.Source == spraydb.WordlistURL {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			w, err := a.Wordlists.CreateFromURL(ctx, p.WordlistName, p.URL)
+			if err != nil {
+				return nil, badReq(err.Error())
+			}
+			return w, nil
+		}
+		w, err := a.Wordlists.CreateFromContent(p.WordlistName, []byte(p.Content))
+		if err != nil {
+			return nil, badReq(err.Error())
+		}
+		return w, nil
+	case "wordlist_delete":
+		if a.Wordlists == nil {
+			return nil, badReq("wordlists not available")
+		}
+		return map[string]any{"ok": true}, a.Wordlists.Delete(p.GUID)
 
 	// --- webhooks ---
 	case "webhook_list":

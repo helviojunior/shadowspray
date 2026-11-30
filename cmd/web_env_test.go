@@ -22,7 +22,7 @@ func newEnvTestCmd() (*cobra.Command, *struct {
 	f := cmd.Flags()
 	f.StringVarP(&v.root, "root", "r", ".", "")
 	f.StringVarP(&v.bind, "bind", "b", "127.0.0.1", "")
-	f.IntVarP(&v.port, "port", "p", 8181, "")
+	f.IntVarP(&v.port, "port", "p", 8443, "")
 	f.BoolVar(&v.noTLS, "no-tls", false, "")
 	f.StringSliceVar(&v.ext, "allow-ext", nil, "")
 	return cmd, v
@@ -67,7 +67,7 @@ func TestApplyEnvFlagsUnsetAndInvalid(t *testing.T) {
 	if err := applyEnvFlags(cmd); err != nil {
 		t.Fatal(err)
 	}
-	if v.root != "." || v.port != 8181 || v.noTLS {
+	if v.root != "." || v.port != 8443 || v.noTLS {
 		t.Fatalf("defaults changed without env: %+v", v)
 	}
 

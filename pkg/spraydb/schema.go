@@ -157,6 +157,20 @@ CREATE TABLE IF NOT EXISTS app_settings (
 	updated_at INTEGER NOT NULL
 );
 
+-- Named wordlists (users/passwords). The file lives under the data dir;
+-- this table keeps the metadata and the line count.
+CREATE TABLE IF NOT EXISTS wordlists (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	guid       TEXT    NOT NULL UNIQUE,
+	name       TEXT    NOT NULL,
+	source     TEXT    NOT NULL DEFAULT 'upload',
+	url        TEXT,
+	filename   TEXT    NOT NULL,
+	lines      INTEGER NOT NULL DEFAULT 0,
+	size       INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL
+);
+
 -- Outbound webhooks fired when a credential is found. recipients and headers
 -- are JSON; headers may carry a per-header "secret" flag (masked in the UI).
 CREATE TABLE IF NOT EXISTS webhooks (

@@ -50,8 +50,8 @@ COPY --from=builder /out/shadowspray /usr/local/sbin/shadowspray
 # across restarts via a volume.
 WORKDIR /data
 ENV SHADOWSPRAY_BIND=0.0.0.0 \
-    SHADOWSPRAY_PORT=8181
-EXPOSE 8181
+    SHADOWSPRAY_PORT=8443
+EXPOSE 8443
 VOLUME ["/data", "/root/.shadowspray"]
 
 CMD ["shadowspray", "web", "--env"]

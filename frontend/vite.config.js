@@ -31,6 +31,6 @@ export default defineConfig({
   },
   server: {
     // `npm run dev` proxies the API to a running `nullops web --no-tls`.
-    proxy: { "/api": "http://127.0.0.1:8181" },
+    proxy: { "/api": "http://127.0.0.1:8443" },
   },
 });
