@@ -21,11 +21,13 @@ func BuildClient(h *spraydb.DockerHost) (*client.Client, error) {
 	opts := []client.Opt{client.WithAPIVersionNegotiation()}
 
 	endpoint := h.Endpoint
-	if endpoint == "" && h.Kind == spraydb.HostLocal {
-		endpoint = client.DefaultDockerHost
-	}
 	if endpoint != "" {
 		opts = append(opts, client.WithHost(endpoint))
+	} else if h.Kind == spraydb.HostLocal {
+		// Honor DOCKER_HOST / DOCKER_TLS_* from the environment (so a
+		// docker-in-docker compose can point the local host at the dind
+		// daemon); without them this falls back to the default Unix socket.
+		opts = append(opts, client.FromEnv)
 	}
 
 	// Mutual TLS from in-memory PEMs: WithTLSClientConfig loads the config from

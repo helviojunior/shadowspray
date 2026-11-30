@@ -27,7 +27,8 @@
 *.seed
 
 # === Variáveis de ambiente / segredos ===
-.env
+# .env holds only non-secret docker-compose toggles, so it IS committed.
+# Local per-machine overrides (.env.local, .env.*) stay ignored.
 .env.*
 !.env.example
 *.pem

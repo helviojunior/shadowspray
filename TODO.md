@@ -393,6 +393,10 @@ uma credencial válida.
       embarcado
 - [ ] Makefile: build do front → assetpack → cross-compile; alvo para a imagem
       do sprayer (TrevorSpray)
+- [x] **Dockerfile** (build da fonte: front → assetpack+pepper → go build
+      estático) + **docker-compose com Docker-in-Docker** (serviço `dind`
+      privilegiado; o host local do app aponta p/ o daemon aninhado via
+      `DOCKER_HOST`); `.env` (toggles não-secretos, versionado); `.dockerignore`
 - [ ] CI (GitHub Actions): gofmt/vet, `go test -race` + cobertura, testes do
       front (vitest), build, smoke test, gosec/secret-scan; release multi-plataforma
 - [ ] Testes Go: preparador/dedup, parser de resultados, orquestrador (retry/

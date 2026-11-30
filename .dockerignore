@@ -1,0 +1,17 @@
+# Keep the build context small and avoid shipping generated/local artifacts.
+.git
+.github
+build/
+dist/
+frontend/dist/
+frontend/node_modules/
+node_modules/
+pkg/assets/bundle.bin
+*.db
+*.db-*
+data/
+home/
+*.pem
+docs/
+examples/
+ci-templates/

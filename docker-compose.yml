@@ -1,0 +1,72 @@
+# ShadowSpray with Docker-in-Docker.
+#
+#   docker compose up -d --build
+#   open https://localhost:8181   (self-signed cert: accept the warning)
+#
+# The `dind` service runs a nested Docker daemon (privileged). ShadowSpray's
+# "local" Docker host resolves to it via DOCKER_HOST, so every spray container
+# runs inside the nested daemon — no host socket is exposed.
+#
+# After first start: `docker compose logs shadowspray` prints the generated
+# admin password once. Then add a Docker host in the UI (type "local", endpoint
+# blank) — it targets the dind daemon automatically.
+
+services:
+  dind:
+    image: docker:27-dind
+    container_name: shadowspray-dind
+    privileged: true            # required for Docker-in-Docker
+    restart: unless-stopped
+    environment:
+      - DOCKER_TLS_CERTDIR=      # disable daemon TLS -> plain tcp on 2375
+    command: ["--host=tcp://0.0.0.0:2375", "--host=unix:///var/run/docker.sock"]
+    volumes:
+      - dind-data:/var/lib/docker
+    networks:
+      - shadowspray-net
+
+  shadowspray:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: ${SHADOWSPRAY_VERSION:-dev}
+    container_name: shadowspray
+    restart: unless-stopped
+    depends_on:
+      - dind
+    environment:
+      # Point the app's local Docker host at the nested daemon.
+      - DOCKER_HOST=tcp://dind:2375
+      # App flags via `shadowspray web --env` (SHADOWSPRAY_<FLAG>).
+      - SHADOWSPRAY_NO_TLS=${SHADOWSPRAY_NO_TLS:-false}
+      - SHADOWSPRAY_YES=${SHADOWSPRAY_YES:-true}
+      - SHADOWSPRAY_BIND=0.0.0.0
+      - SHADOWSPRAY_PORT=8181
+      - SHADOWSPRAY_TRUSTED_PROXY=${SHADOWSPRAY_TRUSTED_PROXY:-}
+    ports:
+      - "${SHADOWSPRAY_BIND:-127.0.0.1}:${SHADOWSPRAY_PORT:-8181}:8181"
+    volumes:
+      - shadowspray-data:/data             # SQLite, TLS, users (persistent)
+      - shadowspray-home:/root/.shadowspray # downloaded deps cache (reused)
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q --no-check-certificate -O /dev/null https://localhost:8181/ || wget -q -O /dev/null http://localhost:8181/ || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    networks:
+      - shadowspray-net
+
+volumes:
+  dind-data:
+  shadowspray-data:
+  shadowspray-home:
+
+networks:
+  shadowspray-net:
+    driver: bridge
