@@ -156,6 +156,37 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 	case "info":
 		return map[string]any{"username": c.Username, "title": a.Title, "version": version.Version, "auth": a.Auth}, nil
 
+	case "dashboard_stats":
+		camps, err := a.Store.ListCampaigns()
+		if err != nil {
+			return nil, err
+		}
+		running := 0
+		for _, c := range camps {
+			if c.Status == spraydb.CampaignRunning {
+				running++
+			}
+		}
+		jobStats, _ := a.Store.GlobalJobStats()
+		creds, _ := a.Store.ListCredentials(0)
+		hosts, _ := a.Store.ListDockerHosts(false)
+		healthy := 0
+		for _, h := range hosts {
+			if h.Status == spraydb.HostHealthy {
+				healthy++
+			}
+		}
+		byDay, _ := a.Store.CredentialsByDay(14)
+		return map[string]any{
+			"campaigns":      len(camps),
+			"running":        running,
+			"jobs_by_status": jobStats,
+			"credentials":    len(creds),
+			"hosts_healthy":  healthy,
+			"hosts_total":    len(hosts),
+			"creds_by_day":   byDay,
+		}, nil
+
 	// --- campaigns ---
 	case "campaign_list":
 		return a.Store.ListCampaigns()

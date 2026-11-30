@@ -299,7 +299,7 @@ local sem bind-mount.
       console (tail/global), audit (list/instances), docker-hosts (CRUD + check),
       spray-pools (CRUD), settings; `cmd/web` religado ao orquestrador
 - [x] Export **XLSX** (válidas + todas as tentativas) e **pause** de campanha
-- [ ] Export CSV e dashboard/stats agregados (gráficos) — pendente
+- [x] **Gráficos do Dashboard** (recharts): donut de jobs por status + área de credenciais/dia (`dashboard_stats`); export CSV já feito
 - [ ] **Long-poll** de eventos de job sobre o canal criptografado (status,
       progresso, novas creds) — reusa a infra dos pads
 - [x] Preservar auth/MFA/sessão/throttle/trusted-proxy herdados
