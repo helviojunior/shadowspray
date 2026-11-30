@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Activity, Search } from "lucide-react";
+import { Plus, Activity, Search, ChevronUp } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
 import { useI18n } from "i18n";
 import { PageHeader, Table, Badge, Spinner, useAsync } from "components/common";
@@ -20,12 +20,13 @@ export default function Hosts() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
+  const [showForm, setShowForm] = useState(false);
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
 
   const create = async (e) => {
     e.preventDefault();
     setBusy(true); setErr("");
-    try { await call("host_create", f); setF(EMPTY); reload(); }
+    try { await call("host_create", f); setF(EMPTY); setShowForm(false); reload(); }
     catch (e2) { setErr(e2.message || t("common.failed")); }
     finally { setBusy(false); }
   };
@@ -34,8 +35,13 @@ export default function Hosts() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Docker" subtitle={t("hosts.subtitle")} />
+      <PageHeader title="Docker" subtitle={t("hosts.subtitle")} actions={
+        <Button size="sm" variant={showForm ? "outline" : "default"} onClick={() => setShowForm((v) => !v)}>
+          {showForm ? <ChevronUp className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {showForm ? t("common.close") : `${t("common.add")} ${t("hosts.host")}`}
+        </Button>
+      } />
 
+      {showForm && (
       <Card>
         <div className="p-6">
           <h2 className="font-semibold">{t("hosts.newHost")}</h2>
@@ -66,6 +72,7 @@ export default function Hosts() {
           </form>
         </div>
       </Card>
+      )}
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 p-6 pb-3">

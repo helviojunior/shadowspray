@@ -31,7 +31,6 @@ const menuStructure = [
     { id: "credentials", path: "/credentials", labelKey: "nav.credentials" },
     { id: "attempts", path: "/attempts", labelKey: "nav.attempts" },
     { id: "tenants", path: "/tenants", labelKey: "nav.tenants" },
-    { id: "utilization", path: "/utilization", labelKey: "nav.utilization" },
   ]},
   { id: "recursos", icon: FileText, labelKey: "nav.resources", children: [
     { id: "wordlists", path: "/resources/wordlists", labelKey: "nav.wordlists" },
@@ -44,6 +43,7 @@ const menuStructure = [
   ]},
   { id: "auditoria", icon: Radio, labelKey: "nav.audit", children: [
     { id: "console", path: "/console", labelKey: "nav.console" },
+    { id: "utilization", path: "/utilization", labelKey: "nav.utilization" },
     { id: "audit", path: "/audit", labelKey: "nav.externalCalls" },
   ]},
 ];

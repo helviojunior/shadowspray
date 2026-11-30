@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Trash2, Send, Pencil, X, Search } from "lucide-react";
+import { Plus, Trash2, Send, Pencil, X, Search, ChevronUp } from "lucide-react";
 import { useCall } from "lib/ss";
 import { useI18n } from "i18n";
 import { useDialog } from "contexts/DialogContext";
@@ -30,6 +30,7 @@ export default function Webhooks() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
+  const [showForm, setShowForm] = useState(false);
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
   const addRcpt = () => { if (rcpt.trim()) { set("recipients", [...f.recipients, rcpt.trim()]); setRcpt(""); } };
   const addHeader = () => set("headers", [...f.headers, { key: "", value: "", secret: false }]);
@@ -38,7 +39,7 @@ export default function Webhooks() {
   const create = async (e) => {
     e.preventDefault();
     setBusy(true); setErr("");
-    try { await call("webhook_create", f); setF(EMPTY); setRcpt(""); reload(); }
+    try { await call("webhook_create", f); setF(EMPTY); setRcpt(""); setShowForm(false); reload(); }
     catch (e2) { setErr(e2.message || t("common.failed")); }
     finally { setBusy(false); }
   };
@@ -52,8 +53,13 @@ export default function Webhooks() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("webhooks.title")} subtitle={t("webhooks.subtitle")} />
+      <PageHeader title={t("webhooks.title")} subtitle={t("webhooks.subtitle")} actions={
+        <Button size="sm" variant={showForm ? "outline" : "default"} onClick={() => setShowForm((v) => !v)}>
+          {showForm ? <ChevronUp className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {showForm ? t("common.close") : t("webhooks.addWebhook")}
+        </Button>
+      } />
 
+      {showForm && (
       <Card>
         <div className="p-6">
           <h2 className="font-semibold">{t("webhooks.newWebhook")}</h2>
@@ -124,6 +130,7 @@ export default function Webhooks() {
           </form>
         </div>
       </Card>
+      )}
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 p-6 pb-3">

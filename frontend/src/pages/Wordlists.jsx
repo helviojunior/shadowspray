@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Plus, Trash2, FileText, Upload, Link2, Search } from "lucide-react";
+import { Plus, Trash2, FileText, Upload, Link2, Search, ChevronUp } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
 import { useI18n } from "i18n";
 import { useDialog } from "contexts/DialogContext";
@@ -28,6 +28,7 @@ export default function Wordlists() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
+  const [showForm, setShowForm] = useState(false);
   const fileRef = useRef(null);
 
   const pickFile = async (e) => {
@@ -43,6 +44,7 @@ export default function Wordlists() {
       if (source === "url") await call("wordlist_create", { wordlist_name: name, wordlist_kind: kind, source: "url", url });
       else await call("wordlist_create", { wordlist_name: name, wordlist_kind: kind, source: "upload", content });
       setName(""); setUrl(""); setContent(""); setKind("users"); if (fileRef.current) fileRef.current.value = "";
+      setShowForm(false);
       reload();
     } catch (e2) { setErr(e2.message || t("common.failed")); }
     finally { setBusy(false); }
@@ -56,8 +58,13 @@ export default function Wordlists() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("wordlists.title")} subtitle={t("wordlists.subtitle")} />
+      <PageHeader title={t("wordlists.title")} subtitle={t("wordlists.subtitle")} actions={
+        <Button size="sm" variant={showForm ? "outline" : "default"} onClick={() => setShowForm((v) => !v)}>
+          {showForm ? <ChevronUp className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {showForm ? t("common.close") : `${t("common.add")} ${t("wordlists.wordlist")}`}
+        </Button>
+      } />
 
+      {showForm && (
       <Card>
         <div className="p-6">
           <h2 className="font-semibold">{t("wordlists.newWordlist")}</h2>
@@ -91,6 +98,7 @@ export default function Wordlists() {
           </form>
         </div>
       </Card>
+      )}
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 p-6 pb-3">

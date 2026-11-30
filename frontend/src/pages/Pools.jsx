@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Trash2, Pencil, Search } from "lucide-react";
+import { Plus, Trash2, Pencil, Search, ChevronUp } from "lucide-react";
 import { useCall } from "lib/ss";
 import { useI18n } from "i18n";
 import { useDialog } from "contexts/DialogContext";
@@ -21,6 +21,7 @@ export default function Pools() {
   const [f, setF] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState("");
+  const [showForm, setShowForm] = useState(false);
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
 
   const create = async (e) => {
@@ -32,7 +33,7 @@ export default function Pools() {
         delay_min_ms: Number(f.delay_min_ms), delay_max_ms: Number(f.delay_max_ms),
         use_tor: f.use_tor, proxy: f.proxy,
       });
-      setF(EMPTY); reload();
+      setF(EMPTY); setShowForm(false); reload();
     } finally { setBusy(false); }
   };
   const del = async (p) => {
@@ -44,8 +45,13 @@ export default function Pools() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("pools.title")} subtitle={t("pools.subtitle")} />
+      <PageHeader title={t("pools.title")} subtitle={t("pools.subtitle")} actions={
+        <Button size="sm" variant={showForm ? "outline" : "default"} onClick={() => setShowForm((v) => !v)}>
+          {showForm ? <ChevronUp className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {showForm ? t("common.close") : t("pools.addPool")}
+        </Button>
+      } />
 
+      {showForm && (
       <Card>
         <div className="p-6">
           <h2 className="font-semibold">{t("pools.newPool")}</h2>
@@ -63,6 +69,7 @@ export default function Pools() {
           </form>
         </div>
       </Card>
+      )}
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 p-6 pb-3">

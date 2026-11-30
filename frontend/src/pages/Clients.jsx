@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Trash2, Building2, X, Search } from "lucide-react";
+import { Plus, Trash2, Building2, X, Search, ChevronUp } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
 import { useI18n } from "i18n";
 import { useDialog } from "contexts/DialogContext";
@@ -23,6 +23,7 @@ export default function Clients() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [q, setQ] = useState("");
+  const [showForm, setShowForm] = useState(false);
 
   const addDomain = () => {
     const d = dom.trim().toLowerCase();
@@ -37,6 +38,7 @@ export default function Clients() {
     try {
       await call("client_create", { name, domains });
       setName(""); setDomains([]); setDom("");
+      setShowForm(false);
       reload();
     } catch (e2) { setErr(e2.message || t("common.failed")); }
     finally { setBusy(false); }
@@ -55,9 +57,14 @@ export default function Clients() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("clients.title")} subtitle={t("clients.subtitle")} />
+      <PageHeader title={t("clients.title")} subtitle={t("clients.subtitle")} actions={
+        <Button size="sm" variant={showForm ? "outline" : "default"} onClick={() => setShowForm((v) => !v)}>
+          {showForm ? <ChevronUp className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {showForm ? t("common.close") : t("clients.addClient")}
+        </Button>
+      } />
 
       {/* Novo cliente */}
+      {showForm && (
       <Card>
         <div className="p-6">
           <h2 className="font-semibold">{t("clients.newClient")}</h2>
@@ -87,6 +94,7 @@ export default function Clients() {
           </form>
         </div>
       </Card>
+      )}
 
       {/* Clientes cadastrados */}
       <Card>
