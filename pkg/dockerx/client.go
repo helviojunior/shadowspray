@@ -5,8 +5,12 @@ package dockerx
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/docker/docker/client"
@@ -24,10 +28,17 @@ func BuildClient(h *spraydb.DockerHost) (*client.Client, error) {
 	if endpoint != "" {
 		opts = append(opts, client.WithHost(endpoint))
 	} else if h.Kind == spraydb.HostLocal {
-		// Honor DOCKER_HOST / DOCKER_TLS_* from the environment (so a
-		// docker-in-docker compose can point the local host at the dind
-		// daemon); without them this falls back to the default Unix socket.
-		opts = append(opts, client.FromEnv)
+		// Resolve the local endpoint the way the `docker` CLI does: DOCKER_HOST
+		// env first (so a docker-in-docker compose works), then the current
+		// docker context, then common socket paths. The SDK only reads
+		// DOCKER_HOST, so without this a Docker Desktop / custom-context setup
+		// (e.g. ~/.kiri/run/docker.sock) would wrongly fall back to
+		// /var/run/docker.sock and appear unreachable.
+		if ep := resolveLocalHost(); ep != "" {
+			opts = append(opts, client.WithHost(ep))
+		} else {
+			opts = append(opts, client.FromEnv)
+		}
 	}
 
 	// Mutual TLS from in-memory PEMs: WithTLSClientConfig loads the config from
@@ -43,6 +54,58 @@ func BuildClient(h *spraydb.DockerHost) (*client.Client, error) {
 	}
 
 	return client.NewClientWithOpts(opts...)
+}
+
+// resolveLocalHost returns the local Docker endpoint, mimicking the CLI:
+//  1. DOCKER_HOST (env)
+//  2. the active docker context (DOCKER_CONTEXT env or ~/.docker/config.json's
+//     currentContext -> ~/.docker/contexts/meta/<sha256(name)>/meta.json)
+//  3. a probe of the usual socket paths
+//
+// Returns "" to let the SDK apply its own default.
+func resolveLocalHost() string {
+	if h := os.Getenv("DOCKER_HOST"); h != "" {
+		return h
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+
+	ctxName := os.Getenv("DOCKER_CONTEXT")
+	if ctxName == "" {
+		if b, err := os.ReadFile(filepath.Join(home, ".docker", "config.json")); err == nil {
+			var cfg struct {
+				CurrentContext string `json:"currentContext"`
+			}
+			if json.Unmarshal(b, &cfg) == nil {
+				ctxName = cfg.CurrentContext
+			}
+		}
+	}
+	if ctxName != "" && ctxName != "default" {
+		sum := sha256.Sum256([]byte(ctxName))
+		meta := filepath.Join(home, ".docker", "contexts", "meta", hex.EncodeToString(sum[:]), "meta.json")
+		if b, err := os.ReadFile(meta); err == nil {
+			var m struct {
+				Endpoints map[string]struct {
+					Host string `json:"Host"`
+				} `json:"Endpoints"`
+			}
+			if json.Unmarshal(b, &m) == nil {
+				if ep, ok := m.Endpoints["docker"]; ok && ep.Host != "" {
+					return ep.Host
+				}
+			}
+		}
+	}
+
+	for _, p := range []string{"/var/run/docker.sock", filepath.Join(home, ".docker", "run", "docker.sock")} {
+		if st, err := os.Stat(p); err == nil && st.Mode()&os.ModeSocket != 0 {
+			return "unix://" + p
+		}
+	}
+	return ""
 }
 
 // Health pings the daemon and returns its server version.
