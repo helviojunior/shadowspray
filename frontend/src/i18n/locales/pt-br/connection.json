@@ -1,0 +1,8 @@
+{
+  "notResponding": "Servidor não está respondendo",
+  "apiError": "Erro na comunicação com a API",
+  "failed": "Falha na comunicação com o backend",
+  "tryAgain": "Tentar novamente",
+  "trying": "Tentando…",
+  "dismiss": "Dispensar"
+}

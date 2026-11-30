@@ -4,14 +4,17 @@ import { createPortal } from "react-dom";
 import {
   LayoutDashboard, Rocket, KeyRound, FileText, Settings, Radio, Building2,
   ChevronDown, ChevronLeft, ChevronRight, Moon, Sun, LogOut, ShieldAlert, Languages,
+  AlertTriangle, RefreshCw, X,
 } from "lucide-react";
 import { cn } from "lib/utils";
 import { useAuth } from "contexts/AuthContext";
 import { useUiSettings } from "contexts/UiSettingsContext";
+import { useConnectionStatus } from "contexts/ConnectionStatusContext";
 import { useI18n, LANGUAGE_OPTIONS } from "i18n";
 import { Button } from "components/ui/button";
+import ConnectionBridge from "components/ConnectionBridge";
+import { APP_VERSION } from "version";
 
-const APP_VERSION = "dev";
 const APP_OWNER = "M4v3r1ck";
 const APP_YEAR = 2026;
 
@@ -151,6 +154,45 @@ export function LanguageSelect() {
           document.body
         )}
     </>
+  );
+}
+
+// Red keepalive banner shown when the backend stops responding (mirrors
+// shadowindex). Retry re-probes /healthz; the X dismisses until the next drop.
+function ConnectionBanner() {
+  const { isConnected, errorKey, resetConnection } = useConnectionStatus();
+  const { t } = useI18n();
+  const [retrying, setRetrying] = useState(false);
+  if (isConnected) return null;
+
+  const retry = async () => {
+    setRetrying(true);
+    try {
+      const res = await fetch("/healthz", { method: "GET", cache: "no-store" });
+      if (res.ok) resetConnection();
+    } catch { /* still down */ }
+    finally { setRetrying(false); }
+  };
+
+  return (
+    <div
+      className="flex items-center justify-between px-4 py-2 bg-red-500/70 text-white z-[60] animate-in"
+      role="alert"
+    >
+      <div className="flex items-center gap-3">
+        <AlertTriangle className="h-5 w-5 flex-shrink-0" />
+        <span className="text-sm font-medium">{t(errorKey || "connection.failed")}</span>
+      </div>
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={retry} disabled={retrying} className="h-7 px-3 text-white hover:bg-white/20">
+          <RefreshCw className={cn("mr-1.5 h-4 w-4", retrying && "animate-spin")} />
+          {retrying ? t("connection.trying") : t("connection.tryAgain")}
+        </Button>
+        <Button variant="ghost" size="icon" onClick={resetConnection} aria-label={t("connection.dismiss")} className="h-7 w-7 text-white hover:bg-white/20">
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -300,7 +342,9 @@ export default function AppLayout({ darkMode, setDarkMode }) {
   };
 
   return (
+    <ConnectionBridge>
     <div className="flex flex-col h-screen overflow-hidden bg-background">
+      <ConnectionBanner />
       {/* Top header - full width */}
       <header className="flex items-center justify-between bg-card border-b border-border z-50">
         <div className={cn(
@@ -359,5 +403,6 @@ export default function AppLayout({ darkMode, setDarkMode }) {
         </main>
       </div>
     </div>
+    </ConnectionBridge>
   );
 }
