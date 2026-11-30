@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Plus, Trash2, Send, Pencil } from "lucide-react";
 import { useCall } from "lib/ss";
 import { useDialog } from "contexts/DialogContext";
@@ -9,6 +9,7 @@ import { Modal } from "components/ui/modal";
 
 export default function Webhooks() {
   const call = useCall();
+  const navigate = useNavigate();
   const { confirm } = useDialog();
   const { data, loading, reload } = useAsync(() => call("webhook_list"), []);
   const [testResult, setTestResult] = useState(null);
@@ -31,6 +32,7 @@ export default function Webhooks() {
       {loading ? <Spinner /> : (
         <Table
           rowKey={(w) => w.GUID}
+          onRowClick={(w) => navigate(`/webhooks/${w.GUID}/edit`)}
           empty="Nenhum webhook."
           columns={[
             { key: "name", header: "Nome", render: (w) => <span className="font-medium">{w.Name}</span> },
@@ -41,7 +43,7 @@ export default function Webhooks() {
             { key: "rcpt", header: "Destinatários", render: (w) => (w.Recipients || []).length || "—" },
             {
               key: "act", header: "", render: (w) => (
-                <div className="flex gap-2">
+                <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
                   <button className="text-primary hover:underline" onClick={() => test(w.GUID)} title="Testar"><Send className="h-4 w-4" /></button>
                   <Link className="text-foreground/70 hover:text-foreground" to={`/webhooks/${w.GUID}/edit`} title="Editar"><Pencil className="h-4 w-4" /></Link>
                   <button className="text-red-500 hover:underline" onClick={() => del(w)} title="Remover"><Trash2 className="h-4 w-4" /></button>

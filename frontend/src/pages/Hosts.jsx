@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Plus, Activity, Trash2, Hammer, Boxes, Pencil } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
 import { useDialog } from "contexts/DialogContext";
@@ -16,6 +16,7 @@ function human(n) {
 
 export default function Hosts() {
   const call = useCall();
+  const navigate = useNavigate();
   const { confirm } = useDialog();
   const { data, loading, reload } = useAsync(() => call("host_list"), []);
 
@@ -58,6 +59,7 @@ export default function Hosts() {
       {loading ? <Spinner /> : (
         <Table
           rowKey={(h) => h.GUID}
+          onRowClick={(h) => navigate(`/hosts/${h.GUID}/edit`)}
           empty="Nenhum host configurado."
           columns={[
             { key: "name", header: "Nome", render: (h) => <span className="font-medium">{h.Name}</span> },
@@ -69,7 +71,7 @@ export default function Hosts() {
             { key: "check", header: "Último check", render: (h) => fmtDate(h.LastCheck) },
             {
               key: "act", header: "", render: (h) => (
-                <div className="flex gap-2">
+                <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
                   <button className="text-blue-500 hover:underline" onClick={() => check(h.GUID)} title="Checar"><Activity className="h-4 w-4" /></button>
                   <Link className="text-foreground/70 hover:text-foreground" to={`/hosts/${h.GUID}/edit`} title="Editar"><Pencil className="h-4 w-4" /></Link>
                   <button className="text-amber-500 hover:underline" onClick={() => { setBuildHost(h); setRemoveOld(true); }} title="Build imagem"><Hammer className="h-4 w-4" /></button>

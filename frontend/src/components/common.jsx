@@ -74,7 +74,9 @@ export function useAsync(loader, deps = []) {
   return { data, loading, error, reload };
 }
 
-export function Table({ columns, rows, empty = "Nenhum registro.", rowKey }) {
+// Table renders rows; pass onRowClick to make a whole row navigate (action
+// cells should stopPropagation so their buttons still work).
+export function Table({ columns, rows, empty = "Nenhum registro.", rowKey, onRowClick }) {
   if (!rows || rows.length === 0) return <Empty>{empty}</Empty>;
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
@@ -88,7 +90,14 @@ export function Table({ columns, rows, empty = "Nenhum registro.", rowKey }) {
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={rowKey ? rowKey(r) : i} className="border-b border-border/60 last:border-0 hover:bg-accent/40">
+            <tr
+              key={rowKey ? rowKey(r) : i}
+              onClick={onRowClick ? () => onRowClick(r) : undefined}
+              className={cn(
+                "border-b border-border/60 last:border-0 hover:bg-accent/40",
+                onRowClick && "cursor-pointer"
+              )}
+            >
               {columns.map((c) => (
                 <td key={c.key} className="px-3 py-2 align-middle">{c.render ? c.render(r) : r[c.key]}</td>
               ))}

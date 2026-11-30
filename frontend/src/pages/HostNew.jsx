@@ -41,7 +41,15 @@ export default function HostNew() {
           <div className="space-y-1.5"><Label>Nome</Label><Input value={f.host_name} onChange={(e) => set("host_name", e.target.value)} required /></div>
           <div className="space-y-1.5">
             <Label>Tipo</Label>
-            <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={f.kind} onChange={(e) => set("kind", e.target.value)}>
+            <select
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+              value={f.kind}
+              onChange={(e) => {
+                const kind = e.target.value;
+                // Switching to local clears the endpoint (resolved automatically).
+                setF((p) => ({ ...p, kind, endpoint: kind === "local" ? "" : p.endpoint }));
+              }}
+            >
               <option value="local">Local (socket / DOCKER_HOST)</option>
               <option value="remote">Remoto (tcp/http)</option>
             </select>
