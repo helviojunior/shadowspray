@@ -23,7 +23,7 @@ export default function Login({ darkMode, setDarkMode }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  if (user) return <Navigate to="/files" replace />;
+  if (user) return <Navigate to="/" replace />;
 
   const disabled = status !== "ready" || busy;
 

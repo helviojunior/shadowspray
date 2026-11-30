@@ -70,7 +70,9 @@ Legend: `[x]` done · `[ ]` pending · `[~]` partial · `[!]` decisão/risco em 
       `uploadreq.go`, `pathrefs.go`) + testes do file-manager
 - [x] Removidos `senders/` e os flags de arquivo do `cmd/web` (`--root`,
       `--show-hidden`, `--exclude`, `--allow-ext`, `--max-upload`)
-- [ ] Remover o front-end atual (`frontend/`, estilo NullOps) por completo (Fase 6)
+- [x] Removido o front-end de arquivos do NullOps (Browser/Editor/Viewer/Pads/
+      Transfers/PublicUpload + libs); **mantido** o transporte cifrado
+      (`lib/crypto.js`, `lib/api.js`, auth, i18n, componentes `ui/*`)
 - [ ] Limpar README/INSTALL/docs do NullOps
 
 ### Adotar do o365spray (engine de spray) — a **portar para Go**
@@ -302,9 +304,15 @@ Portar o shell e o visual do shadowindex, **trocando a camada de transporte**
 
 - [ ] Trazer `components/ui` (shadcn new-york, neutral), `Layout`, contexts,
       hooks, i18n (EN/PT-BR), tema claro/escuro, sonner, recharts
-- [ ] **Camada de API**: wrapper que cifra/decifra o payload (reusa o client JS
-      WebCrypto do NullOps) por baixo do axios; adaptar `useWebSocket` → hook de
-      **long-poll** criptografado p/ live updates
+- [x] **Camada de API**: reusa o client WebCrypto (`lib/api.js` → `call(action,
+      payload)` sobre o envelope ECDH/AES); `lib/ss.js` (`useCall`) + console por
+      **long-poll** cifrado (`console_global`/`console_tail`)
+- [x] Shell: `AppLayout` (sidebar agrupada + tema + logout), `App.jsx` (rotas +
+      gate de auth), páginas Dashboard, Campanhas (+nova +detalhe), Jobs,
+      Console, Credenciais, Tentativas, Tenant, Hosts, Pools, Auditoria,
+      Webhooks, Configurações
+- [ ] Verificação no browser + build Vite (feito no ambiente do usuário/CI; node
+      indisponível no sandbox atual)
 - [ ] Sidebar/rotas do ShadowSpray:
   - [ ] **Dashboard** (resumo: campanhas ativas, jobs por status, creds achadas,
         IPs usados, timeline) — recharts
@@ -394,6 +402,24 @@ uma credencial válida.
 - [ ] Testes de front: camada de cripto/envelope, long-poll, rotas, filtros de job
 - [ ] Validação ponta-a-ponta no browser (login, criar campanha, rodar contra um
       host Docker de teste, ver jobs/resultados ao vivo, i18n, sem erros de console)
+
+---
+
+## 10.1 Dependências externas baixadas do GitHub (binário enxuto)
+
+Para não inflar o `.exe`, as dependências externas (código Python, Dockerfile,
+scripts do container, etc.) **não ficam embarcadas** no binário: são baixadas do
+GitHub a partir da **mesma release do app**.
+
+- [ ] Download do archive da release correspondente à versão do app:
+      `https://github.com/helviojunior/shadowspray/archive/refs/tags/v<versão>.zip`
+- [ ] **Fallback** para o main:
+      `https://github.com/helviojunior/shadowspray/archive/refs/heads/main.zip`
+- [ ] **Cache incondicional em `~/.shadowspray`** (HOME, não o cwd) — reaproveitado
+      entre diferentes instâncias; extrai `docker/trevorspray/` de lá
+- [ ] `EnsureImage`/`hostmgr` passam a usar o contexto baixado/cacheado em vez do
+      `//go:embed` (remover ou rebaixar o embed para último fallback offline)
+- [ ] Verificação de integridade/—e TLS do GitHub; tratamento offline
 
 ---
 

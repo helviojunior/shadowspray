@@ -67,10 +67,10 @@ describe("obfuscated channel", () => {
 
   it("matches the Go keystream vector", async () => {
     const { Obfuscator } = await import("./crypto");
-    const o = new Obfuscator(enc("nullops-test-secret"));
+    const o = new Obfuscator(enc("shadowspray-test-secret"));
     const nonce = new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     const out = o.xor(nonce, enc("hello world"));
-    expect(hex(out)).toBe("243f58258653727c088c1b"); // pkg/crypto TestObfuscateVector
+    expect(hex(out)).toBe("ae7ff1dfe808fcdd0db610"); // pkg/crypto TestObfuscateVector
   });
 
   it("round-trips envelopes and JSON through SessionCrypto", async () => {

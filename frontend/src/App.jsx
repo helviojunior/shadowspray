@@ -1,46 +1,36 @@
-import { createContext, lazy, Suspense, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from "react-router-dom";
-import { AuthProvider } from "contexts/AuthContext";
+import { Loader2 } from "lucide-react";
+import { AuthProvider, useAuth } from "contexts/AuthContext";
 import { DialogProvider } from "contexts/DialogContext";
 import { ToastProvider } from "contexts/ToastContext";
-import { TransferProvider } from "contexts/TransferContext";
 import { I18nProvider } from "i18n";
 import AppLayout from "components/layout/AppLayout";
 import Login from "pages/Login";
-import Browser from "pages/Browser";
-import { Loader2 } from "lucide-react";
-import Viewer from "pages/Viewer";
-import Transfers from "pages/Transfers";
-import PublicUpload from "pages/PublicUpload";
-
-// The editor pulls CodeMirror in: loaded only when a file is opened.
-const Editor = lazy(() => import("pages/Editor"));
-const PadEditor = lazy(() => import("pages/PadEditor"));
-const Lazy = ({ children }) => (
-  <Suspense
-    fallback={
-      <div className="flex flex-1 items-center justify-center text-muted-foreground">
-        <Loader2 className="h-6 w-6 animate-spin" />
-      </div>
-    }
-  >
-    {children}
-  </Suspense>
-);
 import Account from "pages/Account";
+import Dashboard from "pages/Dashboard";
+import Campaigns from "pages/Campaigns";
+import CampaignNew from "pages/CampaignNew";
+import CampaignDetail from "pages/CampaignDetail";
+import Jobs from "pages/Jobs";
+import Console from "pages/Console";
+import Credentials from "pages/Credentials";
+import Attempts from "pages/Attempts";
+import Tenants from "pages/Tenants";
+import Hosts from "pages/Hosts";
+import Pools from "pages/Pools";
+import Audit from "pages/Audit";
+import Webhooks from "pages/Webhooks";
+import SettingsPage from "pages/Settings";
 
-const THEME_KEY = "nullops.theme";
-
-// The router is created once; the theme reaches routes through this context.
+const THEME_KEY = "shadowspray.theme";
 const ThemeContext = createContext({ darkMode: true, setDarkMode: () => {} });
 
 function initialDark() {
   try {
     const v = localStorage.getItem(THEME_KEY);
     if (v) return v === "dark";
-  } catch {
-    /* storage unavailable */
-  }
+  } catch { /* storage unavailable */ }
   return true;
 }
 
@@ -50,9 +40,7 @@ function Root() {
       <ToastProvider>
         <AuthProvider>
           <DialogProvider>
-            <TransferProvider>
-              <Outlet />
-            </TransferProvider>
+            <Outlet />
           </DialogProvider>
         </AuthProvider>
       </ToastProvider>
@@ -64,7 +52,19 @@ function LoginRoute() {
   return <Login {...useContext(ThemeContext)} />;
 }
 
+// Protected layout: requires an authenticated session.
 function LayoutRoute() {
+  const { user, status } = useAuth();
+  if (!user) {
+    if (status === "connecting") {
+      return (
+        <div className="flex h-screen items-center justify-center text-muted-foreground">
+          <Loader2 className="h-6 w-6 animate-spin" />
+        </div>
+      );
+    }
+    return <Navigate to="/login" replace />;
+  }
   return <AppLayout {...useContext(ThemeContext)} />;
 }
 
@@ -73,37 +73,39 @@ const router = createBrowserRouter([
     element: <Root />,
     children: [
       { path: "/login", element: <LoginRoute /> },
-      // public upload links: no sign-in, outside the app layout
-      { path: "/public/upload/:token", element: <PublicUpload /> },
       {
         element: <LayoutRoute />,
         children: [
-          { path: "/files/*", element: <Browser /> },
-          // Object detail (the editor) always gets its own route, never a modal.
-          { path: "/edit/*", element: <Lazy><Editor /></Lazy> },
-          { path: "/view/*", element: <Viewer /> },
-          { path: "/pad/:name", element: <Lazy><PadEditor /></Lazy> },
+          { path: "/", element: <Dashboard /> },
+          { path: "/campaigns", element: <Campaigns /> },
+          { path: "/campaigns/new", element: <CampaignNew /> },
+          { path: "/campaigns/:guid", element: <CampaignDetail /> },
+          { path: "/jobs", element: <Jobs /> },
+          { path: "/console", element: <Console /> },
+          { path: "/credentials", element: <Credentials /> },
+          { path: "/attempts", element: <Attempts /> },
+          { path: "/tenants", element: <Tenants /> },
+          { path: "/hosts", element: <Hosts /> },
+          { path: "/pools", element: <Pools /> },
+          { path: "/audit", element: <Audit /> },
+          { path: "/webhooks", element: <Webhooks /> },
+          { path: "/settings", element: <SettingsPage /> },
           { path: "/account", element: <Account /> },
-          { path: "/transfers", element: <Transfers /> },
         ],
       },
-      { path: "*", element: <Navigate to="/files" replace /> },
+      { path: "*", element: <Navigate to="/" replace /> },
     ],
   },
 ]);
 
 export default function App() {
   const [darkMode, setDarkMode] = useState(initialDark);
-
   useEffect(() => {
     document.documentElement.classList.toggle("dark", darkMode);
     try {
       localStorage.setItem(THEME_KEY, darkMode ? "dark" : "light");
-    } catch {
-      /* ignore */
-    }
+    } catch { /* ignore */ }
   }, [darkMode]);
-
   return (
     <ThemeContext.Provider value={{ darkMode, setDarkMode }}>
       <RouterProvider router={router} />
