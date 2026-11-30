@@ -279,6 +279,9 @@ func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool
 		return
 	}
 
+	// Fill the tenant's related domains (and ids) from the azmap.dev response in
+	// the audit trail, which isn't present in the text log.
+	enrichTenantFromAudit(out)
 	o.persist(camp, out)
 	_ = o.store.FinishJob(job.ID, spraydb.JobCompleted, out.SrcIP, out.IsTorIP, "", out.Summary)
 	o.sys(job, camp.ID, instanceID, fmt.Sprintf("[job %d] completed (%s) from %s\n", job.ID, out.Summary, out.SrcIP))

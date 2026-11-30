@@ -149,10 +149,11 @@ def _patch_requests():
 
 
 # ---- httpx patch ----------------------------------------------------------
-# We patch Client.send / AsyncClient.send (the single dispatch point every httpx
-# call funnels through: client.get/post/request AND manually-built send() all go
-# here). This catches TrevorSpray's spray/enumeration auth requests, which use
-# httpx (often AsyncClient) — the previous Client.request-only patch missed them.
+# We patch at the TRANSPORT layer (HTTPTransport.handle_request /
+# AsyncHTTPTransport.handle_async_request). EVERY httpx request — from any Client
+# or AsyncClient, custom or not, via get/post/request/send/stream, and including
+# SOCKS-proxied requests — funnels through the transport, so this captures
+# TrevorSpray's spray/enumeration auth calls that Client-level patches miss.
 def _httpx_record(request, resp, err, start):
     dur = int((time.time() - start) * 1000)
     try:
@@ -185,15 +186,16 @@ def _patch_httpx():
     except Exception:
         return
 
-    if not getattr(httpx.Client, "_ss_patched", False):
-        orig = httpx.Client.send
+    # Sync transport.
+    if hasattr(httpx, "HTTPTransport") and not getattr(httpx.HTTPTransport, "_ss_patched", False):
+        orig = httpx.HTTPTransport.handle_request
 
-        def wrapper(self, request, **kwargs):
+        def wrapper(self, request):
             start = time.time()
             err = None
             resp = None
             try:
-                resp = orig(self, request, **kwargs)
+                resp = orig(self, request)
                 return resp
             except Exception as e:  # noqa: BLE001
                 err = str(e)
@@ -201,18 +203,19 @@ def _patch_httpx():
             finally:
                 _httpx_record(request, resp, err, start)
 
-        httpx.Client.send = wrapper
-        httpx.Client._ss_patched = True
+        httpx.HTTPTransport.handle_request = wrapper
+        httpx.HTTPTransport._ss_patched = True
 
-    if not getattr(httpx.AsyncClient, "_ss_patched", False):
-        orig_async = httpx.AsyncClient.send
+    # Async transport.
+    if hasattr(httpx, "AsyncHTTPTransport") and not getattr(httpx.AsyncHTTPTransport, "_ss_patched", False):
+        orig_async = httpx.AsyncHTTPTransport.handle_async_request
 
-        async def awrapper(self, request, **kwargs):
+        async def awrapper(self, request):
             start = time.time()
             err = None
             resp = None
             try:
-                resp = await orig_async(self, request, **kwargs)
+                resp = await orig_async(self, request)
                 return resp
             except Exception as e:  # noqa: BLE001
                 err = str(e)
@@ -220,8 +223,8 @@ def _patch_httpx():
             finally:
                 _httpx_record(request, resp, err, start)
 
-        httpx.AsyncClient.send = awrapper
-        httpx.AsyncClient._ss_patched = True
+        httpx.AsyncHTTPTransport.handle_async_request = awrapper
+        httpx.AsyncHTTPTransport._ss_patched = True
 
 
 _patch_requests()

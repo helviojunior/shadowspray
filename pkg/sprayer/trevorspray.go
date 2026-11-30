@@ -279,10 +279,10 @@ var msDomainSuffixes = []string{
 	"msecnd.net", "measure.office.net",
 }
 
-// isNoiseDomain reports whether a discovered token is a Microsoft-owned domain
+// IsNoiseDomain reports whether a discovered token is a Microsoft-owned domain
 // or not a real domain at all (e.g. "userrealm.json"), so it should not be shown
 // as a client's related domain.
-func isNoiseDomain(d string) bool {
+func IsNoiseDomain(d string) bool {
 	d = strings.ToLower(strings.TrimSuffix(d, "."))
 	for _, t := range []string{".json", ".xml", ".txt", ".html", ".htm", ".js", ".css"} {
 		if strings.HasSuffix(d, t) {
@@ -359,7 +359,7 @@ func parseTenant(domain string, log []byte) *Tenant {
 		if strings.Contains(low, "domain") || strings.Contains(low, "federat") {
 			for _, d := range domainRe.FindAllString(low, -1) {
 				d = strings.TrimSuffix(d, ".")
-				if d != domain && !isNoiseDomain(d) {
+				if d != domain && !IsNoiseDomain(d) {
 					related[d] = struct{}{}
 				}
 			}
