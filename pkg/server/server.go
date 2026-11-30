@@ -98,6 +98,7 @@ func newServer(cfg Config) *Server {
 	}
 	s.base, s.cancelBase = context.WithCancel(context.Background())
 	mux := http.NewServeMux()
+	mux.HandleFunc("/healthz", s.handleHealth)
 	mux.HandleFunc("/api/", s.handleAPI)
 	if cfg.BrandingDir != "" {
 		mux.Handle("/branding/", http.StripPrefix("/branding/", http.FileServer(http.Dir(cfg.BrandingDir))))
@@ -215,6 +216,19 @@ type httpErr struct {
 }
 
 func (e *httpErr) Error() string { return e.msg }
+
+// ---- /healthz -----------------------------------------------------------
+
+// handleHealth is a tiny unauthenticated liveness probe for the frontend's
+// keepalive: it only confirms the HTTP server is up (no session, no crypto, no
+// audit noise), so any network failure/timeout on the client means "backend
+// down".
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(`{"ok":true}`))
+}
 
 // ---- /api ---------------------------------------------------------------
 
