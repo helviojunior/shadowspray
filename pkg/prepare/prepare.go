@@ -151,6 +151,13 @@ func Generate(in Input, skip SkipFunc, rnd *rand.Rand) ([]Block, Stats, error) {
 		}
 	}
 
+	// File/job name prefix depends on the mode: user enumeration produces
+	// "userenum_NNNNNN.txt", everything else "spray_NNNNNN.txt".
+	prefix := "spray_"
+	if in.UsersOnly {
+		prefix = "userenum_"
+	}
+
 	var blocks []Block
 	var cur []string
 	limit := rnd.Intn(in.MaxLines-in.MinLines+1) + in.MinLines
@@ -160,7 +167,7 @@ func Generate(in Input, skip SkipFunc, rnd *rand.Rand) ([]Block, Stats, error) {
 			return
 		}
 		idx := len(blocks)
-		blocks = append(blocks, Block{Index: idx, TargetFile: fmt.Sprintf("spray_%06d.txt", idx+1), Lines: cur})
+		blocks = append(blocks, Block{Index: idx, TargetFile: fmt.Sprintf("%s%06d.txt", prefix, idx+1), Lines: cur})
 		cur = nil
 		limit = rnd.Intn(in.MaxLines-in.MinLines+1) + in.MinLines
 	}
