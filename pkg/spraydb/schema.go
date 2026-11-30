@@ -135,6 +135,21 @@ CREATE TABLE IF NOT EXISTS spray_pools (
 	created_at    INTEGER NOT NULL
 );
 
+-- Console/screen output of each Docker execution, appended as it streams
+-- (Jenkins-console style). Viewable per job (job_id) or globally across all
+-- running containers (ordered by id). instance_id lets the global view label
+-- each line with the Docker instance that produced it.
+CREATE TABLE IF NOT EXISTS job_logs (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	job_id      INTEGER NOT NULL,
+	campaign_id INTEGER NOT NULL DEFAULT 0,
+	instance_id TEXT,
+	created_at  INTEGER NOT NULL,
+	stream      TEXT,
+	chunk       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_job_logs_job ON job_logs(job_id, id);
+
 CREATE TABLE IF NOT EXISTS app_settings (
 	key        TEXT PRIMARY KEY,
 	value      TEXT,

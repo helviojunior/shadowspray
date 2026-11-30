@@ -12,6 +12,7 @@ import (
 
 var globalOpts = struct {
 	DataDir string
+	Home    bool
 	Debug   bool
 	Verbose int
 	Silence bool
@@ -55,9 +56,18 @@ var rootCmd = &cobra.Command{
 	},
 }
 
-// dataDir resolves and creates the data directory.
+// dataDir resolves and creates the data directory. Precedence:
+// explicit --data-dir > --home (~/.shadowspray) > default (current directory).
 func dataDir() (*datadir.Dir, error) {
-	d, err := datadir.Resolve(globalOpts.DataDir)
+	path := globalOpts.DataDir
+	if path == "" {
+		if globalOpts.Home {
+			path = datadir.HomeDefault
+		} else {
+			path = datadir.Default
+		}
+	}
+	d, err := datadir.Resolve(path)
 	if err != nil {
 		return nil, err
 	}
@@ -82,8 +92,10 @@ func Execute() {
 }
 
 func init() {
-	rootCmd.PersistentFlags().StringVar(&globalOpts.DataDir, "data-dir", datadir.Default,
-		"Directory holding the TLS certificate/key and the user database")
+	rootCmd.PersistentFlags().StringVar(&globalOpts.DataDir, "data-dir", "",
+		"Directory for all data (TLS, users, SQLite); default: current directory")
+	rootCmd.PersistentFlags().BoolVar(&globalOpts.Home, "home", false,
+		"Store data under ~/.shadowspray instead of the current directory")
 	rootCmd.PersistentFlags().CountVarP(&globalOpts.Verbose, "verbose", "v", "Verbosity level: -v debug (TLS/HTTP errors, read calls), -vv trace (every request)")
 	rootCmd.PersistentFlags().BoolVarP(&globalOpts.Debug, "debug-log", "D", false, "Enable full debug logging (same as -vv)")
 	rootCmd.PersistentFlags().BoolVarP(&globalOpts.Silence, "quiet", "q", false, "Silence (almost all) logging")

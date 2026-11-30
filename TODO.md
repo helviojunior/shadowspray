@@ -104,6 +104,8 @@ Legend: `[x]` done · `[ ]` pending · `[~]` partial · `[!]` decisão/risco em 
 
 ## 2. Rebrand (Fase 0)
 
+- [x] **Armazenamento no local de execução** por padrão (cwd), **não** no HOME;
+      flag `--home` muda para `~/.shadowspray`; `--data-dir` sobrepõe ambos
 - [ ] Módulo Go `github.com/helviojunior/nullops` → `.../shadowspray`
 - [ ] Binário e comando `nullops` → `shadowspray`; `--data-dir` → `~/.shadowspray`
       (`%USERPROFILE%\.shadowspray` no Windows), DB `shadowspray.db`
@@ -149,6 +151,9 @@ concorrência via transações/`busy_timeout` (WAL ligado).
       `campaign_id`, `job_id` e `src_rowid` (fingerprint do container → merge
       idempotente). Espelha o `external_api_calls` do shadowindex.
 - [ ] `jobs.instance_id` — UUID da instância Docker efêmera que rodou o job
+- [x] `job_logs` — **output de console de cada execução Docker** (append em
+      streaming); leitura por job e **tail global** (todos os containers em
+      execução) estilo console do Jenkins, com `instance_id` por linha
 - [ ] `audit` / `utilization view` — relatório por IP de origem
 - [ ] Migrations idempotentes no startup (equivalente ao `ensure_schema`)
 
@@ -160,10 +165,14 @@ concorrência via transações/`busy_timeout` (WAL ligado).
       normalizar emails por domínio, dedup contra o banco (regras: cred <30d,
       usuário inexistente, combo já tentado exceto lockout), gerar N blocos
       randômicos (min/max linhas) → persistir como jobs
-- [ ] **Abstração de sprayer plugável**: interface `Sprayer` (imagem, args,
-      contrato de entrada `-up <file>`, contrato de saída: arquivos
-      `valid_logins`/`tried_logins`/`existent_users` + `trevorspray.log`)
-  - [ ] Plugin **TrevorSpray** (default) — imagem do o365spray
+- [x] **Abstração de sprayer plugável** (`pkg/sprayer`): interface `Sprayer`
+      (`Plan`/`Parse`), registry de plugins; parse de
+      `valid_logins`/`tried_logins`/`existent_users` + lockout + `tor_info.json`
+  - [x] Plugin **TrevorSpray** (default) com modos spray/user-enum/tenant-recon
+- [x] **Runner Docker** (`pkg/dockerx`) via SDK oficial, local/remoto-TLS,
+      execução sem bind-mount (tar in/out), logs demux, remove
+- [x] **Assets do container** (`docker/trevorspray/`): Dockerfile, run.sh,
+      shim de auditoria Python, IP via Python, Tor condicional (`USE_TOR`)
   - [ ] **Modos de operação** do plugin (selecionáveis na campanha/job):
     - [ ] `spray` — password spray (fluxo atual)
     - [ ] `user-enum` — **enumeração de usuários válidos**; permitir escolher o
@@ -288,6 +297,9 @@ Portar o shell e o visual do shadowindex, **trocando a camada de transporte**
         domínio + min/max linhas + pool)
   - [ ] **Jobs** (cards de status + tabs por fila + badges + retry/cancelar +
         auto-refresh; padrão `GitCloneJobs`)
+  - [ ] **Console** (output do Docker estilo Jenkins): visão **por job** e
+        **global** (todos os containers em execução), streaming ao vivo pelo
+        long-poll cifrado, com `docker_instance_id` por linha
   - [ ] **Resultados** (Credenciais válidas, Tried logins, Existent users +
         export CSV/XLSX)
   - [ ] **Enumeração de usuários** (jobs `user-enum`: válidos/inexistentes,

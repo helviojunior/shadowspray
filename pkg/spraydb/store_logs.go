@@ -1,0 +1,87 @@
+package spraydb
+
+import (
+	"database/sql"
+	"time"
+)
+
+// JobLog is one appended chunk of a job's container console output.
+type JobLog struct {
+	ID         int64
+	JobID      int64
+	CampaignID int64
+	InstanceID string
+	CreatedAt  time.Time
+	Stream     string // "stdout" | "stderr" | "system"
+	Chunk      string
+}
+
+// AppendJobLog stores one output chunk and returns its monotonic id (used by the
+// live console to tail from where it left off).
+func (s *Store) AppendJobLog(jobID, campaignID int64, instanceID, stream, chunk string) (int64, error) {
+	res, err := s.db.Exec(`INSERT INTO job_logs
+		(job_id, campaign_id, instance_id, created_at, stream, chunk)
+		VALUES (?,?,?,?,?,?)`,
+		jobID, campaignID, instanceID, time.Now().Unix(), stream, chunk)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+const jobLogCols = `id, job_id, campaign_id, instance_id, created_at, stream, chunk`
+
+func (s *Store) queryJobLogs(q string, args ...any) ([]*JobLog, error) {
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*JobLog
+	for rows.Next() {
+		var l JobLog
+		var inst, stream sql.NullString
+		var created int64
+		if err := rows.Scan(&l.ID, &l.JobID, &l.CampaignID, &inst, &created, &stream, &l.Chunk); err != nil {
+			return nil, err
+		}
+		l.InstanceID, l.Stream = inst.String, stream.String
+		l.CreatedAt = time.Unix(created, 0)
+		out = append(out, &l)
+	}
+	return out, rows.Err()
+}
+
+// TailJobLog returns a job's output chunks with id > afterID (afterID 0 = from
+// the start), oldest first. Poll with the last returned id for a live console.
+func (s *Store) TailJobLog(jobID, afterID int64, limit int) ([]*JobLog, error) {
+	if limit <= 0 {
+		limit = 1000
+	}
+	return s.queryJobLogs(`SELECT `+jobLogCols+` FROM job_logs
+		WHERE job_id=? AND id>? ORDER BY id ASC LIMIT ?`, jobID, afterID, limit)
+}
+
+// GlobalTail returns output chunks across ALL jobs with id > afterID, oldest
+// first — the aggregated "console of everything running". runningOnly restricts
+// to chunks from jobs currently in the running state.
+func (s *Store) GlobalTail(afterID int64, runningOnly bool, limit int) ([]*JobLog, error) {
+	if limit <= 0 {
+		limit = 1000
+	}
+	if runningOnly {
+		return s.queryJobLogs(`SELECT l.id, l.job_id, l.campaign_id, l.instance_id,
+			l.created_at, l.stream, l.chunk FROM job_logs l
+			JOIN jobs j ON j.id = l.job_id
+			WHERE l.id>? AND j.status=? ORDER BY l.id ASC LIMIT ?`,
+			afterID, JobRunning, limit)
+	}
+	return s.queryJobLogs(`SELECT `+jobLogCols+` FROM job_logs
+		WHERE id>? ORDER BY id ASC LIMIT ?`, afterID, limit)
+}
+
+// PruneJobLogs deletes a campaign's console output (housekeeping after export).
+func (s *Store) PruneJobLogs(campaignID int64) error {
+	_, err := s.db.Exec(`DELETE FROM job_logs WHERE campaign_id=?`, campaignID)
+	return err
+}

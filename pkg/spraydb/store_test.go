@@ -180,6 +180,50 @@ func TestExternalCallIdempotentMerge(t *testing.T) {
 	}
 }
 
+func TestJobLogsTailAndGlobal(t *testing.T) {
+	s := openTest(t)
+	c := &Campaign{Name: "c", Mode: ModeSpray, Status: CampaignRunning}
+	if err := s.CreateCampaign(c); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateJobs([]*Job{{CampaignID: c.ID, Index: 0, TargetFile: "f"}}); err != nil {
+		t.Fatal(err)
+	}
+	j, _ := s.ClaimNextJob(c.ID, 1) // -> running
+
+	id1, err := s.AppendJobLog(j.ID, c.ID, "inst-1", "stdout", "line 1\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AppendJobLog(j.ID, c.ID, "inst-1", "stdout", "line 2\n"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Per-job tail from the start.
+	all, _ := s.TailJobLog(j.ID, 0, 0)
+	if len(all) != 2 {
+		t.Fatalf("expected 2 chunks, got %d", len(all))
+	}
+	// Tail after the first id returns only the second.
+	rest, _ := s.TailJobLog(j.ID, id1, 0)
+	if len(rest) != 1 || rest[0].Chunk != "line 2\n" {
+		t.Fatalf("tail-after wrong: %+v", rest)
+	}
+	// Global running-only view includes the running job's chunks.
+	g, _ := s.GlobalTail(0, true, 0)
+	if len(g) != 2 || g[0].InstanceID != "inst-1" {
+		t.Fatalf("global tail wrong: %+v", g)
+	}
+	// Finishing the job drops it from the running-only global view.
+	if err := s.FinishJob(j.ID, JobCompleted, "", false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	g2, _ := s.GlobalTail(0, true, 0)
+	if len(g2) != 0 {
+		t.Fatalf("expected no running chunks after finish, got %d", len(g2))
+	}
+}
+
 func TestTenantUpsert(t *testing.T) {
 	s := openTest(t)
 	if err := s.UpsertTenantInfo(&TenantInfo{Domain: "acme.com", NamespaceType: "Managed", TenantID: "t1"}); err != nil {

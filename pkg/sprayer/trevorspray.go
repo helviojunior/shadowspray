@@ -1,0 +1,216 @@
+package sprayer
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+func init() { Register(&TrevorSpray{}) }
+
+// DefaultImage is the TrevorSpray container image (built from docker/trevorspray).
+const DefaultImage = "shadowspray/trevorspray:latest"
+
+// workDir is the in-container working directory (ENTRYPOINT runs trevorspray here).
+const workDir = "/u01"
+
+// Result file basenames the container produces (under trevorspray_result/) plus
+// the Tor info and the per-instance audit DB.
+const (
+	fileValid    = "valid_logins.txt"
+	fileTried    = "tried_logins.txt"
+	fileExistent = "existent_users.txt"
+	fileLog      = "trevorspray.log"
+	fileTorInfo  = "tor_info.json"
+	fileAuditDB  = "audit.db"
+)
+
+// lockoutMarker in the log means too many accounts looked locked; retry later.
+const lockoutMarker = "Do you want to continue this spray"
+
+// TrevorSpray is the default sprayer plugin: it drives the BlackLantern
+// TrevorSpray engine inside the container built from docker/trevorspray.
+//
+// The container ENTRYPOINT (run.sh) wraps trevorspray with Tor/proxychains (in
+// the "full" profile), generates/persists the instance UUID, fetches the public
+// IP via a Python script, and records every outbound request into audit.db via
+// the requests/httpx shim. We only hand it the arguments and read back the files.
+type TrevorSpray struct{}
+
+func (t *TrevorSpray) Name() string { return "trevorspray" }
+
+// Plan builds the container execution for a job. No bind-mount: the spray file
+// is streamed in via Inputs; results are copied back from Collect.
+func (t *TrevorSpray) Plan(p Params) (*Plan, error) {
+	image := DefaultImage
+
+	env := []string{
+		"SHADOWSPRAY_INSTANCE_ID=" + p.InstanceID,
+		"SHADOWSPRAY_AUDIT_DB=" + workDir + "/" + fileAuditDB,
+	}
+	if p.UseTor {
+		env = append(env, "USE_TOR=1")
+	} else {
+		env = append(env, "USE_TOR=0")
+	}
+	if p.Proxy != "" {
+		env = append(env, "PROXY="+p.Proxy)
+	}
+
+	pl := &Plan{
+		Image:   image,
+		Env:     env,
+		WorkDir: workDir,
+		Inputs:  map[string][]byte{},
+		// run.sh writes results under trevorspray_result/ and drops tor_info.json
+		// and audit.db in the workdir; collect all three.
+		Collect: []string{
+			workDir + "/trevorspray_result",
+			workDir + "/" + fileTorInfo,
+			workDir + "/" + fileAuditDB,
+		},
+	}
+
+	switch p.Mode {
+	case ModeSpray:
+		if len(p.Content) == 0 {
+			return nil, fmt.Errorf("trevorspray: spray job has no target content")
+		}
+		pl.Inputs[workDir+"/"+p.TargetFile] = p.Content
+		// o365spray invocation: trevorspray -up <file> (user:password pairs).
+		pl.Cmd = []string{"-up", p.TargetFile}
+
+	case ModeUserEnum:
+		// User enumeration. The exact TrevorSpray flags are configurable via
+		// Method; default to a recon-style enumeration against the domain.
+		// NOTE: confirm the module flags against the pinned TrevorSpray version.
+		if len(p.Content) > 0 {
+			pl.Inputs[workDir+"/"+p.TargetFile] = p.Content
+			pl.Cmd = []string{"--recon", p.Domain, "-u", p.TargetFile}
+		} else {
+			pl.Cmd = []string{"--recon", p.Domain}
+		}
+		pl.Cmd = appendMethod(pl.Cmd, p.Method)
+
+	case ModeTenantRecon:
+		if p.Domain == "" {
+			return nil, fmt.Errorf("trevorspray: tenant-recon requires a domain")
+		}
+		// Tenant enumeration — direct profile (no Tor) is the usual default.
+		pl.Cmd = []string{"--recon", p.Domain}
+		pl.Cmd = appendMethod(pl.Cmd, p.Method)
+
+	default:
+		return nil, fmt.Errorf("trevorspray: unknown mode %q", p.Mode)
+	}
+	return pl, nil
+}
+
+func appendMethod(cmd []string, method string) []string {
+	method = strings.TrimSpace(method)
+	if method == "" {
+		return cmd
+	}
+	// Method may carry extra flags, space-separated.
+	return append(cmd, strings.Fields(method)...)
+}
+
+// Parse reads the collected files (keyed by basename) into an Outcome.
+func (t *TrevorSpray) Parse(p Params, collected map[string][]byte) (*Outcome, error) {
+	o := &Outcome{}
+
+	for _, line := range lines(collected[fileValid]) {
+		if c, ok := parseCombo(line); ok {
+			o.Valid = append(o.Valid, Credential{Domain: c.Domain, Username: c.Username, Password: c.Password})
+		}
+	}
+	for _, line := range lines(collected[fileTried]) {
+		if c, ok := parseCombo(line); ok {
+			o.Tried = append(o.Tried, Tried{Domain: c.Domain, Username: c.Username, Password: c.Password, Status: "tried"})
+		}
+	}
+	for _, line := range lines(collected[fileExistent]) {
+		if u := strings.TrimSpace(line); u != "" && !strings.HasPrefix(u, "#") {
+			o.Existent = append(o.Existent, u)
+		}
+	}
+
+	// Lockout detection from the log.
+	if log := collected[fileLog]; len(log) > 0 && strings.Contains(string(log), lockoutMarker) {
+		o.Locked = true
+	}
+
+	// Source IP from tor_info.json ({"IsTor":true,"IP":"..."}).
+	if raw := collected[fileTorInfo]; len(raw) > 0 {
+		var ti struct {
+			IsTor bool   `json:"IsTor"`
+			IP    string `json:"IP"`
+		}
+		if json.Unmarshal(raw, &ti) == nil && strings.TrimSpace(ti.IP) != "" {
+			o.SrcIP, o.IsTorIP = strings.TrimSpace(ti.IP), ti.IsTor
+		}
+	}
+
+	// Tenant recon: parse the structured recon output when present.
+	if p.Mode == ModeTenantRecon {
+		o.Tenant = parseTenant(p.Domain, collected[fileLog])
+	}
+
+	o.AuditDB = collected[fileAuditDB]
+	o.Summary = fmt.Sprintf(`{"valid":%d,"tried":%d,"existent":%d}`, len(o.Valid), len(o.Tried), len(o.Existent))
+	return o, nil
+}
+
+// combo is a parsed "user@domain:password" line.
+type combo struct{ Domain, Username, Password string }
+
+func parseCombo(line string) (combo, bool) {
+	line = strings.TrimSpace(line)
+	if line == "" || strings.HasPrefix(line, "#") {
+		return combo{}, false
+	}
+	email, pass, _ := strings.Cut(line, ":")
+	at := strings.LastIndexByte(email, '@')
+	if at <= 0 {
+		return combo{Username: email, Password: pass}, email != ""
+	}
+	return combo{Username: email[:at], Domain: strings.ToLower(email[at+1:]), Password: pass}, true
+}
+
+func lines(b []byte) []string {
+	if len(b) == 0 {
+		return nil
+	}
+	return strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n")
+}
+
+// parseTenant extracts a best-effort tenant summary from the recon log. The raw
+// log is always retained so nothing is lost if the format shifts.
+func parseTenant(domain string, log []byte) *Tenant {
+	t := &Tenant{Domain: domain, Raw: string(log)}
+	for _, ln := range lines(log) {
+		low := strings.ToLower(ln)
+		switch {
+		case strings.Contains(low, "namespace") && t.NamespaceType == "":
+			if strings.Contains(low, "federated") {
+				t.NamespaceType = "Federated"
+			} else if strings.Contains(low, "managed") {
+				t.NamespaceType = "Managed"
+			}
+		case strings.Contains(low, "tenant name") && t.TenantName == "":
+			t.TenantName = afterColon(ln)
+		case strings.Contains(low, "tenant id") && t.TenantID == "":
+			t.TenantID = afterColon(ln)
+		case (strings.Contains(low, "sts") || strings.Contains(low, "auth url")) && t.AuthURL == "":
+			t.AuthURL = afterColon(ln)
+		}
+	}
+	return t
+}
+
+func afterColon(s string) string {
+	if _, v, ok := strings.Cut(s, ":"); ok {
+		return strings.TrimSpace(v)
+	}
+	return ""
+}

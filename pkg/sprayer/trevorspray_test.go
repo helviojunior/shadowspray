@@ -1,0 +1,101 @@
+package sprayer
+
+import "testing"
+
+func TestPlanSpray(t *testing.T) {
+	ts := &TrevorSpray{}
+	pl, err := ts.Plan(Params{
+		Mode: ModeSpray, Profile: ProfileFull, TargetFile: "spray_000001.txt",
+		Content: []byte("a@acme.com:P@ss1\n"), InstanceID: "inst-xyz", UseTor: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pl.Cmd[0] != "-up" || pl.Cmd[1] != "spray_000001.txt" {
+		t.Fatalf("unexpected cmd: %v", pl.Cmd)
+	}
+	if _, ok := pl.Inputs["/u01/spray_000001.txt"]; !ok {
+		t.Fatalf("spray file not staged as input: %v", pl.Inputs)
+	}
+	if !hasEnv(pl.Env, "SHADOWSPRAY_INSTANCE_ID=inst-xyz") || !hasEnv(pl.Env, "USE_TOR=1") {
+		t.Fatalf("env missing instance id / tor flag: %v", pl.Env)
+	}
+}
+
+func TestPlanSprayNoContent(t *testing.T) {
+	if _, err := (&TrevorSpray{}).Plan(Params{Mode: ModeSpray, TargetFile: "x"}); err == nil {
+		t.Fatal("expected error for empty spray content")
+	}
+}
+
+func TestPlanTenantRecon(t *testing.T) {
+	pl, err := (&TrevorSpray{}).Plan(Params{Mode: ModeTenantRecon, Domain: "acme.com", InstanceID: "i"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pl.Cmd[0] != "--recon" || pl.Cmd[1] != "acme.com" {
+		t.Fatalf("unexpected recon cmd: %v", pl.Cmd)
+	}
+	if _, err := (&TrevorSpray{}).Plan(Params{Mode: ModeTenantRecon}); err == nil {
+		t.Fatal("expected error for recon without domain")
+	}
+}
+
+func TestParseResults(t *testing.T) {
+	collected := map[string][]byte{
+		fileValid:    []byte("bob@acme.com:Winter2025\n\n"),
+		fileTried:    []byte("bob@acme.com:Winter2025\nalice@acme.com:Spring2025\n"),
+		fileExistent: []byte("bob@acme.com\nalice@acme.com\n"),
+		fileLog:      []byte("some log\n" + lockoutMarker + " ?\n"),
+		fileTorInfo:  []byte(`{"IsTor":true,"IP":"185.220.101.1"}`),
+		fileAuditDB:  []byte("SQLITEbytes"),
+	}
+	o, err := (&TrevorSpray{}).Parse(Params{Mode: ModeSpray}, collected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(o.Valid) != 1 || o.Valid[0].Username != "bob" || o.Valid[0].Domain != "acme.com" || o.Valid[0].Password != "Winter2025" {
+		t.Fatalf("valid parse wrong: %+v", o.Valid)
+	}
+	if len(o.Tried) != 2 {
+		t.Fatalf("tried parse wrong: %+v", o.Tried)
+	}
+	if len(o.Existent) != 2 {
+		t.Fatalf("existent parse wrong: %+v", o.Existent)
+	}
+	if !o.Locked {
+		t.Fatal("lockout not detected")
+	}
+	if o.SrcIP != "185.220.101.1" || !o.IsTorIP {
+		t.Fatalf("tor info wrong: %q tor=%v", o.SrcIP, o.IsTorIP)
+	}
+	if string(o.AuditDB) != "SQLITEbytes" {
+		t.Fatal("audit db not carried")
+	}
+}
+
+func TestParseTenant(t *testing.T) {
+	log := []byte("Tenant Name: ACME Corp\nTenant ID: 1234-5678\nNamespace: Managed\n")
+	o, err := (&TrevorSpray{}).Parse(Params{Mode: ModeTenantRecon, Domain: "acme.com"}, map[string][]byte{fileLog: log})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Tenant == nil || o.Tenant.TenantName != "ACME Corp" || o.Tenant.TenantID != "1234-5678" || o.Tenant.NamespaceType != "Managed" {
+		t.Fatalf("tenant parse wrong: %+v", o.Tenant)
+	}
+}
+
+func TestRegistry(t *testing.T) {
+	if Get("trevorspray") == nil {
+		t.Fatal("trevorspray not registered")
+	}
+}
+
+func hasEnv(env []string, want string) bool {
+	for _, e := range env {
+		if e == want {
+			return true
+		}
+	}
+	return false
+}

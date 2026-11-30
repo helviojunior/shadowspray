@@ -1,6 +1,10 @@
-// Package datadir resolves the on-disk location of the user's state: TLS
-// certificate/key, the user database and the sessions. Everything lives under
-// a single directory, ~/.shadowspray by default (%USERPROFILE%\.shadowspray on Windows).
+// Package datadir resolves the on-disk location of the program's state: TLS
+// certificate/key, the user database, the sessions and all spray data.
+//
+// By default everything lives in the CURRENT WORKING DIRECTORY (the execution
+// location), so a run is self-contained where it is launched. The --home flag
+// switches the default to ~/.shadowspray (%USERPROFILE%\.shadowspray on Windows),
+// and --data-dir overrides both with an explicit path.
 package datadir
 
 import (
@@ -11,8 +15,12 @@ import (
 	"strings"
 )
 
-// Default is the default data directory: ".shadowspray" in the user's home.
-const Default = "~/.shadowspray"
+// Default is the default data directory: the current working directory (the
+// execution location). Not the user's home.
+const Default = "."
+
+// HomeDefault is the data directory used when --home is given.
+const HomeDefault = "~/.shadowspray"
 
 // Dir is a resolved data directory.
 type Dir struct {
