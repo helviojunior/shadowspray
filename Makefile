@@ -87,21 +87,11 @@ screenshots: prepare	## Regenerate the README screenshots in docs/images (Docker
 get-version:
 	@mkdir -p ${TARGET} ; \
 	if [ "$(VER)" = "dev" ]; then \
-		if [ -f ${TARGET}/.version ]; then \
-			echo "Using cached release tag from .version" ; \
-		else \
-			echo "Fetching latest release tag from GitHub..." ; \
-			NAME=`echo ${PACKAGENAME} | sed 's/github.com//g'` ; \
-			curl -s https://api.github.com/repos$${NAME}/releases/latest \
-				| grep '"tag_name":' | head -n 1 | grep -oE '[0-9\.]+' > ${TARGET}/.version ; \
-			[ -s ${TARGET}/.version ] || { [ -f VERSION ] && tr -d '[:space:]' < VERSION > ${TARGET}/.version ; } || echo "0.0.0" > ${TARGET}/.version ; \
-			[ -s ${TARGET}/.version ] || echo "0.0.0" > ${TARGET}/.version ; \
-			echo "Saved release tag to .version" ; \
-		fi ; \
-		VER1=`cat ${TARGET}/.version` ; \
-		echo "$${VER1}-dev" > ${TARGET}/.verstr ; \
+		if [ -f VERSION ]; then V=`tr -d '[:space:]' < VERSION`; else V=0.0.0; fi ; \
+		echo "Dev build from /VERSION (source of truth): $${V}" ; \
+		echo "$${V}-dev" > ${TARGET}/.verstr ; \
 	else \
-		echo "VER is set to '$(VER)', skipping release tag fetch."; \
+		echo "VER is set to '$(VER)', using it as the release version."; \
 		echo "$(VER)" > ${TARGET}/.verstr ; \
 	fi ; \
 	echo "Version: $$(cat ${TARGET}/.verstr)"; \
