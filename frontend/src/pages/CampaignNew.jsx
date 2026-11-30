@@ -5,28 +5,30 @@ import { PageHeader, useAsync } from "components/common";
 import { Button } from "components/ui/button";
 import { Input } from "components/ui/input";
 import { Label } from "components/ui/label";
+import { useI18n } from "i18n";
 
 const MODES = [
-  { v: "spray", label: "Password Spray" },
-  { v: "user-enum", label: "Enumeração de usuários" },
-  { v: "tenant-recon", label: "Recon de Tenant O365" },
+  { v: "spray", label: "modeSpray" },
+  { v: "user-enum", label: "modeUserEnum" },
+  { v: "tenant-recon", label: "modeTenantRecon" },
 ];
 const PROFILES = [
-  { v: "full", label: "Full (Tor)" },
-  { v: "python-direto", label: "Direto (sem Tor)" },
+  { v: "full", label: "profileFull" },
+  { v: "python-direto", label: "profileDirect" },
 ];
 
 function WordlistSelect({ lists, value, onChange }) {
+  const { t, tf } = useI18n();
   return (
     <select
       className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
       value={value}
       onChange={(e) => onChange(e.target.value)}
     >
-      <option value="">— Nenhuma —</option>
+      <option value="">{t("campaignNew.noneOption")}</option>
       {(lists || []).map((w) => (
         <option key={w.GUID} value={w.GUID}>
-          {w.Name} ({(w.Lines || 0).toLocaleString()} linhas)
+          {w.Name} ({tf("campaignNew.lines", { n: (w.Lines || 0).toLocaleString() })})
         </option>
       ))}
     </select>
@@ -36,6 +38,7 @@ function WordlistSelect({ lists, value, onChange }) {
 export default function CampaignNew() {
   const call = useCall();
   const navigate = useNavigate();
+  const { t, tf } = useI18n();
   const { data: pools } = useAsync(() => call("pool_list"), []);
   const { data: clients } = useAsync(() => call("client_list"), []);
   const { data: wordlists } = useAsync(() => call("wordlist_list"), []);
@@ -58,7 +61,7 @@ export default function CampaignNew() {
       });
       navigate(`/campaigns/${res.campaign.GUID}`);
     } catch (e2) {
-      setErr(e2.message || "Falha ao criar campanha");
+      setErr(e2.message || t("campaignNew.createError"));
     } finally {
       setBusy(false);
     }
@@ -68,12 +71,12 @@ export default function CampaignNew() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Nova campanha" subtitle="Configure os alvos e a estratégia de execução" />
+      <PageHeader title={t("campaignNew.title")} subtitle={t("campaignNew.subtitle")} />
       <form onSubmit={submit} className="space-y-5">
         {err && <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-500">{err}</div>}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label>Cliente</Label>
+            <Label>{t("campaignNew.client")}</Label>
             <select
               className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
               value={f.client_guid}
@@ -84,41 +87,41 @@ export default function CampaignNew() {
               }}
               required
             >
-              <option value="">Selecione um cliente…</option>
+              <option value="">{t("campaignNew.selectClient")}</option>
               {(clients || []).map((c) => <option key={c.GUID} value={c.GUID}>{c.Name}</option>)}
             </select>
           </div>
           <div className="space-y-1.5">
-            <Label>Nome</Label>
+            <Label>{t("common.name")}</Label>
             <Input value={f.name} onChange={(e) => set("name", e.target.value)} required />
           </div>
           <div className="space-y-1.5">
-            <Label>Domínio</Label>
+            <Label>{t("common.domain")}</Label>
             <Input value={f.domain} onChange={(e) => set("domain", e.target.value)} placeholder="empresa.com" />
           </div>
           <div className="space-y-1.5">
-            <Label>Modo</Label>
+            <Label>{t("campaignNew.mode")}</Label>
             <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={f.mode} onChange={(e) => set("mode", e.target.value)}>
-              {MODES.map((m) => <option key={m.v} value={m.v}>{m.label}</option>)}
+              {MODES.map((m) => <option key={m.v} value={m.v}>{t(`campaignNew.${m.label}`)}</option>)}
             </select>
           </div>
           <div className="space-y-1.5">
-            <Label>Perfil do container</Label>
+            <Label>{t("campaignNew.profile")}</Label>
             <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={f.profile} onChange={(e) => set("profile", e.target.value)}>
-              {PROFILES.map((m) => <option key={m.v} value={m.v}>{m.label}</option>)}
+              {PROFILES.map((m) => <option key={m.v} value={m.v}>{t(`campaignNew.${m.label}`)}</option>)}
             </select>
           </div>
           <div className="space-y-1.5">
-            <Label>Pool</Label>
+            <Label>{t("campaignNew.pool")}</Label>
             <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={f.pool_id} onChange={(e) => set("pool_id", e.target.value)}>
-              <option value={0}>Padrão</option>
+              <option value={0}>{t("campaignNew.poolDefault")}</option>
               {(pools || []).map((p) => <option key={p.GUID} value={p.ID}>{p.Name}</option>)}
             </select>
           </div>
           {isSpray && (
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5"><Label>Mín. linhas/docker</Label><Input type="number" value={f.min_lines} onChange={(e) => set("min_lines", e.target.value)} /></div>
-              <div className="space-y-1.5"><Label>Máx. linhas/docker</Label><Input type="number" value={f.max_lines} onChange={(e) => set("max_lines", e.target.value)} /></div>
+              <div className="space-y-1.5"><Label>{t("campaignNew.minLines")}</Label><Input type="number" value={f.min_lines} onChange={(e) => set("min_lines", e.target.value)} /></div>
+              <div className="space-y-1.5"><Label>{t("campaignNew.maxLines")}</Label><Input type="number" value={f.max_lines} onChange={(e) => set("max_lines", e.target.value)} /></div>
             </div>
           )}
         </div>
@@ -126,26 +129,26 @@ export default function CampaignNew() {
         {isSpray && (
           <div className="grid gap-4 lg:grid-cols-3">
             <div className="space-y-1.5">
-              <Label>Wordlist de usuários</Label>
+              <Label>{t("campaignNew.userWordlist")}</Label>
               <WordlistSelect lists={wordlists} value={f.user_wordlist} onChange={(v) => set("user_wordlist", v)} />
             </div>
             <div className="space-y-1.5">
-              <Label>Wordlist de senhas</Label>
+              <Label>{t("campaignNew.passWordlist")}</Label>
               <WordlistSelect lists={wordlists} value={f.pass_wordlist} onChange={(v) => set("pass_wordlist", v)} />
             </div>
             <div className="space-y-1.5">
-              <Label>Wordlist de credenciais (email:senha, opcional)</Label>
+              <Label>{t("campaignNew.credsWordlist")}</Label>
               <WordlistSelect lists={wordlists} value={f.creds_wordlist} onChange={(v) => set("creds_wordlist", v)} />
             </div>
           </div>
         )}
         {isSpray && !(wordlists || []).length && (
           <p className="text-sm text-muted-foreground">
-            Nenhuma wordlist cadastrada. Cadastre em <a className="underline" href="/resources/wordlists">Recursos → Wordlists</a>.
+            {t("campaignNew.noWordlists")}<a className="underline" href="/resources/wordlists">{t("campaignNew.noWordlistsLink")}</a>.
           </p>
         )}
 
-        <Button type="submit" loading={busy}>Criar campanha</Button>
+        <Button type="submit" loading={busy}>{t("campaignNew.submit")}</Button>
       </form>
     </div>
   );

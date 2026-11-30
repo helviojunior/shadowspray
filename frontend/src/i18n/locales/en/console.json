@@ -1,0 +1,8 @@
+{
+  "title": "Console",
+  "titleJob": "Console — job {id}",
+  "subtitle": "Aggregated output of all containers",
+  "subtitleJob": "Output of this job's container",
+  "runningOnly": "Running only",
+  "waiting": "Waiting for output…"
+}

@@ -1,0 +1,24 @@
+{
+  "title": "Dashboard",
+  "subtitle": "Overview of the password spray orchestrator",
+  "newCampaign": "New campaign",
+  "campaigns": "Campaigns",
+  "running": "Running",
+  "credentials": "Credentials",
+  "hostsActive": "Active hosts",
+  "jobsByStatus": "Jobs by status",
+  "noJobs": "No jobs yet.",
+  "credsByDay": "Credentials per day (14d)",
+  "recentCampaigns": "Recent campaigns",
+  "emptyCampaigns": "No campaigns yet. Create the first one.",
+  "mode": "Mode",
+  "jobs": "Jobs",
+  "created": "Created",
+  "status": {
+    "pending": "Pending",
+    "running": "Running",
+    "completed": "Completed",
+    "failed": "Failed",
+    "cancelled": "Cancelled"
+  }
+}

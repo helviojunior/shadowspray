@@ -1,0 +1,10 @@
+{
+  "title": "Tentativas",
+  "subtitle": "Tracking de cada tentativa de senha",
+  "searchPlaceholder": "Buscar usuário, senha ou IP…",
+  "empty": "Nenhuma tentativa registrada.",
+  "user": "Usuário (email)",
+  "password": "Senha",
+  "dateTime": "Data/hora",
+  "externalIp": "External IP"
+}

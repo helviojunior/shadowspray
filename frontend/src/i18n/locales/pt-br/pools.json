@@ -1,0 +1,20 @@
+{
+  "title": "Spray Pools",
+  "subtitle": "Política de execução: concorrência, delays, Tor/proxy",
+  "newPool": "Novo Pool",
+  "newPoolDesc": "Defina concorrência, delays e rotação de IP",
+  "simultaneousContainers": "Containers simultâneos",
+  "delayMin": "Delay mín. (ms)",
+  "delayMax": "Delay máx. (ms)",
+  "externalProxy": "Proxy externo (opcional)",
+  "useTor": "Usar Tor",
+  "addPool": "Adicionar Pool",
+  "registered": "Pools Cadastrados",
+  "inSystem": "{n} pool(s) no sistema",
+  "empty": "Nenhum pool cadastrado",
+  "simultaneous": "Simultâneos",
+  "delay": "Delay (ms)",
+  "tor": "Tor",
+  "proxy": "Proxy",
+  "confirmRemove": "Remover o pool “{name}”?"
+}

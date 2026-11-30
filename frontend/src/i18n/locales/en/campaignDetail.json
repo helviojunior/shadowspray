@@ -1,0 +1,20 @@
+{
+  "noDomain": "no domain",
+  "started": "Campaign started",
+  "actionError": "Action failed",
+  "console": "Console",
+  "start": "Start",
+  "pause": "Pause",
+  "createdAt": "Created {d}",
+  "total": "Total",
+  "pending": "Pending",
+  "running": "Running",
+  "completed": "Completed",
+  "failed": "Failed",
+  "jobs": "Jobs",
+  "empty": "No jobs.",
+  "colFile": "File",
+  "colAttempt": "Attempt",
+  "colSrcIp": "Source IP",
+  "colInstance": "Instance"
+}

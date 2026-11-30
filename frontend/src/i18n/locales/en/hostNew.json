@@ -1,0 +1,9 @@
+{
+  "newTitle": "New Docker host",
+  "editTitle": "Edit Docker host",
+  "subtitle": "Local (socket/DOCKER_HOST) or remote (tcp/http + mTLS)",
+  "kindLocal": "Local (socket / DOCKER_HOST)",
+  "kindRemote": "Remote (tcp/http)",
+  "endpointLocalPlaceholder": "(blank = socket/DOCKER_HOST)",
+  "host": "host"
+}

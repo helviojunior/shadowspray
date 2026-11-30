@@ -1,0 +1,14 @@
+{
+  "title": "Clients",
+  "subtitle": "Manage clients and their domains",
+  "newClient": "New Client",
+  "newClientDesc": "Register a client and one or more domains",
+  "errNoDomain": "add at least one domain",
+  "confirmRemove": "Remove the client “{name}”?",
+  "clientName": "Client Name",
+  "addClient": "Add Client",
+  "registered": "Registered Clients",
+  "countInSystem": "{n} client(s) in the system",
+  "searchPlaceholder": "Search by name or domain…",
+  "empty": "No clients registered"
+}

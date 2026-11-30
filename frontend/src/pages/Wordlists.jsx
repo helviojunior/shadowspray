@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Plus, Trash2, FileText, Upload, Link2, Search } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
+import { useI18n } from "i18n";
 import { useDialog } from "contexts/DialogContext";
 import { PageHeader, Table, Spinner, Badge, useAsync } from "components/common";
 import { Button } from "components/ui/button";
@@ -16,6 +17,7 @@ function human(n) {
 
 export default function Wordlists() {
   const call = useCall();
+  const { t, tf } = useI18n();
   const { confirm } = useDialog();
   const { data, loading, reload } = useAsync(() => call("wordlist_list"), []);
   const [source, setSource] = useState("upload");
@@ -41,11 +43,11 @@ export default function Wordlists() {
       else await call("wordlist_create", { wordlist_name: name, source: "upload", content });
       setName(""); setUrl(""); setContent(""); if (fileRef.current) fileRef.current.value = "";
       reload();
-    } catch (e2) { setErr(e2.message || "Falha"); }
+    } catch (e2) { setErr(e2.message || t("common.failed")); }
     finally { setBusy(false); }
   };
   const del = async (w) => {
-    if (await confirm({ title: `Remover a wordlist “${w.Name}”?`, variant: "danger" })) {
+    if (await confirm({ title: tf("wordlists.confirmDelete", { name: w.Name }), variant: "danger" })) {
       await call("wordlist_delete", { guid: w.GUID }); reload();
     }
   };
@@ -53,56 +55,56 @@ export default function Wordlists() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Wordlists" subtitle="Listas de usuários/senhas — upload ou download por URL" />
+      <PageHeader title={t("wordlists.title")} subtitle={t("wordlists.subtitle")} />
 
       <Card>
         <div className="p-6">
-          <h2 className="font-semibold">Nova Wordlist</h2>
-          <p className="mb-4 text-sm text-muted-foreground">Envie um arquivo texto ou importe de uma URL</p>
+          <h2 className="font-semibold">{t("wordlists.newWordlist")}</h2>
+          <p className="mb-4 text-sm text-muted-foreground">{t("wordlists.newDesc")}</p>
           <form onSubmit={create} className="space-y-4">
             {err && <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-500">{err}</div>}
             <div className="flex gap-2">
-              <Button type="button" variant={source === "upload" ? "default" : "outline"} onClick={() => setSource("upload")}><Upload className="h-4 w-4" /> Upload</Button>
-              <Button type="button" variant={source === "url" ? "default" : "outline"} onClick={() => setSource("url")}><Link2 className="h-4 w-4" /> Por URL</Button>
+              <Button type="button" variant={source === "upload" ? "default" : "outline"} onClick={() => setSource("upload")}><Upload className="h-4 w-4" /> {t("wordlists.sourceUpload")}</Button>
+              <Button type="button" variant={source === "url" ? "default" : "outline"} onClick={() => setSource("url")}><Link2 className="h-4 w-4" /> {t("wordlists.sourceUrl")}</Button>
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
-              <div className="space-y-1.5"><Label>Nome</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="senhas-comuns" required /></div>
+              <div className="space-y-1.5"><Label>{t("common.name")}</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("wordlists.namePlaceholder")} required /></div>
               {source === "url" ? (
                 <div className="space-y-1.5"><Label>URL</Label><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://.../wordlist.txt" /></div>
               ) : (
                 <div className="space-y-1.5">
-                  <Label>Arquivo de texto</Label>
+                  <Label>{t("wordlists.textFile")}</Label>
                   <input ref={fileRef} type="file" accept=".txt,text/plain" onChange={pickFile} className="block w-full text-sm" />
-                  {content && <p className="text-xs text-muted-foreground">{content.split("\n").filter((l) => l.trim()).length} linhas carregadas</p>}
+                  {content && <p className="text-xs text-muted-foreground">{tf("wordlists.linesLoaded", { n: content.split("\n").filter((l) => l.trim()).length })}</p>}
                 </div>
               )}
             </div>
-            <Button type="submit" loading={busy} disabled={!name || (source === "url" ? !url : !content)}><Plus className="h-4 w-4" /> Adicionar Wordlist</Button>
+            <Button type="submit" loading={busy} disabled={!name || (source === "url" ? !url : !content)}><Plus className="h-4 w-4" /> {t("common.add")} {t("wordlists.wordlist")}</Button>
           </form>
         </div>
       </Card>
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 p-6 pb-3">
-          <div><h2 className="font-semibold">Wordlists Cadastradas</h2><p className="text-sm text-muted-foreground">{(data || []).length} no sistema</p></div>
+          <div><h2 className="font-semibold">{t("wordlists.registered")}</h2><p className="text-sm text-muted-foreground">{tf("common.inSystem", { n: (data || []).length })}</p></div>
           <div className="relative w-full max-w-xs">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input className="pl-9" placeholder="Buscar por nome…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input className="pl-9" placeholder={t("common.searchByName")} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         </div>
         <CardContent>
           {loading ? <Spinner /> : (
             <Table
               rowKey={(w) => w.GUID}
-              empty="Nenhuma wordlist cadastrada"
+              empty={t("wordlists.empty")}
               columns={[
-                { key: "name", header: "Nome", render: (w) => <span className="inline-flex items-center gap-2 font-medium"><FileText className="h-4 w-4 text-muted-foreground" />{w.Name}</span> },
-                { key: "source", header: "Origem", render: (w) => <Badge status={w.Source === "url" ? "running" : "completed"}>{w.Source}</Badge> },
-                { key: "lines", header: "Linhas", render: (w) => w.Lines.toLocaleString() },
-                { key: "size", header: "Tamanho", render: (w) => human(w.Size) },
+                { key: "name", header: t("common.name"), render: (w) => <span className="inline-flex items-center gap-2 font-medium"><FileText className="h-4 w-4 text-muted-foreground" />{w.Name}</span> },
+                { key: "source", header: t("wordlists.source"), render: (w) => <Badge status={w.Source === "url" ? "running" : "completed"}>{w.Source}</Badge> },
+                { key: "lines", header: t("wordlists.lines"), render: (w) => w.Lines.toLocaleString() },
+                { key: "size", header: t("wordlists.size"), render: (w) => human(w.Size) },
                 { key: "url", header: "URL", render: (w) => (w.URL ? <span className="block max-w-xs truncate font-mono text-xs">{w.URL}</span> : "—") },
-                { key: "date", header: "Criada", render: (w) => fmtDate(w.CreatedAt) },
-                { key: "act", header: "", render: (w) => <button className="text-red-500 hover:underline" onClick={() => del(w)} title="Remover"><Trash2 className="h-4 w-4" /></button> },
+                { key: "date", header: t("wordlists.created"), render: (w) => fmtDate(w.CreatedAt) },
+                { key: "act", header: "", render: (w) => <button className="text-red-500 hover:underline" onClick={() => del(w)} title={t("common.remove")}><Trash2 className="h-4 w-4" /></button> },
               ]}
               rows={list}
             />

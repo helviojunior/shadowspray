@@ -1,0 +1,24 @@
+{
+  "title": "Dashboard",
+  "subtitle": "Visão geral do orquestrador de password spray",
+  "newCampaign": "Nova campanha",
+  "campaigns": "Campanhas",
+  "running": "Em execução",
+  "credentials": "Credenciais",
+  "hostsActive": "Hosts ativos",
+  "jobsByStatus": "Jobs por status",
+  "noJobs": "Sem jobs ainda.",
+  "credsByDay": "Credenciais por dia (14d)",
+  "recentCampaigns": "Campanhas recentes",
+  "emptyCampaigns": "Nenhuma campanha ainda. Crie a primeira.",
+  "mode": "Modo",
+  "jobs": "Jobs",
+  "created": "Criada",
+  "status": {
+    "pending": "Pendente",
+    "running": "Rodando",
+    "completed": "Concluído",
+    "failed": "Falho",
+    "cancelled": "Cancelado"
+  }
+}

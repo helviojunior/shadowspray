@@ -1,0 +1,21 @@
+{
+  "newTitle": "Novo webhook",
+  "editTitle": "Editar webhook",
+  "subtitle": "Alerta externo ao encontrar credencial ou ao concluir a campanha",
+  "url": "URL",
+  "urlPlaceholder": "https://hooks.exemplo/...",
+  "method": "Método",
+  "postType": "Tipo de POST",
+  "event": "Evento",
+  "eventCredentialFound": "Credencial encontrada",
+  "eventCampaignCompleted": "Campanha concluída",
+  "bodyLabel": "Corpo (variáveis: {username} {password} {domain} {ip} {campaign} {recipient})",
+  "recipients": "Destinatários (chips)",
+  "recipientPlaceholder": "ex.: 5541999990000 ou canal",
+  "customHeaders": "Headers customizados",
+  "headerBtn": "Header",
+  "headerKeyPlaceholder": "Chave (ex.: Authorization)",
+  "headerValuePlaceholder": "Valor",
+  "secret": "secret",
+  "createWebhook": "Criar webhook"
+}

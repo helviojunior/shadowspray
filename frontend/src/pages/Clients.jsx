@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, Trash2, Building2, X, Search } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
+import { useI18n } from "i18n";
 import { useDialog } from "contexts/DialogContext";
 import { PageHeader, Table, Spinner, useAsync } from "components/common";
 import { Button } from "components/ui/button";
@@ -11,6 +12,7 @@ import { Card, CardContent } from "components/ui/card";
 
 export default function Clients() {
   const call = useCall();
+  const { t, tf } = useI18n();
   const navigate = useNavigate();
   const { confirm } = useDialog();
   const { data, loading, reload } = useAsync(() => call("client_list"), []);
@@ -30,18 +32,18 @@ export default function Clients() {
 
   const create = async (e) => {
     e.preventDefault();
-    if (domains.length === 0) { setErr("adicione ao menos um domínio"); return; }
+    if (domains.length === 0) { setErr(t("clients.errNoDomain")); return; }
     setBusy(true); setErr("");
     try {
       await call("client_create", { name, domains });
       setName(""); setDomains([]); setDom("");
       reload();
-    } catch (e2) { setErr(e2.message || "Falha"); }
+    } catch (e2) { setErr(e2.message || t("common.failed")); }
     finally { setBusy(false); }
   };
 
   const del = async (c) => {
-    if (await confirm({ title: `Remover o cliente “${c.Name}”?`, variant: "danger" })) {
+    if (await confirm({ title: tf("clients.confirmRemove", { name: c.Name }), variant: "danger" })) {
       await call("client_delete", { guid: c.GUID });
       reload();
     }
@@ -53,19 +55,19 @@ export default function Clients() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Clientes" subtitle="Gerencie os clientes e seus domínios" />
+      <PageHeader title={t("clients.title")} subtitle={t("clients.subtitle")} />
 
       {/* Novo cliente */}
       <Card>
         <div className="p-6">
-          <h2 className="font-semibold">Novo Cliente</h2>
-          <p className="mb-4 text-sm text-muted-foreground">Cadastre um cliente e um ou mais domínios</p>
+          <h2 className="font-semibold">{t("clients.newClient")}</h2>
+          <p className="mb-4 text-sm text-muted-foreground">{t("clients.newClientDesc")}</p>
           <form onSubmit={create} className="space-y-4">
             {err && <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-500">{err}</div>}
             <div className="grid gap-4 lg:grid-cols-2">
-              <div className="space-y-1.5"><Label>Nome do Cliente</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="ACME Corp" required /></div>
+              <div className="space-y-1.5"><Label>{t("clients.clientName")}</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="ACME Corp" required /></div>
               <div className="space-y-1.5">
-                <Label>Domínios</Label>
+                <Label>{t("common.domains")}</Label>
                 <div className="flex gap-2">
                   <Input value={dom} onChange={(e) => setDom(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addDomain())} placeholder="empresa.com" />
                   <Button type="button" variant="outline" onClick={addDomain}><Plus className="h-4 w-4" /></Button>
@@ -81,7 +83,7 @@ export default function Clients() {
                 ))}
               </div>
             )}
-            <Button type="submit" loading={busy}><Plus className="h-4 w-4" /> Adicionar Cliente</Button>
+            <Button type="submit" loading={busy}><Plus className="h-4 w-4" /> {t("clients.addClient")}</Button>
           </form>
         </div>
       </Card>
@@ -90,12 +92,12 @@ export default function Clients() {
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 p-6 pb-3">
           <div>
-            <h2 className="font-semibold">Clientes Cadastrados</h2>
-            <p className="text-sm text-muted-foreground">{(data || []).length} cliente(s) no sistema</p>
+            <h2 className="font-semibold">{t("clients.registered")}</h2>
+            <p className="text-sm text-muted-foreground">{tf("clients.countInSystem", { n: (data || []).length })}</p>
           </div>
           <div className="relative w-full max-w-xs">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input className="pl-9" placeholder="Buscar por nome ou domínio…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input className="pl-9" placeholder={t("clients.searchPlaceholder")} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         </div>
         <CardContent>
@@ -103,15 +105,15 @@ export default function Clients() {
             <Table
               rowKey={(c) => c.GUID}
               onRowClick={(c) => navigate(`/clients/${c.GUID}`)}
-              empty="Nenhum cliente cadastrado"
+              empty={t("clients.empty")}
               columns={[
-                { key: "name", header: "Nome", render: (c) => <span className="inline-flex items-center gap-2 font-medium"><Building2 className="h-4 w-4 text-muted-foreground" />{c.Name}</span> },
-                { key: "domains", header: "Domínios", render: (c) => (c.Domains || []).join(", ") || "—" },
+                { key: "name", header: t("common.name"), render: (c) => <span className="inline-flex items-center gap-2 font-medium"><Building2 className="h-4 w-4 text-muted-foreground" />{c.Name}</span> },
+                { key: "domains", header: t("common.domains"), render: (c) => (c.Domains || []).join(", ") || "—" },
                 { key: "count", header: "#", render: (c) => (c.Domains || []).length },
-                { key: "created", header: "Criado", render: (c) => fmtDate(c.CreatedAt) },
+                { key: "created", header: t("common.created"), render: (c) => fmtDate(c.CreatedAt) },
                 { key: "act", header: "", render: (c) => (
                   <div onClick={(e) => e.stopPropagation()}>
-                    <button className="text-red-500 hover:underline" onClick={() => del(c)} title="Remover"><Trash2 className="h-4 w-4" /></button>
+                    <button className="text-red-500 hover:underline" onClick={() => del(c)} title={t("common.remove")}><Trash2 className="h-4 w-4" /></button>
                   </div>
                 ) },
               ]}

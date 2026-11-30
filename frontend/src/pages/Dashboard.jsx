@@ -5,6 +5,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
 } from "recharts";
 import { useCall, fmtDate } from "lib/ss";
+import { useI18n } from "i18n";
 import { PageHeader, StatCard, Table, Badge, Spinner, useAsync } from "components/common";
 import { Button } from "components/ui/button";
 import { Card, CardContent, CardHeader } from "components/ui/card";
@@ -13,10 +14,6 @@ import { Card, CardContent, CardHeader } from "components/ui/card";
 const STATUS_HEX = {
   pending: "#eab308", running: "#3b82f6", completed: "#22c55e",
   failed: "#ef4444", cancelled: "#9ca3af",
-};
-const STATUS_LABEL = {
-  pending: "Pendente", running: "Rodando", completed: "Concluído",
-  failed: "Falho", cancelled: "Cancelado",
 };
 
 function ChartTooltip({ active, payload, label }) {
@@ -36,10 +33,17 @@ function ChartTooltip({ active, payload, label }) {
 
 export default function Dashboard() {
   const call = useCall();
+  const { t } = useI18n();
   const { data: stats, loading } = useAsync(() => call("dashboard_stats"), []);
   const { data: campaigns } = useAsync(() => call("campaign_list"), []);
 
   if (loading || !stats) return <Spinner />;
+
+  const STATUS_LABEL = {
+    pending: t("dashboard.status.pending"), running: t("dashboard.status.running"),
+    completed: t("dashboard.status.completed"), failed: t("dashboard.status.failed"),
+    cancelled: t("dashboard.status.cancelled"),
+  };
 
   const jobData = Object.entries(stats.jobs_by_status || {}).map(([k, v]) => ({
     name: STATUS_LABEL[k] || k, value: v, key: k,
@@ -50,24 +54,24 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Dashboard"
-        subtitle="Visão geral do orquestrador de password spray"
-        actions={<Link to="/campaigns/new"><Button size="sm"><Rocket className="h-4 w-4" /> Nova campanha</Button></Link>}
+        title={t("dashboard.title")}
+        subtitle={t("dashboard.subtitle")}
+        actions={<Link to="/campaigns/new"><Button size="sm"><Rocket className="h-4 w-4" /> {t("dashboard.newCampaign")}</Button></Link>}
       />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="Campanhas" value={stats.campaigns} color="text-blue-500" border="border-l-blue-500" icon={Rocket} />
-        <StatCard label="Em execução" value={stats.running} color="text-green-500" border="border-l-green-500" icon={PlayCircle} />
-        <StatCard label="Credenciais" value={stats.credentials} color="text-emerald-500" border="border-l-emerald-500" icon={KeyRound} />
-        <StatCard label="Hosts ativos" value={`${stats.hosts_healthy}/${stats.hosts_total}`} color="text-cyan-500" border="border-l-cyan-500" icon={Server} />
+        <StatCard label={t("dashboard.campaigns")} value={stats.campaigns} color="text-blue-500" border="border-l-blue-500" icon={Rocket} />
+        <StatCard label={t("dashboard.running")} value={stats.running} color="text-green-500" border="border-l-green-500" icon={PlayCircle} />
+        <StatCard label={t("dashboard.credentials")} value={stats.credentials} color="text-emerald-500" border="border-l-emerald-500" icon={KeyRound} />
+        <StatCard label={t("dashboard.hostsActive")} value={`${stats.hosts_healthy}/${stats.hosts_total}`} color="text-cyan-500" border="border-l-cyan-500" icon={Server} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader><h2 className="font-semibold">Jobs por status</h2></CardHeader>
+          <CardHeader><h2 className="font-semibold">{t("dashboard.jobsByStatus")}</h2></CardHeader>
           <CardContent>
             {jobData.length === 0 ? (
-              <p className="py-12 text-center text-sm text-muted-foreground">Sem jobs ainda.</p>
+              <p className="py-12 text-center text-sm text-muted-foreground">{t("dashboard.noJobs")}</p>
             ) : (
               <ResponsiveContainer width="100%" height={260}>
                 <PieChart>
@@ -83,7 +87,7 @@ export default function Dashboard() {
         </Card>
 
         <Card>
-          <CardHeader><h2 className="font-semibold">Credenciais por dia (14d)</h2></CardHeader>
+          <CardHeader><h2 className="font-semibold">{t("dashboard.credsByDay")}</h2></CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={260}>
               <AreaChart data={credsByDay} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
@@ -97,7 +101,7 @@ export default function Dashboard() {
                 <XAxis dataKey="date" stroke="hsl(var(--muted-foreground))" fontSize={11} />
                 <YAxis allowDecimals={false} stroke="hsl(var(--muted-foreground))" fontSize={11} />
                 <Tooltip content={<ChartTooltip />} />
-                <Area type="monotone" dataKey="count" name="Credenciais" stroke="#22c55e" fill="url(#gcreds)" strokeWidth={2} />
+                <Area type="monotone" dataKey="count" name={t("dashboard.credentials")} stroke="#22c55e" fill="url(#gcreds)" strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
           </CardContent>
@@ -105,17 +109,17 @@ export default function Dashboard() {
       </div>
 
       <div>
-        <h2 className="mb-3 text-lg font-semibold">Campanhas recentes</h2>
+        <h2 className="mb-3 text-lg font-semibold">{t("dashboard.recentCampaigns")}</h2>
         <Table
           rowKey={(c) => c.GUID}
-          empty="Nenhuma campanha ainda. Crie a primeira."
+          empty={t("dashboard.emptyCampaigns")}
           columns={[
-            { key: "name", header: "Nome", render: (c) => <Link className="font-medium text-primary hover:underline" to={`/campaigns/${c.GUID}`}>{c.Name}</Link> },
-            { key: "mode", header: "Modo", render: (c) => c.Mode },
-            { key: "domain", header: "Domínio", render: (c) => c.Domain || "—" },
-            { key: "status", header: "Status", render: (c) => <Badge status={c.Status} /> },
-            { key: "jobs", header: "Jobs", render: (c) => c.TotalJobs },
-            { key: "created", header: "Criada", render: (c) => fmtDate(c.CreatedAt) },
+            { key: "name", header: t("common.name"), render: (c) => <Link className="font-medium text-primary hover:underline" to={`/campaigns/${c.GUID}`}>{c.Name}</Link> },
+            { key: "mode", header: t("dashboard.mode"), render: (c) => c.Mode },
+            { key: "domain", header: t("common.domain"), render: (c) => c.Domain || "—" },
+            { key: "status", header: t("common.status"), render: (c) => <Badge status={c.Status} /> },
+            { key: "jobs", header: t("dashboard.jobs"), render: (c) => c.TotalJobs },
+            { key: "created", header: t("dashboard.created"), render: (c) => fmtDate(c.CreatedAt) },
           ]}
           rows={list.slice(0, 10)}
         />

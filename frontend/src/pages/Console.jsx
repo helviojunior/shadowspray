@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useCall } from "lib/ss";
+import { useI18n } from "i18n";
 import { ansiToSpans } from "lib/ansi";
 import { PageHeader } from "components/common";
 
@@ -8,6 +9,7 @@ import { PageHeader } from "components/common";
 // default, or a single job via ?job=<id>. Each line is labelled with its Docker
 // instance id so concurrent containers stay distinguishable.
 export default function Console() {
+  const { t, tf } = useI18n();
   const call = useCall();
   const [params] = useSearchParams();
   const jobId = Number(params.get("job") || 0);
@@ -53,13 +55,13 @@ export default function Console() {
   return (
     <div className="flex h-[calc(100vh-120px)] flex-col space-y-4">
       <PageHeader
-        title={jobId ? `Console — job ${jobId}` : "Console"}
-        subtitle={jobId ? "Saída do container deste job" : "Saída agregada de todos os containers"}
+        title={jobId ? tf("console.titleJob", { id: jobId }) : t("console.title")}
+        subtitle={jobId ? t("console.subtitleJob") : t("console.subtitle")}
         actions={
           !jobId && (
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
               <input type="checkbox" checked={runningOnly} onChange={(e) => setRunningOnly(e.target.checked)} />
-              Só em execução
+              {t("console.runningOnly")}
             </label>
           )
         }
@@ -70,7 +72,7 @@ export default function Console() {
         className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-black/90 p-3 font-mono text-xs leading-relaxed"
       >
         {lines.length === 0 ? (
-          <div className="text-muted-foreground">Aguardando saída…</div>
+          <div className="text-muted-foreground">{t("console.waiting")}</div>
         ) : (
           lines.map((l) => (
             <div key={l.ID} className={color(l.Stream)}>

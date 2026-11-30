@@ -1,0 +1,8 @@
+{
+  "title": "Utilization",
+  "subtitle": "Usage window per source IP (egress)",
+  "empty": "No utilization data yet.",
+  "srcIp": "Source IP",
+  "firstUse": "First use",
+  "lastUse": "Last use"
+}

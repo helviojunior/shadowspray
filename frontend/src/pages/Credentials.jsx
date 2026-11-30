@@ -1,9 +1,11 @@
 import { Download } from "lucide-react";
 import { useCall, fmtDate, downloadBase64 } from "lib/ss";
+import { useI18n } from "i18n";
 import { PageHeader, Table, Spinner, useAsync } from "components/common";
 import { Button } from "components/ui/button";
 
 export default function Credentials() {
+  const { t } = useI18n();
   const call = useCall();
   const { data, loading } = useAsync(() => call("cred_list", { campaign: 0 }), []);
   const exportAs = async (format) => {
@@ -13,8 +15,8 @@ export default function Credentials() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Credenciais"
-        subtitle="Credenciais válidas encontradas"
+        title={t("credentials.title")}
+        subtitle={t("credentials.subtitle")}
         actions={
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => exportAs("xlsx")}><Download className="h-4 w-4" /> XLSX</Button>
@@ -25,12 +27,12 @@ export default function Credentials() {
       {loading ? <Spinner /> : (
         <Table
           rowKey={(c) => c.ID}
-          empty="Nenhuma credencial encontrada ainda."
+          empty={t("credentials.empty")}
           columns={[
-            { key: "user", header: "Usuário", render: (c) => <span className="font-medium">{c.Username}{c.Domain ? `@${c.Domain}` : ""}</span> },
-            { key: "pass", header: "Senha", render: (c) => <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{c.Password}</code> },
+            { key: "user", header: t("credentials.user"), render: (c) => <span className="font-medium">{c.Username}{c.Domain ? `@${c.Domain}` : ""}</span> },
+            { key: "pass", header: t("credentials.password"), render: (c) => <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{c.Password}</code> },
             { key: "ip", header: "IP", render: (c) => c.IP || "—" },
-            { key: "date", header: "Data", render: (c) => fmtDate(c.CreatedAt) },
+            { key: "date", header: t("common.date"), render: (c) => fmtDate(c.CreatedAt) },
           ]}
           rows={data || []}
         />

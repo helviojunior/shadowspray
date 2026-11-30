@@ -1,0 +1,10 @@
+{
+  "title": "Attempts",
+  "subtitle": "Tracking of each password attempt",
+  "searchPlaceholder": "Search user, password or IP…",
+  "empty": "No attempts recorded.",
+  "user": "User (email)",
+  "password": "Password",
+  "dateTime": "Date/time",
+  "externalIp": "External IP"
+}

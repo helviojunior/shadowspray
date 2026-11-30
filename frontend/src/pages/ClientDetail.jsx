@@ -2,15 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Pencil, PlayCircle, Terminal, RefreshCw } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
+import { useI18n } from "i18n";
 import { useToast } from "contexts/ToastContext";
 import { PageHeader, Badge, Spinner, Table, useAsync } from "components/common";
 import { Button } from "components/ui/button";
 import { cn } from "lib/utils";
-
-const TABS = [
-  { id: "overview", label: "Dados gerais" },
-  { id: "recon", label: "Recon" },
-];
 
 function Field({ label, children }) {
   return (
@@ -21,29 +17,30 @@ function Field({ label, children }) {
   );
 }
 
-function TenantCard({ t }) {
+function TenantCard({ ten }) {
+  const { t } = useI18n();
   const [showRaw, setShowRaw] = useState(false);
   return (
     <div className="rounded-lg border border-border bg-card p-5">
       <div className="mb-3 flex items-center justify-between">
-        <h3 className="font-semibold">{t.Domain}</h3>
-        <Badge status={t.NamespaceType === "Federated" ? "running" : "completed"}>{t.NamespaceType || "—"}</Badge>
+        <h3 className="font-semibold">{ten.Domain}</h3>
+        <Badge status={ten.NamespaceType === "Federated" ? "running" : "completed"}>{ten.NamespaceType || "—"}</Badge>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Field label="Tenant">{t.TenantName}</Field>
-        <Field label="Tenant ID">{t.TenantID}</Field>
-        <Field label="Auth URL">{t.AuthURL}</Field>
-        <Field label="STS">{t.STS}</Field>
-        <Field label="Brand">{t.Brand}</Field>
-        <Field label="Coletado">{fmtDate(t.CreatedAt)}</Field>
-        <Field label="Domínios relacionados">{t.RelatedDomains}</Field>
+        <Field label={t("clientDetail.tenant")}>{ten.TenantName}</Field>
+        <Field label={t("clientDetail.tenantId")}>{ten.TenantID}</Field>
+        <Field label={t("clientDetail.authUrl")}>{ten.AuthURL}</Field>
+        <Field label={t("clientDetail.sts")}>{ten.STS}</Field>
+        <Field label={t("clientDetail.brand")}>{ten.Brand}</Field>
+        <Field label={t("clientDetail.collected")}>{fmtDate(ten.CreatedAt)}</Field>
+        <Field label={t("clientDetail.relatedDomains")}>{ten.RelatedDomains}</Field>
       </div>
-      {t.Raw && (
+      {ten.Raw && (
         <div className="mt-3">
           <button className="text-xs text-primary hover:underline" onClick={() => setShowRaw((v) => !v)}>
-            {showRaw ? "ocultar" : "ver"} saída completa
+            {showRaw ? t("clientDetail.hideOutput") : t("clientDetail.showOutput")}
           </button>
-          {showRaw && <pre className="mt-2 max-h-80 overflow-auto rounded-md bg-black/60 p-3 font-mono text-[11px] leading-relaxed">{t.Raw}</pre>}
+          {showRaw && <pre className="mt-2 max-h-80 overflow-auto rounded-md bg-black/60 p-3 font-mono text-[11px] leading-relaxed">{ten.Raw}</pre>}
         </div>
       )}
     </div>
@@ -53,7 +50,12 @@ function TenantCard({ t }) {
 export default function ClientDetail() {
   const { guid } = useParams();
   const call = useCall();
+  const { t, tf } = useI18n();
   const toast = useToast();
+  const TABS = [
+    { id: "overview", label: t("clientDetail.tabOverview") },
+    { id: "recon", label: t("clientDetail.tabRecon") },
+  ];
   const [tab, setTab] = useState("overview");
   const { data: client, loading } = useAsync(() => call("client_get", { guid }), [guid]);
 
@@ -88,13 +90,13 @@ export default function ClientDetail() {
   const toggle = (d) => setSelected((s) => (s.includes(d) ? s.filter((x) => x !== d) : [...s, d]));
 
   const startRecon = async () => {
-    if (selected.length === 0) { toast.error("selecione ao menos um domínio"); return; }
+    if (selected.length === 0) { toast.error(t("clientDetail.errNoDomainSelected")); return; }
     setBusy(true);
     try {
       await call("recon_start", { guid, domains: selected });
-      toast.success("Recon iniciado");
+      toast.success(t("clientDetail.reconStarted"));
       setTimeout(loadRecon, 600);
-    } catch (e) { toast.error(e.message || "Falha ao iniciar recon"); }
+    } catch (e) { toast.error(e.message || t("clientDetail.reconStartFailed")); }
     finally { setBusy(false); }
   };
 
@@ -104,26 +106,26 @@ export default function ClientDetail() {
     <div className="space-y-6">
       <PageHeader
         title={client.Name}
-        subtitle={`${(client.Domains || []).length} domínio(s)`}
-        actions={<Link to={`/clients/${guid}/edit`}><Button size="sm" variant="outline"><Pencil className="h-4 w-4" /> Editar</Button></Link>}
+        subtitle={tf("clientDetail.domainCount", { n: (client.Domains || []).length })}
+        actions={<Link to={`/clients/${guid}/edit`}><Button size="sm" variant="outline"><Pencil className="h-4 w-4" /> {t("common.edit")}</Button></Link>}
       />
 
       <div className="flex gap-1 border-b border-border">
-        {TABS.map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)}
+        {TABS.map((tb) => (
+          <button key={tb.id} onClick={() => setTab(tb.id)}
             className={cn("px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors",
-              tab === t.id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
-            {t.label}
+              tab === tb.id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
+            {tb.label}
           </button>
         ))}
       </div>
 
       {tab === "overview" && (
         <div className="grid gap-5 rounded-lg border border-border bg-card p-6 sm:grid-cols-2">
-          <Field label="Nome">{client.Name}</Field>
-          <Field label="Criado">{fmtDate(client.CreatedAt)}</Field>
+          <Field label={t("common.name")}>{client.Name}</Field>
+          <Field label={t("common.created")}>{fmtDate(client.CreatedAt)}</Field>
           <div className="sm:col-span-2 space-y-1">
-            <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Domínios</div>
+            <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("common.domains")}</div>
             <div className="flex flex-wrap gap-2">
               {(client.Domains || []).map((d) => <span key={d} className="rounded-full bg-muted px-2 py-0.5 text-xs">{d}</span>)}
             </div>
@@ -134,8 +136,8 @@ export default function ClientDetail() {
       {tab === "recon" && (
         <div className="space-y-6">
           <div className="rounded-lg border border-border bg-card p-5">
-            <h2 className="mb-3 font-semibold">Iniciar recon</h2>
-            <p className="mb-3 text-sm text-muted-foreground">Escolha um ou mais domínios. O recon extrai as informações do tenant O365.</p>
+            <h2 className="mb-3 font-semibold">{t("clientDetail.startRecon")}</h2>
+            <p className="mb-3 text-sm text-muted-foreground">{t("clientDetail.startReconDesc")}</p>
             <div className="flex flex-wrap gap-3">
               {(client.Domains || []).map((d) => (
                 <label key={d} className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm">
@@ -144,37 +146,37 @@ export default function ClientDetail() {
               ))}
             </div>
             <div className="mt-4">
-              <Button onClick={startRecon} loading={busy}><PlayCircle className="h-4 w-4" /> Iniciar recon</Button>
+              <Button onClick={startRecon} loading={busy}><PlayCircle className="h-4 w-4" /> {t("clientDetail.startRecon")}</Button>
             </div>
           </div>
 
           <div>
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-lg font-semibold">Execuções</h2>
-              <Button size="sm" variant="outline" onClick={loadRecon}><RefreshCw className="h-4 w-4" /> Atualizar</Button>
+              <h2 className="text-lg font-semibold">{t("clientDetail.runs")}</h2>
+              <Button size="sm" variant="outline" onClick={loadRecon}><RefreshCw className="h-4 w-4" /> {t("common.refresh")}</Button>
             </div>
             <Table
               rowKey={(r) => r.run.GUID}
-              empty="Nenhuma execução de recon ainda."
+              empty={t("clientDetail.emptyRuns")}
               columns={[
-                { key: "id", header: "Execução", render: (r) => <code className="text-xs">{r.run.GUID.slice(0, 8)}</code> },
-                { key: "status", header: "Status", render: (r) => <Badge status={r.run.Status} /> },
-                { key: "domains", header: "Domínios", render: (r) => r.run.TotalJobs },
-                { key: "progress", header: "Concluídos", render: (r) => `${r.stats?.completed || 0}/${r.run.TotalJobs}` },
-                { key: "created", header: "Início", render: (r) => fmtDate(r.run.CreatedAt) },
-                { key: "console", header: "", render: (r) => <Link className="text-primary hover:underline" to={`/console?campaign=${r.run.ID}`} title="Console" onClick={(e) => e.stopPropagation()}><Terminal className="h-4 w-4" /></Link> },
+                { key: "id", header: t("clientDetail.run"), render: (r) => <code className="text-xs">{r.run.GUID.slice(0, 8)}</code> },
+                { key: "status", header: t("common.status"), render: (r) => <Badge status={r.run.Status} /> },
+                { key: "domains", header: t("common.domains"), render: (r) => r.run.TotalJobs },
+                { key: "progress", header: t("clientDetail.completed"), render: (r) => `${r.stats?.completed || 0}/${r.run.TotalJobs}` },
+                { key: "created", header: t("clientDetail.started"), render: (r) => fmtDate(r.run.CreatedAt) },
+                { key: "console", header: "", render: (r) => <Link className="text-primary hover:underline" to={`/console?campaign=${r.run.ID}`} title={t("clientDetail.console")} onClick={(e) => e.stopPropagation()}><Terminal className="h-4 w-4" /></Link> },
               ]}
               rows={runs}
             />
           </div>
 
           <div>
-            <h2 className="mb-3 text-lg font-semibold">Informações extraídas</h2>
+            <h2 className="mb-3 text-lg font-semibold">{t("clientDetail.extractedInfo")}</h2>
             {clientTenants.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nenhuma informação de tenant ainda. Rode um recon.</p>
+              <p className="text-sm text-muted-foreground">{t("clientDetail.noTenantInfo")}</p>
             ) : (
               <div className="grid gap-4">
-                {clientTenants.map((t) => <TenantCard key={t.ID} t={t} />)}
+                {clientTenants.map((ten) => <TenantCard key={ten.ID} ten={ten} />)}
               </div>
             )}
           </div>

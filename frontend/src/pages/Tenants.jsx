@@ -1,22 +1,24 @@
 import { useCall, fmtDate } from "lib/ss";
+import { useI18n } from "i18n";
 import { PageHeader, Table, Spinner, useAsync } from "components/common";
 
 export default function Tenants() {
+  const { t } = useI18n();
   const call = useCall();
   const { data, loading } = useAsync(() => call("tenant_list"), []);
   return (
     <div className="space-y-6">
-      <PageHeader title="Tenant O365" subtitle="Resultado da enumeração de tenants Office 365" />
+      <PageHeader title={t("tenants.title")} subtitle={t("tenants.subtitle")} />
       {loading ? <Spinner /> : (
         <Table
-          rowKey={(t) => t.ID}
-          empty="Nenhum tenant enumerado ainda."
+          rowKey={(row) => row.ID}
+          empty={t("tenants.empty")}
           columns={[
-            { key: "domain", header: "Domínio", render: (t) => <span className="font-medium">{t.Domain}</span> },
-            { key: "name", header: "Tenant", render: (t) => t.TenantName || "—" },
-            { key: "id", header: "Tenant ID", render: (t) => t.TenantID || "—" },
-            { key: "ns", header: "Namespace", render: (t) => t.NamespaceType || "—" },
-            { key: "date", header: "Coletado", render: (t) => fmtDate(t.CreatedAt) },
+            { key: "domain", header: t("common.domain"), render: (row) => <span className="font-medium">{row.Domain}</span> },
+            { key: "name", header: t("tenants.tenant"), render: (row) => row.TenantName || "—" },
+            { key: "id", header: t("tenants.tenantId"), render: (row) => row.TenantID || "—" },
+            { key: "ns", header: t("tenants.namespace"), render: (row) => row.NamespaceType || "—" },
+            { key: "date", header: t("tenants.collected"), render: (row) => fmtDate(row.CreatedAt) },
           ]}
           rows={data || []}
         />

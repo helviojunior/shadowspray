@@ -1,0 +1,8 @@
+{
+  "title": "Console",
+  "titleJob": "Console — job {id}",
+  "subtitle": "Saída agregada de todos os containers",
+  "subtitleJob": "Saída do container deste job",
+  "runningOnly": "Só em execução",
+  "waiting": "Aguardando saída…"
+}

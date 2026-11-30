@@ -1,0 +1,18 @@
+{
+  "subtitle": "Hosts Docker — abra um host para ver status e gerenciar imagens",
+  "newHost": "Novo Host",
+  "newDesc": "Local (socket/DOCKER_HOST) ou remoto (tcp/http + mTLS)",
+  "hostName": "Nome do Host",
+  "kindLocal": "Local (socket / DOCKER_HOST)",
+  "kindRemote": "Remoto (tcp/http)",
+  "endpointLocalPlaceholder": "(em branco = socket/DOCKER_HOST)",
+  "host": "Host",
+  "registered": "Hosts Cadastrados",
+  "countInSystem": "{n} host(s) no sistema",
+  "searchPlaceholder": "Buscar por nome ou IP…",
+  "empty": "Nenhum host cadastrado",
+  "image": "Imagem",
+  "lastCheck": "Último check",
+  "ready": "pronta",
+  "check": "Checar"
+}

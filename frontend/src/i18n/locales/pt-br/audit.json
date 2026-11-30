@@ -1,0 +1,11 @@
+{
+  "title": "Auditoria",
+  "subtitle": "Trilha de requisições HTTP de saída (containers e webhooks)",
+  "allInstances": "Todas as instâncias",
+  "empty": "Nenhuma chamada registrada.",
+  "instance": "Instância",
+  "provider": "Provider",
+  "method": "Método",
+  "url": "URL",
+  "ms": "ms"
+}

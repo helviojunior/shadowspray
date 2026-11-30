@@ -1,0 +1,11 @@
+{
+  "title": "Jobs",
+  "subtitle": "Unidades de trabalho (arquivos de spray) por campanha",
+  "selectCampaign": "Selecione uma campanha…",
+  "empty": "Nenhum job nesta campanha.",
+  "file": "Arquivo",
+  "attempt": "Tentativa",
+  "srcIp": "IP origem",
+  "instance": "Instância",
+  "retry": "Reenfileirar"
+}

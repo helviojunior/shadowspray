@@ -3,30 +3,32 @@ import { Rocket } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
 import { PageHeader, Table, Badge, Spinner, useAsync } from "components/common";
 import { Button } from "components/ui/button";
+import { useI18n } from "i18n";
 
 export default function Campaigns() {
   const call = useCall();
+  const { t } = useI18n();
   const { data, loading } = useAsync(() => call("campaign_list"), []);
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Campanhas"
-        subtitle="Campanhas de password spray, enumeração e recon"
-        actions={<Link to="/campaigns/new"><Button size="sm"><Rocket className="h-4 w-4" /> Nova campanha</Button></Link>}
+        title={t("campaigns.title")}
+        subtitle={t("campaigns.subtitle")}
+        actions={<Link to="/campaigns/new"><Button size="sm"><Rocket className="h-4 w-4" /> {t("campaigns.new")}</Button></Link>}
       />
       {loading ? <Spinner /> : (
         <Table
           rowKey={(c) => c.GUID}
-          empty="Nenhuma campanha."
+          empty={t("campaigns.empty")}
           columns={[
-            { key: "name", header: "Nome", render: (c) => <Link className="font-medium text-primary hover:underline" to={`/campaigns/${c.GUID}`}>{c.Name}</Link> },
-            { key: "mode", header: "Modo", render: (c) => c.Mode },
-            { key: "profile", header: "Perfil", render: (c) => c.Profile },
-            { key: "domain", header: "Domínio", render: (c) => c.Domain || "—" },
-            { key: "status", header: "Status", render: (c) => <Badge status={c.Status} /> },
-            { key: "jobs", header: "Jobs", render: (c) => c.TotalJobs },
-            { key: "created", header: "Criada", render: (c) => fmtDate(c.CreatedAt) },
+            { key: "name", header: t("common.name"), render: (c) => <Link className="font-medium text-primary hover:underline" to={`/campaigns/${c.GUID}`}>{c.Name}</Link> },
+            { key: "mode", header: t("campaigns.colMode"), render: (c) => c.Mode },
+            { key: "profile", header: t("campaigns.colProfile"), render: (c) => c.Profile },
+            { key: "domain", header: t("common.domain"), render: (c) => c.Domain || "—" },
+            { key: "status", header: t("common.status"), render: (c) => <Badge status={c.Status} /> },
+            { key: "jobs", header: t("campaigns.colJobs"), render: (c) => c.TotalJobs },
+            { key: "created", header: t("campaigns.colCreated"), render: (c) => fmtDate(c.CreatedAt) },
           ]}
           rows={data || []}
         />

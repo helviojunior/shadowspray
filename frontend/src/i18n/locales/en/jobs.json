@@ -1,0 +1,11 @@
+{
+  "title": "Jobs",
+  "subtitle": "Work units (spray files) per campaign",
+  "selectCampaign": "Select a campaign…",
+  "empty": "No jobs in this campaign.",
+  "file": "File",
+  "attempt": "Attempt",
+  "srcIp": "Source IP",
+  "instance": "Instance",
+  "retry": "Requeue"
+}

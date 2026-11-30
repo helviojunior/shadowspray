@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "lib/utils";
 import { STATUS_COLOR } from "lib/ss";
+import { useI18n } from "i18n";
 
 export function PageHeader({ title, subtitle, actions }) {
   return (
@@ -76,8 +77,9 @@ export function useAsync(loader, deps = []) {
 
 // Table renders rows; pass onRowClick to make a whole row navigate (action
 // cells should stopPropagation so their buttons still work).
-export function Table({ columns, rows, empty = "Nenhum registro.", rowKey, onRowClick }) {
-  if (!rows || rows.length === 0) return <Empty>{empty}</Empty>;
+export function Table({ columns, rows, empty, rowKey, onRowClick }) {
+  const { t } = useI18n();
+  if (!rows || rows.length === 0) return <Empty>{empty || t("common.noResults")}</Empty>;
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
       <table className="w-full text-sm">

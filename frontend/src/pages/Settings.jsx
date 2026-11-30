@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Save, Upload } from "lucide-react";
 import { useCall } from "lib/ss";
+import { useI18n } from "i18n";
 import { useUiSettings } from "contexts/UiSettingsContext";
 import { PageHeader, Spinner } from "components/common";
 import { Button } from "components/ui/button";
@@ -23,6 +24,7 @@ const B = {
 
 export default function SettingsPage() {
   const call = useCall();
+  const { t } = useI18n();
   const { refresh } = useUiSettings();
   const [v, setV] = useState(null);
   const [b, setB] = useState(null);
@@ -78,17 +80,17 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Configurações Gerais"
-        subtitle="Aparência, parâmetros de execução e proteção contra lockout"
-        actions={<Button size="sm" onClick={save} loading={busy}><Save className="h-4 w-4" /> Salvar</Button>}
+        title={t("settings.title")}
+        subtitle={t("settings.subtitle")}
+        actions={<Button size="sm" onClick={save} loading={busy}><Save className="h-4 w-4" /> {t("common.save")}</Button>}
       />
-      {saved && <div className="rounded-md border border-green-500/40 bg-green-500/10 px-3 py-2 text-sm text-green-500">Configurações salvas.</div>}
+      {saved && <div className="rounded-md border border-green-500/40 bg-green-500/10 px-3 py-2 text-sm text-green-500">{t("settings.saved")}</div>}
 
       <Card>
-        <CardHeader><h2 className="font-semibold">Aparência</h2><p className="text-sm text-muted-foreground">Logo, favicon, alinhamento da logo e cor do item selecionado na sidebar.</p></CardHeader>
+        <CardHeader><h2 className="font-semibold">{t("settings.appearance")}</h2><p className="text-sm text-muted-foreground">{t("settings.appearanceDesc")}</p></CardHeader>
         <CardContent className="grid gap-4 lg:grid-cols-2">
           <div className="space-y-1.5">
-            <Label>Logo (URL)</Label>
+            <Label>{t("settings.logoUrl")}</Label>
             <div className="flex gap-2">
               <Input value={b.logoUrl} onChange={(e) => setBr("logoUrl", e.target.value)} placeholder="https://.../logo.svg" />
               <input ref={logoRef} type="file" accept="image/*" className="hidden" onChange={(e) => upload("logo", e.target.files?.[0])} />
@@ -96,7 +98,7 @@ export default function SettingsPage() {
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label>Favicon (URL)</Label>
+            <Label>{t("settings.faviconUrl")}</Label>
             <div className="flex gap-2">
               <Input value={b.faviconUrl} onChange={(e) => setBr("faviconUrl", e.target.value)} placeholder="https://.../favicon.ico" />
               <input ref={faviconRef} type="file" accept="image/*,.ico" className="hidden" onChange={(e) => upload("favicon", e.target.files?.[0])} />
@@ -104,15 +106,15 @@ export default function SettingsPage() {
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label>Alinhamento da logo</Label>
+            <Label>{t("settings.logoAlign")}</Label>
             <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={b.logoAlign} onChange={(e) => setBr("logoAlign", e.target.value)}>
-              <option value="left">Esquerda</option>
-              <option value="center">Centralizada</option>
-              <option value="right">Direita</option>
+              <option value="left">{t("settings.alignLeft")}</option>
+              <option value="center">{t("settings.alignCenter")}</option>
+              <option value="right">{t("settings.alignRight")}</option>
             </select>
           </div>
           <div className="space-y-1.5">
-            <Label>Cor do item selecionado (sidebar)</Label>
+            <Label>{t("settings.sidebarColor")}</Label>
             <div className="flex items-center gap-2">
               <input type="color" value={b.sidebarColor} onChange={(e) => setBr("sidebarColor", e.target.value)} className="h-10 w-12 rounded border border-input bg-background" />
               <Input value={b.sidebarColor} onChange={(e) => setBr("sidebarColor", e.target.value)} className="max-w-[160px]" />
@@ -122,21 +124,21 @@ export default function SettingsPage() {
       </Card>
 
       <Card>
-        <CardHeader><h2 className="font-semibold">Execução</h2></CardHeader>
+        <CardHeader><h2 className="font-semibold">{t("settings.execution")}</h2></CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5"><Label>Processadores (dockers) simultâneos</Label><Input type="number" value={v.maxDockers} onChange={(e) => set("maxDockers", e.target.value)} /></div>
-          <div className="space-y-1.5"><Label>Credenciais (user/password) por docker</Label><Input type="number" value={v.credsPerDocker} onChange={(e) => set("credsPerDocker", e.target.value)} /></div>
+          <div className="space-y-1.5"><Label>{t("settings.maxDockers")}</Label><Input type="number" value={v.maxDockers} onChange={(e) => set("maxDockers", e.target.value)} /></div>
+          <div className="space-y-1.5"><Label>{t("settings.credsPerDocker")}</Label><Input type="number" value={v.credsPerDocker} onChange={(e) => set("credsPerDocker", e.target.value)} /></div>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <h2 className="font-semibold">Proteção contra lockout</h2>
-          <p className="text-sm text-muted-foreground">Limita quantas senhas distintas são testadas por usuário dentro de uma janela de tempo.</p>
+          <h2 className="font-semibold">{t("settings.lockout")}</h2>
+          <p className="text-sm text-muted-foreground">{t("settings.lockoutDesc")}</p>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5"><Label>Máx. senhas distintas por usuário</Label><Input type="number" value={v.pwdLimit} onChange={(e) => set("pwdLimit", e.target.value)} placeholder="0 = desativado" /></div>
-          <div className="space-y-1.5"><Label>Janela (horas)</Label><Input type="number" value={v.pwdWindow} onChange={(e) => set("pwdWindow", e.target.value)} placeholder="24" /></div>
+          <div className="space-y-1.5"><Label>{t("settings.pwdLimit")}</Label><Input type="number" value={v.pwdLimit} onChange={(e) => set("pwdLimit", e.target.value)} placeholder={t("settings.pwdLimitPlaceholder")} /></div>
+          <div className="space-y-1.5"><Label>{t("settings.pwdWindow")}</Label><Input type="number" value={v.pwdWindow} onChange={(e) => set("pwdWindow", e.target.value)} placeholder="24" /></div>
         </CardContent>
       </Card>
     </div>

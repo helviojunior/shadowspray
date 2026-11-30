@@ -1,0 +1,14 @@
+{
+  "title": "Clientes",
+  "subtitle": "Gerencie os clientes e seus domínios",
+  "newClient": "Novo Cliente",
+  "newClientDesc": "Cadastre um cliente e um ou mais domínios",
+  "errNoDomain": "adicione ao menos um domínio",
+  "confirmRemove": "Remover o cliente “{name}”?",
+  "clientName": "Nome do Cliente",
+  "addClient": "Adicionar Cliente",
+  "registered": "Clientes Cadastrados",
+  "countInSystem": "{n} cliente(s) no sistema",
+  "searchPlaceholder": "Buscar por nome ou domínio…",
+  "empty": "Nenhum cliente cadastrado"
+}

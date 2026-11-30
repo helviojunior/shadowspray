@@ -1,0 +1,20 @@
+{
+  "noDomain": "sem domínio",
+  "started": "Campanha iniciada",
+  "actionError": "Falha na ação",
+  "console": "Console",
+  "start": "Iniciar",
+  "pause": "Pausar",
+  "createdAt": "Criada {d}",
+  "total": "Total",
+  "pending": "Pendentes",
+  "running": "Rodando",
+  "completed": "Concluídos",
+  "failed": "Falhos",
+  "jobs": "Jobs",
+  "empty": "Nenhum job.",
+  "colFile": "Arquivo",
+  "colAttempt": "Tentativa",
+  "colSrcIp": "IP origem",
+  "colInstance": "Instância"
+}

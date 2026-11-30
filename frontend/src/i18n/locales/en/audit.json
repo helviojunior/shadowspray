@@ -1,0 +1,11 @@
+{
+  "title": "Audit",
+  "subtitle": "Outbound HTTP request trail (containers and webhooks)",
+  "allInstances": "All instances",
+  "empty": "No calls recorded.",
+  "instance": "Instance",
+  "provider": "Provider",
+  "method": "Method",
+  "url": "URL",
+  "ms": "ms"
+}

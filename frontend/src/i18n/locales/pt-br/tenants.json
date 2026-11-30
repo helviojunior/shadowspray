@@ -1,0 +1,9 @@
+{
+  "title": "Tenant O365",
+  "subtitle": "Resultado da enumeração de tenants Office 365",
+  "empty": "Nenhum tenant enumerado ainda.",
+  "tenant": "Tenant",
+  "tenantId": "Tenant ID",
+  "namespace": "Namespace",
+  "collected": "Coletado"
+}

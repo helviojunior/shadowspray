@@ -1,0 +1,7 @@
+{
+  "newTitle": "New client",
+  "editTitle": "Edit client",
+  "subtitle": "Name and one or more domains",
+  "errNoDomain": "add at least one domain",
+  "createClient": "Create client"
+}

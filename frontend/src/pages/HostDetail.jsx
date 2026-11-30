@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Pencil, Activity, Trash2, RefreshCw, Hammer, Loader2, CheckCircle, XCircle } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
+import { useI18n } from "i18n";
 import { useDialog } from "contexts/DialogContext";
 import { PageHeader, Badge, Spinner, useAsync } from "components/common";
 import { Button } from "components/ui/button";
@@ -15,8 +16,8 @@ function human(n) {
 }
 
 const TABS = [
-  { id: "overview", label: "Visão geral" },
-  { id: "images", label: "Imagens" },
+  { id: "overview", labelKey: "hostDetail.tabOverview" },
+  { id: "images", labelKey: "hostDetail.tabImages" },
 ];
 
 function Field({ label, children }) {
@@ -32,6 +33,7 @@ export default function HostDetail() {
   const { guid } = useParams();
   const navigate = useNavigate();
   const call = useCall();
+  const { t, tf } = useI18n();
   const { confirm } = useDialog();
   const [tab, setTab] = useState("overview");
   const { data: host, loading, reload } = useAsync(() => call("host_get", { guid }), [guid]);
@@ -73,13 +75,13 @@ export default function HostDetail() {
   };
   const check = async () => { await call("host_check", { guid }); setTimeout(reload, 1500); };
   const del = async () => {
-    if (await confirm({ title: `Remover o host “${host.Name}”?`, variant: "danger" })) {
+    if (await confirm({ title: tf("hostDetail.confirmDeleteHost", { name: host.Name }), variant: "danger" })) {
       await call("host_delete", { guid });
       navigate("/hosts");
     }
   };
   const delImage = async (ref) => {
-    if (await confirm({ title: `Remover a imagem ${ref}?`, variant: "danger" })) {
+    if (await confirm({ title: tf("hostDetail.confirmDeleteImage", { ref }), variant: "danger" })) {
       await call("host_remove_image", { guid, image: ref });
       loadImages();
     }
@@ -94,49 +96,49 @@ export default function HostDetail() {
         subtitle={`${host.Kind} · ${host.Endpoint || "(DOCKER_HOST/socket)"}`}
         actions={
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={check}><Activity className="h-4 w-4" /> Checar</Button>
-            <Link to={`/hosts/${guid}/edit`}><Button size="sm" variant="outline"><Pencil className="h-4 w-4" /> Editar</Button></Link>
-            <Button size="sm" variant="destructive" onClick={del}><Trash2 className="h-4 w-4" /> Remover</Button>
+            <Button size="sm" variant="outline" onClick={check}><Activity className="h-4 w-4" /> {t("hostDetail.check")}</Button>
+            <Link to={`/hosts/${guid}/edit`}><Button size="sm" variant="outline"><Pencil className="h-4 w-4" /> {t("common.edit")}</Button></Link>
+            <Button size="sm" variant="destructive" onClick={del}><Trash2 className="h-4 w-4" /> {t("common.remove")}</Button>
           </div>
         }
       />
 
       {/* Tab bar */}
       <div className="flex gap-1 border-b border-border">
-        {TABS.map((t) => (
+        {TABS.map((tb) => (
           <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
+            key={tb.id}
+            onClick={() => setTab(tb.id)}
             className={cn(
               "px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors",
-              tab === t.id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+              tab === tb.id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
             )}
           >
-            {t.label}
+            {t(tb.labelKey)}
           </button>
         ))}
       </div>
 
       {tab === "overview" && (
         <div className="grid gap-5 rounded-lg border border-border bg-card p-6 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Status"><Badge status={host.Status} /></Field>
-          <Field label="Tipo">{host.Kind}</Field>
+          <Field label={t("common.status")}><Badge status={host.Status} /></Field>
+          <Field label={t("common.type")}>{host.Kind}</Field>
           <Field label="Endpoint"><code className="text-xs">{host.Endpoint || "(DOCKER_HOST/socket)"}</code></Field>
           <Field label="Docker">{host.Version || "—"}</Field>
-          <Field label="Imagem pronta">{host.ImageReady ? "sim" : "não"}</Field>
-          <Field label="Habilitado">{host.Enabled ? "sim" : "não"}</Field>
-          <Field label="Último check">{fmtDate(host.LastCheck)}</Field>
-          <Field label="Criado">{fmtDate(host.CreatedAt)}</Field>
+          <Field label={t("hostDetail.imageReady")}>{host.ImageReady ? t("common.yes") : t("common.no")}</Field>
+          <Field label={t("common.enabled")}>{host.Enabled ? t("common.yes") : t("common.no")}</Field>
+          <Field label={t("hostDetail.lastCheck")}>{fmtDate(host.LastCheck)}</Field>
+          <Field label={t("common.created")}>{fmtDate(host.CreatedAt)}</Field>
         </div>
       )}
 
       {tab === "images" && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">
-            <Button size="sm" variant="outline" onClick={loadImages}><RefreshCw className={cn("h-4 w-4", imgLoading && "animate-spin")} /> Check images</Button>
-            <Button size="sm" onClick={startBuild} disabled={build?.status === "building"}><Hammer className="h-4 w-4" /> Build image</Button>
+            <Button size="sm" variant="outline" onClick={loadImages}><RefreshCw className={cn("h-4 w-4", imgLoading && "animate-spin")} /> {t("hostDetail.checkImages")}</Button>
+            <Button size="sm" onClick={startBuild} disabled={build?.status === "building"}><Hammer className="h-4 w-4" /> {t("hostDetail.buildImage")}</Button>
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <input type="checkbox" checked={removeOld} onChange={(e) => setRemoveOld(e.target.checked)} /> remover antigas após build
+              <input type="checkbox" checked={removeOld} onChange={(e) => setRemoveOld(e.target.checked)} /> {t("hostDetail.removeOldAfterBuild")}
             </label>
           </div>
 
@@ -144,9 +146,9 @@ export default function HostDetail() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-                  <th className="px-3 py-2 font-medium">Imagem</th>
-                  <th className="px-3 py-2 font-medium">Tamanho</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
+                  <th className="px-3 py-2 font-medium">{t("hostDetail.image")}</th>
+                  <th className="px-3 py-2 font-medium">{t("hostDetail.size")}</th>
+                  <th className="px-3 py-2 font-medium">{t("common.status")}</th>
                   <th className="px-3 py-2"></th>
                 </tr>
               </thead>
@@ -157,9 +159,9 @@ export default function HostDetail() {
                     <td className="px-3 py-2 font-mono text-xs">{build.image || "shadowspray/trevorspray"}</td>
                     <td className="px-3 py-2">—</td>
                     <td className="px-3 py-2">
-                      {build.status === "building" && <span className="inline-flex items-center gap-1 text-blue-500"><Loader2 className="h-4 w-4 animate-spin" /> Building…</span>}
-                      {build.status === "done" && <span className="inline-flex items-center gap-1 text-green-500"><CheckCircle className="h-4 w-4" /> Concluído{build.removed?.length ? ` (${build.removed.length} antigas removidas)` : ""}</span>}
-                      {build.status === "error" && <span className="inline-flex items-center gap-1 text-red-500"><XCircle className="h-4 w-4" /> Erro: {build.error}</span>}
+                      {build.status === "building" && <span className="inline-flex items-center gap-1 text-blue-500"><Loader2 className="h-4 w-4 animate-spin" /> {t("hostDetail.building")}</span>}
+                      {build.status === "done" && <span className="inline-flex items-center gap-1 text-green-500"><CheckCircle className="h-4 w-4" /> {t("hostDetail.done")}{build.removed?.length ? tf("hostDetail.oldRemoved", { n: build.removed.length }) : ""}</span>}
+                      {build.status === "error" && <span className="inline-flex items-center gap-1 text-red-500"><XCircle className="h-4 w-4" /> {t("hostDetail.error")}: {build.error}</span>}
                     </td>
                     <td className="px-3 py-2"></td>
                   </tr>
@@ -167,16 +169,16 @@ export default function HostDetail() {
                 {images === null ? (
                   <tr><td colSpan={4} className="px-3 py-6 text-center"><Spinner className="mx-auto" /></td></tr>
                 ) : images.length === 0 ? (
-                  <tr><td colSpan={4} className="px-3 py-6 text-center text-sm text-muted-foreground">Nenhuma imagem shadowspray/* neste host.</td></tr>
+                  <tr><td colSpan={4} className="px-3 py-6 text-center text-sm text-muted-foreground">{t("hostDetail.noImages")}</td></tr>
                 ) : (
                   images.map((im) => (
                     <tr key={im.id} className="border-b border-border/60 last:border-0 hover:bg-accent/40">
                       <td className="px-3 py-2 font-mono text-xs">{(im.tags || []).join(", ") || im.id.slice(7, 19)}</td>
                       <td className="px-3 py-2">{human(im.size)}</td>
-                      <td className="px-3 py-2"><span className="text-green-500">presente</span></td>
+                      <td className="px-3 py-2"><span className="text-green-500">{t("hostDetail.present")}</span></td>
                       <td className="px-3 py-2 text-right">
-                        {(im.tags || []).map((t) => (
-                          <button key={t} className="text-red-500 hover:underline" onClick={() => delImage(t)} title="Remover"><Trash2 className="h-4 w-4" /></button>
+                        {(im.tags || []).map((tag) => (
+                          <button key={tag} className="text-red-500 hover:underline" onClick={() => delImage(tag)} title={t("common.remove")}><Trash2 className="h-4 w-4" /></button>
                         ))}
                       </td>
                     </tr>

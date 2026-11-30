@@ -1,0 +1,10 @@
+{
+  "title": "Campaigns",
+  "subtitle": "Password spray, enumeration and recon campaigns",
+  "new": "New campaign",
+  "empty": "No campaigns.",
+  "colMode": "Mode",
+  "colProfile": "Profile",
+  "colJobs": "Jobs",
+  "colCreated": "Created"
+}

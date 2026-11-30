@@ -1,0 +1,11 @@
+{
+  "newTitle": "New spray pool",
+  "editTitle": "Edit spray pool",
+  "subtitle": "Execution policy: concurrency, delays, Tor/proxy",
+  "simultaneousContainers": "Simultaneous containers (per host)",
+  "delayMin": "Min. delay (ms)",
+  "delayMax": "Max. delay (ms)",
+  "externalProxy": "External proxy (optional)",
+  "useTor": "Use Tor",
+  "createPool": "Create pool"
+}

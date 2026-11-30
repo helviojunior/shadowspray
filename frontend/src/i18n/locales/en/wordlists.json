@@ -1,0 +1,19 @@
+{
+  "title": "Wordlists",
+  "subtitle": "User/password lists — upload or download by URL",
+  "newWordlist": "New Wordlist",
+  "newDesc": "Upload a text file or import from a URL",
+  "confirmDelete": "Remove the wordlist “{name}”?",
+  "sourceUpload": "Upload",
+  "sourceUrl": "By URL",
+  "namePlaceholder": "common-passwords",
+  "textFile": "Text file",
+  "linesLoaded": "{n} lines loaded",
+  "wordlist": "Wordlist",
+  "registered": "Registered Wordlists",
+  "empty": "No wordlists registered",
+  "source": "Source",
+  "lines": "Lines",
+  "size": "Size",
+  "created": "Created"
+}

@@ -1,0 +1,22 @@
+{
+  "title": "Configurações Gerais",
+  "subtitle": "Aparência, parâmetros de execução e proteção contra lockout",
+  "saved": "Configurações salvas.",
+  "appearance": "Aparência",
+  "appearanceDesc": "Logo, favicon, alinhamento da logo e cor do item selecionado na sidebar.",
+  "logoUrl": "Logo (URL)",
+  "faviconUrl": "Favicon (URL)",
+  "logoAlign": "Alinhamento da logo",
+  "alignLeft": "Esquerda",
+  "alignCenter": "Centralizada",
+  "alignRight": "Direita",
+  "sidebarColor": "Cor do item selecionado (sidebar)",
+  "execution": "Execução",
+  "maxDockers": "Processadores (dockers) simultâneos",
+  "credsPerDocker": "Credenciais (user/password) por docker",
+  "lockout": "Proteção contra lockout",
+  "lockoutDesc": "Limita quantas senhas distintas são testadas por usuário dentro de uma janela de tempo.",
+  "pwdLimit": "Máx. senhas distintas por usuário",
+  "pwdLimitPlaceholder": "0 = desativado",
+  "pwdWindow": "Janela (horas)"
+}

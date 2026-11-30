@@ -1,0 +1,19 @@
+{
+  "title": "Wordlists",
+  "subtitle": "Listas de usuários/senhas — upload ou download por URL",
+  "newWordlist": "Nova Wordlist",
+  "newDesc": "Envie um arquivo texto ou importe de uma URL",
+  "confirmDelete": "Remover a wordlist “{name}”?",
+  "sourceUpload": "Upload",
+  "sourceUrl": "Por URL",
+  "namePlaceholder": "senhas-comuns",
+  "textFile": "Arquivo de texto",
+  "linesLoaded": "{n} linhas carregadas",
+  "wordlist": "Wordlist",
+  "registered": "Wordlists Cadastradas",
+  "empty": "Nenhuma wordlist cadastrada",
+  "source": "Origem",
+  "lines": "Linhas",
+  "size": "Tamanho",
+  "created": "Criada"
+}

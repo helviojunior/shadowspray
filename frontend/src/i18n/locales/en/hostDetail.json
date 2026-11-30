@@ -1,0 +1,20 @@
+{
+  "tabOverview": "Overview",
+  "tabImages": "Images",
+  "check": "Check",
+  "confirmDeleteHost": "Remove the host “{name}”?",
+  "confirmDeleteImage": "Remove the image {ref}?",
+  "imageReady": "Image ready",
+  "lastCheck": "Last check",
+  "checkImages": "Check images",
+  "buildImage": "Build image",
+  "removeOldAfterBuild": "remove old ones after build",
+  "image": "Image",
+  "size": "Size",
+  "building": "Building…",
+  "done": "Done",
+  "oldRemoved": " ({n} old ones removed)",
+  "error": "Error",
+  "noImages": "No shadowspray/* image on this host.",
+  "present": "present"
+}

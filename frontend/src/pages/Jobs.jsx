@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { RefreshCw, RotateCcw } from "lucide-react";
 import { useCall } from "lib/ss";
+import { useI18n } from "i18n";
 import { PageHeader, Table, Badge, Spinner, useAsync } from "components/common";
 import { Button } from "components/ui/button";
 
 export default function Jobs() {
+  const { t } = useI18n();
   const call = useCall();
   const { data: campaigns } = useAsync(() => call("campaign_list"), []);
   const [campaign, setCampaign] = useState(0);
@@ -18,35 +20,35 @@ export default function Jobs() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Jobs"
-        subtitle="Unidades de trabalho (arquivos de spray) por campanha"
-        actions={<Button size="sm" variant="outline" onClick={reload}><RefreshCw className="h-4 w-4" /> Atualizar</Button>}
+        title={t("jobs.title")}
+        subtitle={t("jobs.subtitle")}
+        actions={<Button size="sm" variant="outline" onClick={reload}><RefreshCw className="h-4 w-4" /> {t("common.refresh")}</Button>}
       />
       <select
         className="h-10 w-full max-w-md rounded-md border border-input bg-background px-3 text-sm"
         value={campaign}
         onChange={(e) => setCampaign(e.target.value)}
       >
-        <option value={0}>Selecione uma campanha…</option>
+        <option value={0}>{t("jobs.selectCampaign")}</option>
         {(campaigns || []).map((c) => <option key={c.GUID} value={c.ID}>{c.Name}</option>)}
       </select>
 
       {!campaign ? null : loading ? <Spinner /> : (
         <Table
           rowKey={(j) => j.ID}
-          empty="Nenhum job nesta campanha."
+          empty={t("jobs.empty")}
           columns={[
             { key: "idx", header: "#", render: (j) => j.Index + 1 },
-            { key: "file", header: "Arquivo", render: (j) => j.TargetFile },
-            { key: "status", header: "Status", render: (j) => <Badge status={j.Status} /> },
-            { key: "attempt", header: "Tentativa", render: (j) => j.Attempt },
-            { key: "ip", header: "IP origem", render: (j) => j.SrcIP || "—" },
-            { key: "tor", header: "Tor", render: (j) => (j.IsTorIP ? "sim" : "—") },
-            { key: "instance", header: "Instância", render: (j) => (j.InstanceID ? j.InstanceID.slice(0, 8) : "—") },
+            { key: "file", header: t("jobs.file"), render: (j) => j.TargetFile },
+            { key: "status", header: t("common.status"), render: (j) => <Badge status={j.Status} /> },
+            { key: "attempt", header: t("jobs.attempt"), render: (j) => j.Attempt },
+            { key: "ip", header: t("jobs.srcIp"), render: (j) => j.SrcIP || "—" },
+            { key: "tor", header: "Tor", render: (j) => (j.IsTorIP ? t("common.yes") : "—") },
+            { key: "instance", header: t("jobs.instance"), render: (j) => (j.InstanceID ? j.InstanceID.slice(0, 8) : "—") },
             {
               key: "act", header: "", render: (j) =>
                 (j.Status === "failed" || j.Status === "cancelled") ? (
-                  <button className="text-primary hover:underline" onClick={() => retry(j.ID)} title="Reenfileirar"><RotateCcw className="h-4 w-4" /></button>
+                  <button className="text-primary hover:underline" onClick={() => retry(j.ID)} title={t("jobs.retry")}><RotateCcw className="h-4 w-4" /></button>
                 ) : null,
             },
           ]}
