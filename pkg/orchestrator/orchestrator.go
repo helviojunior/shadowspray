@@ -110,17 +110,28 @@ func (o *Orchestrator) RunCampaign(ctx context.Context, campaignID int64) error 
 	wg.Add(1)
 	go func() { defer wg.Done(); o.watchdog(wctx, camp) }()
 
-	// One worker per host slot.
+	// Concurrency: `pool.Simultaneous` worker slots per host, but the total number
+	// of containers running at once is globally capped by the General-config
+	// "simultaneous processors" (SettingMaxDockers) via a shared semaphore.
 	slots := pool.Simultaneous
 	if slots <= 0 {
 		slots = 1
 	}
+	maxDockers := o.store.SettingInt(spraydb.SettingMaxDockers, 5)
+	if maxDockers < 1 {
+		maxDockers = 1
+	}
+	sem := make(chan struct{}, maxDockers)
+	log.Info("campaign concurrency", "id", campaignID, "slots_per_host", slots, "hosts", len(hosts), "global_max", maxDockers)
+	o.campaignLog(campaignID, fmt.Sprintf(
+		"[orchestrator] concurrência: %d slot(s)/host × %d host(s), teto global %d container(s); %d job(s) na fila (cada job = 1 container)\n",
+		slots, len(hosts), maxDockers, camp.TotalJobs))
 	for _, h := range hosts {
 		for i := 0; i < slots; i++ {
 			wg.Add(1)
 			go func(host *spraydb.DockerHost, slot int) {
 				defer wg.Done()
-				o.worker(wctx, camp, pool, host, slot)
+				o.worker(wctx, camp, pool, host, slot, sem)
 			}(h, i)
 		}
 	}
@@ -161,7 +172,7 @@ func itoa(n int) string { return fmt.Sprintf("%d", n) }
 
 // worker claims and processes jobs for one host slot until the queue is fully
 // drained (no pending AND no running jobs remain).
-func (o *Orchestrator) worker(ctx context.Context, camp *spraydb.Campaign, pool *spraydb.SprayPool, host *spraydb.DockerHost, slot int) {
+func (o *Orchestrator) worker(ctx context.Context, camp *spraydb.Campaign, pool *spraydb.SprayPool, host *spraydb.DockerHost, slot int, sem chan struct{}) {
 	for {
 		if ctx.Err() != nil || o.paused(camp.ID) {
 			return
@@ -182,13 +193,13 @@ func (o *Orchestrator) worker(ctx context.Context, camp *spraydb.Campaign, pool 
 			}
 			continue
 		}
-		o.process(ctx, camp, pool, host, job)
+		o.process(ctx, camp, pool, host, job, sem)
 	}
 }
 
 // process runs one job: plan -> run (with live logs + heartbeat) -> parse ->
 // persist / retry.
-func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool *spraydb.SprayPool, host *spraydb.DockerHost, job *spraydb.Job) {
+func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool *spraydb.SprayPool, host *spraydb.DockerHost, job *spraydb.Job, sem chan struct{}) {
 	instanceID := uuid.NewString()
 	_ = o.store.SetJobInstance(job.ID, instanceID)
 	o.sys(job, camp.ID, instanceID, fmt.Sprintf("[job %d] starting on host %q (instance %s, attempt %d)\n", job.ID, host.Name, instanceID, job.Attempt))
@@ -220,6 +231,18 @@ func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool
 	if err != nil {
 		o.fail(job, camp, instanceID, "plan: "+err.Error())
 		return
+	}
+
+	// Global concurrency gate: never run more containers at once than the
+	// configured "simultaneous processors". Blocks here when all slots are busy.
+	if sem != nil {
+		select {
+		case sem <- struct{}{}:
+			defer func() { <-sem }()
+		case <-ctx.Done():
+			o.retryOrFail(job, camp, instanceID, "cancelled while waiting for a run slot")
+			return
+		}
 	}
 
 	// Heartbeat while running.
@@ -404,7 +427,12 @@ func (o *Orchestrator) resolvePool(camp *spraydb.Campaign) *spraydb.SprayPool {
 			return p
 		}
 	}
-	return &spraydb.SprayPool{Simultaneous: 3, UseTor: camp.Profile == spraydb.ProfileFull}
+	// No explicit pool: default concurrency to the configured "simultaneous
+	// processors" so a plain campaign honours the General config.
+	return &spraydb.SprayPool{
+		Simultaneous: o.store.SettingInt(spraydb.SettingMaxDockers, 5),
+		UseTor:       camp.Profile == spraydb.ProfileFull,
+	}
 }
 
 // selectHosts returns the enabled hosts, filtered by the pool include/exclude
