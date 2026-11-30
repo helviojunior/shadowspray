@@ -1,10 +1,10 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Plus, Activity, Trash2, Hammer, Boxes } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
+import { useDialog } from "contexts/DialogContext";
 import { PageHeader, Table, Badge, Spinner, useAsync } from "components/common";
 import { Button } from "components/ui/button";
-import { Input } from "components/ui/input";
-import { Label } from "components/ui/label";
 import { Modal } from "components/ui/modal";
 
 function human(n) {
@@ -16,33 +16,31 @@ function human(n) {
 
 export default function Hosts() {
   const call = useCall();
+  const { confirm } = useDialog();
   const { data, loading, reload } = useAsync(() => call("host_list"), []);
-  const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ host_name: "", kind: "remote", endpoint: "", tls_ca: "", tls_cert: "", tls_key: "", enabled: true });
-  const [busy, setBusy] = useState(false);
-  const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
 
-  // build & images modals
+  // build & images modals (not forms: a confirmation and a view)
   const [buildHost, setBuildHost] = useState(null);
   const [removeOld, setRemoveOld] = useState(true);
   const [imagesHost, setImagesHost] = useState(null);
   const [images, setImages] = useState(null);
 
-  const create = async () => {
-    setBusy(true);
-    try { await call("host_create", f); setOpen(false); setF({ host_name: "", kind: "remote", endpoint: "", tls_ca: "", tls_cert: "", tls_key: "", enabled: true }); reload(); }
-    finally { setBusy(false); }
-  };
   const check = async (guid) => { await call("host_check", { guid }); setTimeout(reload, 1500); };
-  const del = async (guid) => { await call("host_delete", { guid }); reload(); };
-
+  const del = async (h) => {
+    if (await confirm({ title: `Remover o host “${h.Name}”?`, variant: "danger" })) {
+      await call("host_delete", { guid: h.GUID });
+      reload();
+    }
+  };
   const openImages = async (host) => {
     setImagesHost(host); setImages(null);
     try { setImages(await call("host_images", { guid: host.GUID })); } catch { setImages([]); }
   };
   const delImage = async (ref) => {
-    await call("host_remove_image", { guid: imagesHost.GUID, image: ref });
-    openImages(imagesHost);
+    if (await confirm({ title: `Remover a imagem ${ref}?`, variant: "danger" })) {
+      await call("host_remove_image", { guid: imagesHost.GUID, image: ref });
+      openImages(imagesHost);
+    }
   };
   const doBuild = async () => {
     await call("host_build", { guid: buildHost.GUID, remove_old: removeOld });
@@ -55,7 +53,7 @@ export default function Hosts() {
       <PageHeader
         title="Docker"
         subtitle="Hosts Docker, build das imagens versionadas (shadowspray/*:versão) e limpeza"
-        actions={<Button size="sm" onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> Adicionar host</Button>}
+        actions={<Link to="/hosts/new"><Button size="sm"><Plus className="h-4 w-4" /> Adicionar host</Button></Link>}
       />
       {loading ? <Spinner /> : (
         <Table
@@ -75,7 +73,7 @@ export default function Hosts() {
                   <button className="text-blue-500 hover:underline" onClick={() => check(h.GUID)} title="Checar"><Activity className="h-4 w-4" /></button>
                   <button className="text-amber-500 hover:underline" onClick={() => { setBuildHost(h); setRemoveOld(true); }} title="Build imagem"><Hammer className="h-4 w-4" /></button>
                   <button className="text-cyan-500 hover:underline" onClick={() => openImages(h)} title="Imagens"><Boxes className="h-4 w-4" /></button>
-                  <button className="text-red-500 hover:underline" onClick={() => del(h.GUID)} title="Remover"><Trash2 className="h-4 w-4" /></button>
+                  <button className="text-red-500 hover:underline" onClick={() => del(h)} title="Remover"><Trash2 className="h-4 w-4" /></button>
                 </div>
               ),
             },
@@ -84,34 +82,7 @@ export default function Hosts() {
         />
       )}
 
-      {/* create host */}
-      <Modal open={open} onClose={() => setOpen(false)} title="Adicionar Docker host" size="lg">
-        <div className="space-y-3 text-left">
-          <div className="space-y-1.5"><Label>Nome</Label><Input value={f.host_name} onChange={(e) => set("host_name", e.target.value)} /></div>
-          <div className="space-y-1.5">
-            <Label>Tipo</Label>
-            <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={f.kind} onChange={(e) => set("kind", e.target.value)}>
-              <option value="local">Local (socket / DOCKER_HOST)</option>
-              <option value="remote">Remoto (tcp/http)</option>
-            </select>
-          </div>
-          <div className="space-y-1.5"><Label>Endpoint</Label><Input value={f.endpoint} onChange={(e) => set("endpoint", e.target.value)} placeholder={f.kind === "local" ? "(em branco = socket/DOCKER_HOST)" : "tcp://10.0.0.5:2376"} /></div>
-          {f.kind === "remote" && (
-            <div className="grid gap-2">
-              <textarea className="h-20 w-full rounded-md border border-input bg-background p-2 font-mono text-xs" placeholder="TLS CA (PEM, opcional)" value={f.tls_ca} onChange={(e) => set("tls_ca", e.target.value)} />
-              <textarea className="h-20 w-full rounded-md border border-input bg-background p-2 font-mono text-xs" placeholder="TLS cert (PEM, opcional)" value={f.tls_cert} onChange={(e) => set("tls_cert", e.target.value)} />
-              <textarea className="h-20 w-full rounded-md border border-input bg-background p-2 font-mono text-xs" placeholder="TLS key (PEM, opcional)" value={f.tls_key} onChange={(e) => set("tls_key", e.target.value)} />
-            </div>
-          )}
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.enabled} onChange={(e) => set("enabled", e.target.checked)} /> Habilitado</label>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
-            <Button loading={busy} onClick={create}>Adicionar</Button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* build image */}
+      {/* build (confirmation) */}
       <Modal open={!!buildHost} onClose={() => setBuildHost(null)} title="Build da imagem" size="md">
         <div className="space-y-3 text-left text-sm">
           <p>Buildar a imagem do sprayer (<code>shadowspray/trevorspray:&lt;versão&gt;</code>) no host <b>{buildHost?.Name}</b>. O build roda em background.</p>
@@ -123,7 +94,7 @@ export default function Hosts() {
         </div>
       </Modal>
 
-      {/* images */}
+      {/* images (view) */}
       <Modal open={!!imagesHost} onClose={() => setImagesHost(null)} title={`Imagens — ${imagesHost?.Name || ""}`} size="xl">
         <div className="text-left">
           {images === null ? <Spinner /> : images.length === 0 ? (

@@ -19,10 +19,14 @@ import Attempts from "pages/Attempts";
 import Tenants from "pages/Tenants";
 import Utilization from "pages/Utilization";
 import Wordlists from "pages/Wordlists";
+import WordlistNew from "pages/WordlistNew";
 import Hosts from "pages/Hosts";
+import HostNew from "pages/HostNew";
 import Pools from "pages/Pools";
+import PoolNew from "pages/PoolNew";
 import Audit from "pages/Audit";
 import Webhooks from "pages/Webhooks";
+import WebhookNew from "pages/WebhookNew";
 import SettingsPage from "pages/Settings";
 
 const THEME_KEY = "shadowspray.theme";
@@ -89,10 +93,14 @@ const router = createBrowserRouter([
           { path: "/tenants", element: <Tenants /> },
           { path: "/utilization", element: <Utilization /> },
           { path: "/resources/wordlists", element: <Wordlists /> },
+          { path: "/resources/wordlists/new", element: <WordlistNew /> },
           { path: "/hosts", element: <Hosts /> },
+          { path: "/hosts/new", element: <HostNew /> },
           { path: "/pools", element: <Pools /> },
+          { path: "/pools/new", element: <PoolNew /> },
           { path: "/audit", element: <Audit /> },
           { path: "/webhooks", element: <Webhooks /> },
+          { path: "/webhooks/new", element: <WebhookNew /> },
           { path: "/settings", element: <SettingsPage /> },
           { path: "/account", element: <Account /> },
         ],

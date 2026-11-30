@@ -1,0 +1,56 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useCall } from "lib/ss";
+import { PageHeader } from "components/common";
+import { Button } from "components/ui/button";
+import { Input } from "components/ui/input";
+import { Label } from "components/ui/label";
+
+export default function HostNew() {
+  const call = useCall();
+  const navigate = useNavigate();
+  const [f, setF] = useState({ host_name: "", kind: "remote", endpoint: "", tls_ca: "", tls_cert: "", tls_key: "", enabled: true });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true); setErr("");
+    try { await call("host_create", f); navigate("/hosts"); }
+    catch (e2) { setErr(e2.message || "Falha"); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Novo Docker host" subtitle="Local (socket/DOCKER_HOST) ou remoto (tcp/http + mTLS)" />
+      <form onSubmit={submit} className="space-y-5">
+        {err && <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-500">{err}</div>}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5"><Label>Nome</Label><Input value={f.host_name} onChange={(e) => set("host_name", e.target.value)} required /></div>
+          <div className="space-y-1.5">
+            <Label>Tipo</Label>
+            <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={f.kind} onChange={(e) => set("kind", e.target.value)}>
+              <option value="local">Local (socket / DOCKER_HOST)</option>
+              <option value="remote">Remoto (tcp/http)</option>
+            </select>
+          </div>
+          <div className="space-y-1.5 sm:col-span-2"><Label>Endpoint</Label><Input value={f.endpoint} onChange={(e) => set("endpoint", e.target.value)} placeholder={f.kind === "local" ? "(em branco = socket/DOCKER_HOST)" : "tcp://10.0.0.5:2376"} /></div>
+        </div>
+        {f.kind === "remote" && (
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="space-y-1.5"><Label>TLS CA (PEM)</Label><textarea className="h-28 w-full rounded-md border border-input bg-background p-2 font-mono text-xs" value={f.tls_ca} onChange={(e) => set("tls_ca", e.target.value)} /></div>
+            <div className="space-y-1.5"><Label>TLS cert (PEM)</Label><textarea className="h-28 w-full rounded-md border border-input bg-background p-2 font-mono text-xs" value={f.tls_cert} onChange={(e) => set("tls_cert", e.target.value)} /></div>
+            <div className="space-y-1.5"><Label>TLS key (PEM)</Label><textarea className="h-28 w-full rounded-md border border-input bg-background p-2 font-mono text-xs" value={f.tls_key} onChange={(e) => set("tls_key", e.target.value)} /></div>
+          </div>
+        )}
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.enabled} onChange={(e) => set("enabled", e.target.checked)} /> Habilitado</label>
+        <div className="flex gap-2">
+          <Button type="submit" loading={busy}>Adicionar host</Button>
+          <Button type="button" variant="outline" onClick={() => navigate("/hosts")}>Cancelar</Button>
+        </div>
+      </form>
+    </div>
+  );
+}

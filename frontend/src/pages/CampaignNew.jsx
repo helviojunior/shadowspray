@@ -54,7 +54,7 @@ export default function CampaignNew() {
   return (
     <div className="space-y-6">
       <PageHeader title="Nova campanha" subtitle="Configure os alvos e a estratégia de execução" />
-      <form onSubmit={submit} className="max-w-3xl space-y-5">
+      <form onSubmit={submit} className="space-y-5">
         {err && <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-500">{err}</div>}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">

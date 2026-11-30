@@ -42,7 +42,7 @@ export default function SettingsPage() {
   if (!v) return <Spinner />;
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className="space-y-6">
       <PageHeader
         title="Configurações Gerais"
         subtitle="Parâmetros de execução e proteção contra lockout"

@@ -354,7 +354,10 @@ Portar o shell e o visual do shadowindex, **trocando a camada de transporte**
         selecionado** da sidebar. Aceita **URL externa** OU **upload** (upload
         tem precedência); mudanças de URL/cor/alinhamento aplicadas no "Salvar",
         uploads aplicados na hora
-- [x] Respeitar convenções do shadowindex (largura/margens: `<main>` já aplica
+- [x] Layout **idêntico ao shadowindex**: header (logo w-52) + sidebar colapsável
+      (w-52/w-16) com accordion + flyout; main p-6; **toda tela 100% da largura**;
+      **formulários em páginas** (não modais); **confirmações em modal próprio**
+      (`useDialog`)
       `p-6`; raiz de página = `space-y-6`, sem `p-6`/`w-full`/container próprio)
 - [ ] **Branding server-side**: como o front é embarcado/servido da RAM, os
       arquivos enviados (logo/favicon) ficam em `<data-dir>/branding` e são
