@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { useApi } from "contexts/AuthContext";
+import { dateLocale } from "i18n";
 
 // useCall(): returns call(action, payload) bound to the encrypted session, with
 // session-loss handling (via useApi). Every ShadowSpray page talks to the
@@ -45,5 +46,5 @@ export function fmtDate(epochOrIso) {
   if (!epochOrIso) return "—";
   const d = typeof epochOrIso === "number" ? new Date(epochOrIso * 1000) : new Date(epochOrIso);
   if (isNaN(d.getTime())) return "—";
-  return d.toLocaleString();
+  return d.toLocaleString(dateLocale());
 }

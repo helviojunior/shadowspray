@@ -74,13 +74,25 @@ function initialLanguage() {
   return detectBrowserLanguage();
 }
 
+// Active language mirror for non-React consumers (e.g. date formatting). Kept in
+// sync with the provider so dates render in the user's selected locale.
+let activeLang = FALLBACK;
+try { activeLang = initialLanguage(); } catch { /* ssr/no storage */ }
+
+// BCP-47 locale for the active app language, used to format dates/numbers.
+export function dateLocale() {
+  return activeLang === "pt-br" ? "pt-BR" : "en-US";
+}
+
 const I18nContext = createContext(null);
 
 export function I18nProvider({ children }) {
   const [lang, setLang] = useState(initialLanguage);
+  activeLang = lang;
 
   const setLanguage = useCallback((value) => {
     const next = normalize(value) || FALLBACK;
+    activeLang = next;
     setLang(next);
     try {
       localStorage.setItem(STORAGE_KEY, next);
