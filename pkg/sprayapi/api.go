@@ -657,11 +657,16 @@ func (a *API) createCampaign(p *req) (any, error) {
 		}
 	}
 
-	blocks, st, err := prepare.Generate(prepare.Input{
+	in := prepare.Input{
 		Users: users, Passwords: passwords, Creds: creds, Domain: p.Domain,
 		MinLines: camp.MinLines, MaxLines: camp.MaxLines, LineFmt: camp.LineFmt,
 		UsersOnly: camp.Mode == spraydb.ModeUserEnum,
-	}, a.Store.ShouldSkipCombo, nil)
+	}
+	if in.UsersOnly {
+		// Skip users already confirmed existent/non-existent by a prior enum.
+		in.SkipUser = a.Store.HasEnumVerdict
+	}
+	blocks, st, err := prepare.Generate(in, a.Store.ShouldSkipCombo, nil)
 	if err != nil {
 		return nil, badReq(err.Error())
 	}

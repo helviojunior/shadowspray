@@ -8,9 +8,30 @@ import (
 
 // Status strings produced by the sprayer / enum that the dedup rules key on.
 const (
+	StatusUserExist    = "User exists"
 	StatusUserNotExist = "User does not exist"
 	StatusLocked       = "Account appears to be locked."
 )
+
+// HasEnumVerdict reports whether an e-mail already has a user-enumeration verdict
+// (exists or does not exist) from a prior run, so it can be skipped when
+// enumerating again. email is "user@domain".
+func (s *Store) HasEnumVerdict(email string) (bool, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	at := strings.LastIndexByte(email, '@')
+	if at <= 0 {
+		return false, nil
+	}
+	username, domain := email[:at], email[at+1:]
+	var one int
+	err := s.db.QueryRow(`SELECT 1 FROM tried_logins
+		WHERE domain=? AND username=? AND status IN (?,?) LIMIT 1`,
+		domain, username, StatusUserExist, StatusUserNotExist).Scan(&one)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	return err == nil, err
+}
 
 // InsertCredential stores a found credential, de-duplicated on
 // (campaign, domain, username, password, ip). NULLs are normalised to ” so the

@@ -32,6 +32,9 @@ type Input struct {
 	// UsersOnly produces username/e-mail blocks with no password dimension
 	// (user enumeration): one e-mail per line, no combinations required.
 	UsersOnly bool
+	// SkipUser (UsersOnly mode) drops e-mails that already have an enumeration
+	// verdict from a prior run, so they are not re-tested.
+	SkipUser func(email string) (bool, error)
 }
 
 // Block is a generated spray file: a slice of lines that becomes one job.
@@ -201,6 +204,16 @@ func Generate(in Input, skip SkipFunc, rnd *rand.Rand) ([]Block, Stats, error) {
 
 	if in.UsersOnly {
 		for _, email := range emails {
+			if in.SkipUser != nil {
+				skip, err := in.SkipUser(email)
+				if err != nil {
+					return nil, st, err
+				}
+				if skip {
+					st.Skipped++
+					continue
+				}
+			}
 			if err := add(email, ""); err != nil {
 				return nil, st, err
 			}
