@@ -157,6 +157,23 @@ CREATE TABLE IF NOT EXISTS app_settings (
 	updated_at INTEGER NOT NULL
 );
 
+-- Outbound webhooks fired when a credential is found. recipients and headers
+-- are JSON; headers may carry a per-header "secret" flag (masked in the UI).
+CREATE TABLE IF NOT EXISTS webhooks (
+	id            INTEGER PRIMARY KEY AUTOINCREMENT,
+	guid          TEXT    NOT NULL UNIQUE,
+	name          TEXT    NOT NULL,
+	enabled       INTEGER NOT NULL DEFAULT 1,
+	event         TEXT    NOT NULL DEFAULT 'credential_found',
+	url           TEXT    NOT NULL,
+	method        TEXT    NOT NULL DEFAULT 'POST',
+	content_type  TEXT    NOT NULL DEFAULT 'application/json',
+	body_template TEXT,
+	recipients    TEXT,
+	headers       TEXT,
+	created_at    INTEGER NOT NULL
+);
+
 -- Outbound HTTP audit trail. Rows are captured INSIDE the sprayer container by a
 -- requests/httpx shim into a per-container SQLite, then merged here on job sync.
 -- instance_id ties every row to the ephemeral Docker instance that made it, so

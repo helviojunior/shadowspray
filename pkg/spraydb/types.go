@@ -159,6 +159,30 @@ type DockerHost struct {
 	CreatedAt  time.Time
 }
 
+// WebhookHeader is a custom header on a webhook. When Secret is true the value
+// is masked in the UI (never re-shown) and only sent on the request.
+type WebhookHeader struct {
+	Key    string `json:"key"`
+	Value  string `json:"value"`
+	Secret bool   `json:"secret"`
+}
+
+// Webhook alerts an external system when a credential is found.
+type Webhook struct {
+	ID           int64
+	GUID         string
+	Name         string
+	Enabled      bool
+	Event        string // e.g. "credential_found"
+	URL          string
+	Method       string
+	ContentType  string // application/json | application/x-www-form-urlencoded | custom
+	BodyTemplate string // with {username},{password},{domain},{ip},{campaign},{instance},{recipient}
+	Recipients   []string
+	Headers      []WebhookHeader
+	CreatedAt    time.Time
+}
+
 // ExternalCall is one outbound HTTP request/response captured inside a sprayer
 // container (by the requests/httpx shim) and merged into the local audit trail.
 // Secrets are pre-masked by the container. InstanceID identifies the ephemeral

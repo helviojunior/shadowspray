@@ -367,13 +367,15 @@ uma credencial válida.
          reexibido) e só é enviado no request
   6. [ ] **Teste de envio** (botão na UI) com dados de exemplo e retorno do
          status/resposta
-- [ ] Engine de disparo: no `persist()` do orquestrador, ao inserir credencial
-      válida, renderiza o template por destinatário e faz a requisição
-- [ ] Toda chamada de webhook entra na **trilha de auditoria** (`external_calls`)
-- [ ] Headers/segredos só em settings (nunca em CLI); enable/disable por webhook
-- [ ] Compatível com o uso legado (Discord `payload_json`, "Attendant"-like) via
-      template custom
-- [ ] Resumo final da campanha (exec_info + valid_logins) opcional por webhook
+- [x] Engine de disparo (`pkg/webhook`): no `persist()` do orquestrador (hook
+      `Notifier`), ao inserir credencial válida renderiza o template por
+      destinatário e faz a requisição (json/form/custom)
+- [x] Toda chamada de webhook entra na **trilha de auditoria** (`external_calls`,
+      provider `webhook`) com headers secret **mascarados**
+- [x] Headers com flag `secret` (mascarados na UI via `webhook_list`);
+      enable/disable por webhook; CRUD + **teste de envio** (`webhook_test`)
+- [x] Compatível com uso legado (Discord `payload_json`, "Attendant") via custom
+- [ ] Resumo final da campanha (exec_info + valid_logins) opcional por webhook (Fase 6)
 
 ---
 

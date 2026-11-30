@@ -39,17 +39,26 @@ func DefaultConfig() Config {
 	}
 }
 
+// Notifier is told when a credential is found (wired to the webhook engine).
+type Notifier interface {
+	CredentialFound(c sprayer.Credential, campaign *spraydb.Campaign)
+}
+
 // Orchestrator drives campaigns.
 type Orchestrator struct {
-	store  *spraydb.Store
-	runner Runner
-	cfg    Config
+	store    *spraydb.Store
+	runner   Runner
+	cfg      Config
+	notifier Notifier
 }
 
 // New creates an Orchestrator.
 func New(store *spraydb.Store, runner Runner, cfg Config) *Orchestrator {
 	return &Orchestrator{store: store, runner: runner, cfg: cfg}
 }
+
+// SetNotifier wires a credential notifier (optional).
+func (o *Orchestrator) SetNotifier(n Notifier) { o.notifier = n }
 
 // RunCampaign runs a campaign to completion (blocking). It selects the enabled
 // hosts for the campaign's pool, starts the worker slots and a watchdog, and
@@ -209,6 +218,9 @@ func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool
 func (o *Orchestrator) persist(camp *spraydb.Campaign, out *sprayer.Outcome) {
 	for _, c := range out.Valid {
 		_ = o.store.InsertCredential(&spraydb.Credential{CampaignID: camp.ID, Domain: c.Domain, Username: c.Username, Password: c.Password, IP: c.IP})
+		if o.notifier != nil {
+			o.notifier.CredentialFound(c, camp)
+		}
 	}
 	for _, tr := range out.Tried {
 		_ = o.store.InsertTriedLogin(&spraydb.TriedLogin{CampaignID: camp.ID, Domain: tr.Domain, Username: tr.Username, Password: tr.Password, IP: tr.IP, Status: tr.Status})

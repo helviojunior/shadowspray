@@ -26,6 +26,7 @@ import (
 	"github.com/helviojunior/shadowspray/pkg/sprayapi"
 	"github.com/helviojunior/shadowspray/pkg/spraydb"
 	"github.com/helviojunior/shadowspray/pkg/tlsutil"
+	"github.com/helviojunior/shadowspray/pkg/webhook"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
@@ -154,6 +155,8 @@ func runWeb(cmd *cobra.Command, args []string) error {
 	runner := orchestrator.NewDockerRunner()
 	defer runner.Close()
 	orch := orchestrator.New(sdb, runner, orchestrator.DefaultConfig())
+	wh := webhook.New(sdb)
+	orch.SetNotifier(wh) // fire webhooks when a credential is found
 	mgr := newCampaignManager(ctx, orch)
 
 	dispatcher := &sprayapi.API{
@@ -168,6 +171,11 @@ func runWeb(cmd *cobra.Command, args []string) error {
 				return
 			}
 			_ = hostmgr.Check(ctx, sdb, h, true)
+		},
+		TestWebhook: func(w *spraydb.Webhook) any {
+			tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			return wh.Fire(tctx, w, webhook.SampleVars())
 		},
 	}
 

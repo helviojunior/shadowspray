@@ -27,6 +27,18 @@ type API struct {
 	CancelCampaign func(campaignID int64)
 	// CheckHost triggers a host health check (wired to hostmgr).
 	CheckHost func(guid string)
+	// TestWebhook sends a sample event through a webhook and returns the result
+	// (wired to the webhook engine).
+	TestWebhook func(w *spraydb.Webhook) any
+}
+
+// maskWebhook blanks secret header values before returning a webhook to the UI.
+func maskWebhook(w *spraydb.Webhook) {
+	for i := range w.Headers {
+		if w.Headers[i].Secret {
+			w.Headers[i].Value = ""
+		}
+	}
 }
 
 // req is the union of accepted request fields (per-action subset used).
@@ -80,6 +92,15 @@ type req struct {
 	Proxy        string `json:"proxy"`
 	IncludeHosts string `json:"include_hosts"`
 	ExcludeHosts string `json:"exclude_hosts"`
+
+	// webhook create/test (Method is shared with the sprayer-method field above)
+	WebhookName  string                  `json:"webhook_name"`
+	Event        string                  `json:"event"`
+	URL          string                  `json:"url"`
+	ContentType  string                  `json:"content_type"`
+	BodyTemplate string                  `json:"body_template"`
+	Recipients   []string                `json:"recipients"`
+	Headers      []spraydb.WebhookHeader `json:"headers"`
 }
 
 func badReq(msg string) *api.Error   { return &api.Error{Msg: msg, Status: 400} }
@@ -184,6 +205,42 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		return pool, nil
 	case "pool_delete":
 		return map[string]any{"ok": true}, a.Store.DeleteSprayPool(p.GUID)
+
+	// --- webhooks ---
+	case "webhook_list":
+		hooks, err := a.Store.ListWebhooks()
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range hooks {
+			maskWebhook(w)
+		}
+		return hooks, nil
+	case "webhook_create":
+		w := &spraydb.Webhook{
+			Name: p.WebhookName, Enabled: p.Enabled, Event: p.Event, URL: p.URL,
+			Method: p.Method, ContentType: p.ContentType, BodyTemplate: p.BodyTemplate,
+			Recipients: p.Recipients, Headers: p.Headers,
+		}
+		if w.Name == "" || w.URL == "" {
+			return nil, badReq("webhook name and url are required")
+		}
+		if err := a.Store.CreateWebhook(w); err != nil {
+			return nil, err
+		}
+		maskWebhook(w)
+		return w, nil
+	case "webhook_delete":
+		return map[string]any{"ok": true}, a.Store.DeleteWebhook(p.GUID)
+	case "webhook_test":
+		if a.TestWebhook == nil {
+			return nil, badReq("webhook testing not available")
+		}
+		w, err := a.Store.GetWebhookByGUID(p.GUID)
+		if err != nil {
+			return nil, notFound("webhook not found")
+		}
+		return a.TestWebhook(w), nil
 
 	// --- settings ---
 	case "settings_get":
