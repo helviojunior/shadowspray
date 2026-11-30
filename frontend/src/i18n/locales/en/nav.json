@@ -1,0 +1,23 @@
+{
+  "dashboard": "Dashboard",
+  "clients": "Clients",
+  "operation": "Operation",
+  "campaigns": "Campaigns",
+  "jobs": "Jobs",
+  "console": "Console",
+  "results": "Results",
+  "credentials": "Credentials",
+  "attempts": "Attempts",
+  "tenants": "O365 Tenant",
+  "utilization": "Utilization",
+  "resources": "Resources",
+  "wordlists": "Wordlists",
+  "config": "Configuration",
+  "docker": "Docker",
+  "pools": "Spray Pools",
+  "webhooks": "Webhooks",
+  "settings": "General",
+  "audit": "Auditing",
+  "externalCalls": "External calls",
+  "signOut": "Sign out"
+}

@@ -1,6 +1,38 @@
 import { createContext, useContext, useState, useCallback, useEffect } from "react";
 import { LOCALES } from "./locales";
 
+// Per-page translation namespaces live in ./locales/<lng>/<ns>.json and are
+// loaded automatically (Vite import.meta.glob). A file locales/en/campaigns.json
+// with { "title": "Campaigns" } contributes the flat key "campaigns.title".
+// Nested objects are flattened with dots. These are merged ON TOP of the base
+// LOCALES map (which still holds the shared login/account/common keys), so new
+// pages can add their own namespace file without touching a shared catalog.
+const NS_MODULES = import.meta.glob("./locales/*/*.json", { eager: true });
+
+function flattenInto(obj, prefix, out) {
+  for (const [k, v] of Object.entries(obj)) {
+    const key = prefix ? `${prefix}.${k}` : k;
+    if (v && typeof v === "object" && !Array.isArray(v)) flattenInto(v, key, out);
+    else out[key] = v;
+  }
+  return out;
+}
+
+function buildCatalogs() {
+  const cat = {};
+  for (const lng of Object.keys(LOCALES)) cat[lng] = { ...LOCALES[lng] };
+  for (const [path, mod] of Object.entries(NS_MODULES)) {
+    const m = path.match(/\/locales\/([^/]+)\/([^/]+)\.json$/);
+    if (!m) continue;
+    const [, lng, ns] = m;
+    if (!cat[lng]) cat[lng] = {};
+    flattenInto(mod.default || mod, ns, cat[lng]);
+  }
+  return cat;
+}
+
+const CATALOGS = buildCatalogs();
+
 export const SUPPORTED = ["en", "pt-br"];
 export const FALLBACK = "en";
 const STORAGE_KEY = "shadowspray.lang";
@@ -63,8 +95,8 @@ export function I18nProvider({ children }) {
 
   const t = useCallback(
     (key, fallbackText) => {
-      const table = LOCALES[lang] || LOCALES[FALLBACK];
-      return table[key] ?? LOCALES[FALLBACK][key] ?? fallbackText ?? key;
+      const table = CATALOGS[lang] || CATALOGS[FALLBACK];
+      return table[key] ?? CATALOGS[FALLBACK][key] ?? fallbackText ?? key;
     },
     [lang]
   );

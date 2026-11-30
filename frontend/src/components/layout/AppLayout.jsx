@@ -15,32 +15,33 @@ const APP_VERSION = "dev";
 const APP_OWNER = "M4v3r1ck";
 const APP_YEAR = 2026;
 
-// Multi-level menu (accordion groups), same shape as shadowindex.
+// Multi-level menu (accordion groups), same shape as shadowindex. Labels are
+// resolved through i18n via labelKey (nav.*).
 const menuStructure = [
-  { id: "dashboard", path: "/", icon: LayoutDashboard, label: "Dashboard", children: null },
-  { id: "clients", path: "/clients", icon: Building2, label: "Clientes", children: null },
-  { id: "operacao", icon: Rocket, label: "Operação", children: [
-    { id: "campaigns", path: "/campaigns", label: "Campanhas" },
-    { id: "jobs", path: "/jobs", label: "Jobs" },
-    { id: "console", path: "/console", label: "Console" },
+  { id: "dashboard", path: "/", icon: LayoutDashboard, labelKey: "nav.dashboard", children: null },
+  { id: "clients", path: "/clients", icon: Building2, labelKey: "nav.clients", children: null },
+  { id: "operacao", icon: Rocket, labelKey: "nav.operation", children: [
+    { id: "campaigns", path: "/campaigns", labelKey: "nav.campaigns" },
+    { id: "jobs", path: "/jobs", labelKey: "nav.jobs" },
+    { id: "console", path: "/console", labelKey: "nav.console" },
   ]},
-  { id: "resultados", icon: KeyRound, label: "Resultados", children: [
-    { id: "credentials", path: "/credentials", label: "Credenciais" },
-    { id: "attempts", path: "/attempts", label: "Tentativas" },
-    { id: "tenants", path: "/tenants", label: "Tenant O365" },
-    { id: "utilization", path: "/utilization", label: "Utilização" },
+  { id: "resultados", icon: KeyRound, labelKey: "nav.results", children: [
+    { id: "credentials", path: "/credentials", labelKey: "nav.credentials" },
+    { id: "attempts", path: "/attempts", labelKey: "nav.attempts" },
+    { id: "tenants", path: "/tenants", labelKey: "nav.tenants" },
+    { id: "utilization", path: "/utilization", labelKey: "nav.utilization" },
   ]},
-  { id: "recursos", icon: FileText, label: "Recursos", children: [
-    { id: "wordlists", path: "/resources/wordlists", label: "Wordlists" },
+  { id: "recursos", icon: FileText, labelKey: "nav.resources", children: [
+    { id: "wordlists", path: "/resources/wordlists", labelKey: "nav.wordlists" },
   ]},
-  { id: "config", icon: Settings, label: "Configuração", children: [
-    { id: "docker", path: "/hosts", label: "Docker" },
-    { id: "pools", path: "/pools", label: "Spray Pools" },
-    { id: "webhooks", path: "/webhooks", label: "Webhooks" },
-    { id: "settings", path: "/settings", label: "Geral" },
+  { id: "config", icon: Settings, labelKey: "nav.config", children: [
+    { id: "docker", path: "/hosts", labelKey: "nav.docker" },
+    { id: "pools", path: "/pools", labelKey: "nav.pools" },
+    { id: "webhooks", path: "/webhooks", labelKey: "nav.webhooks" },
+    { id: "settings", path: "/settings", labelKey: "nav.settings" },
   ]},
-  { id: "auditoria", icon: Radio, label: "Auditoria", children: [
-    { id: "audit", path: "/audit", label: "Chamadas externas" },
+  { id: "auditoria", icon: Radio, labelKey: "nav.audit", children: [
+    { id: "audit", path: "/audit", labelKey: "nav.externalCalls" },
   ]},
 ];
 
@@ -165,6 +166,7 @@ export default function AppLayout({ darkMode, setDarkMode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const { t } = useI18n();
   const { sidebarActiveColor: activeColor, logoUrl, logoAlign } = useUiSettings();
 
   const { menuId: activeMenuId, subMenuId: activeSubMenuId } = findActiveMenu(location.pathname);
@@ -215,7 +217,7 @@ export default function AppLayout({ darkMode, setDarkMode }) {
       const content = (
         <Link
           to={item.path}
-          title={effectiveCollapsed ? item.label : undefined}
+          title={effectiveCollapsed ? t(item.labelKey) : undefined}
           style={isActive ? { color: activeColor } : undefined}
           className={cn(
             "flex items-center transition-all text-sm relative",
@@ -224,7 +226,7 @@ export default function AppLayout({ darkMode, setDarkMode }) {
           )}
         >
           <Icon size={18} />
-          {!effectiveCollapsed && <span className="font-medium text-sm">{item.label}</span>}
+          {!effectiveCollapsed && <span className="font-medium text-sm">{t(item.labelKey)}</span>}
         </Link>
       );
       return <div key={item.id}>{content}</div>;
@@ -242,7 +244,7 @@ export default function AppLayout({ darkMode, setDarkMode }) {
         >
           <div className="flex items-center gap-3">
             <Icon size={18} />
-            {!effectiveCollapsed && <span className="font-medium text-sm">{item.label}</span>}
+            {!effectiveCollapsed && <span className="font-medium text-sm">{t(item.labelKey)}</span>}
           </div>
           {!effectiveCollapsed && <ChevronDown size={16} className={cn("transition-transform duration-200", isExpanded ? "rotate-180" : "")} />}
         </button>
@@ -256,7 +258,7 @@ export default function AppLayout({ darkMode, setDarkMode }) {
           >
             <div className="absolute left-0 top-3 -ml-1.5 w-3 h-3 bg-popover border-l border-t border-border rotate-[-45deg]" style={{ zIndex: 99999 }} />
             <div className="bg-popover border border-border rounded-lg shadow-2xl py-2 ml-1">
-              <div className="px-3 py-2 border-b border-border"><span className="font-semibold text-sm">{item.label}</span></div>
+              <div className="px-3 py-2 border-b border-border"><span className="font-semibold text-sm">{t(item.labelKey)}</span></div>
               {item.children.map((child) => {
                 const childActive = child.id === activeSubMenuId;
                 return (
@@ -267,7 +269,7 @@ export default function AppLayout({ darkMode, setDarkMode }) {
                     className={cn("block px-4 py-2 text-sm transition-colors", childActive ? "font-medium" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
                     onClick={() => setHoveredMenu(null)}
                   >
-                    {child.label}
+                    {t(child.labelKey)}
                   </Link>
                 );
               })}
@@ -287,7 +289,7 @@ export default function AppLayout({ darkMode, setDarkMode }) {
                   style={childActive ? { color: activeColor } : undefined}
                   className={cn("block w-full pl-11 pr-4 py-2 text-sm transition-colors", childActive ? "font-medium" : "text-muted-foreground/70 hover:text-foreground hover:bg-white/5")}
                 >
-                  {child.label}
+                  {t(child.labelKey)}
                 </Link>
               );
             })}
@@ -319,7 +321,7 @@ export default function AppLayout({ darkMode, setDarkMode }) {
           <LanguageSelect />
           <ThemeToggle darkMode={darkMode} setDarkMode={setDarkMode} />
           {user && <span className="hidden text-sm text-muted-foreground sm:inline">{user.username}</span>}
-          <Button size="sm" variant="ghost" onClick={doLogout}><LogOut className="h-4 w-4" /> Sair</Button>
+          <Button size="sm" variant="ghost" onClick={doLogout}><LogOut className="h-4 w-4" /> {t("nav.signOut")}</Button>
         </div>
       </header>
 
