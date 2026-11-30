@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "contexts/AuthContext";
+import { useI18n, LANGUAGE_OPTIONS } from "i18n";
 import { cn } from "lib/utils";
 import { Button } from "components/ui/button";
 import {
@@ -34,6 +35,36 @@ const NAV = [
     { to: "/settings", label: "Configurações", icon: Settings },
   ]},
 ];
+
+// ThemeToggle: a sun/moon button. Reused by the login screen and the top bar.
+export function ThemeToggle({ darkMode, setDarkMode }) {
+  return (
+    <button
+      className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
+      onClick={() => setDarkMode((v) => !v)}
+      aria-label="Tema"
+    >
+      {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+    </button>
+  );
+}
+
+// LanguageSelect: EN / PT-BR switch, reused by the login screen.
+export function LanguageSelect() {
+  const { lang, setLanguage } = useI18n();
+  return (
+    <select
+      className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+      value={lang}
+      onChange={(e) => setLanguage(e.target.value)}
+      aria-label="Language"
+    >
+      {LANGUAGE_OPTIONS.map((o) => (
+        <option key={o.value} value={o.value}>{o.label}</option>
+      ))}
+    </select>
+  );
+}
 
 function Sidebar({ onNavigate }) {
   return (
@@ -106,13 +137,7 @@ export default function AppLayout({ darkMode, setDarkMode }) {
           </button>
           <div className="flex-1" />
           <div className="flex items-center gap-2">
-            <button
-              className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
-              onClick={() => setDarkMode((v) => !v)}
-              aria-label="Tema"
-            >
-              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
+            <ThemeToggle darkMode={darkMode} setDarkMode={setDarkMode} />
             {user && (
               <span className="hidden text-sm text-muted-foreground sm:inline">{user.username}</span>
             )}
