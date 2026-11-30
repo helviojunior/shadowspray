@@ -227,15 +227,48 @@ func parseUserEnum(p Params, collected map[string][]byte, o *Outcome) {
 	}
 }
 
-// combo is a parsed "user@domain:password" line.
+// combo is a parsed login attempt line.
 type combo struct{ Domain, Username, Password string }
 
+// parseCombo understands the two formats TrevorSpray writes:
+//   - pipe-delimited:  "MSOL|https://.../token|user@domain|password"  (its
+//     tried_logins.txt / valid_logins.txt format; "None" password = no password)
+//   - plain:           "user@domain:password"
+//
+// It locates the e-mail field (the one containing '@') and takes the password
+// as the field right after it, so the module/URL prefix never leaks into the
+// username column.
 func parseCombo(line string) (combo, bool) {
 	line = strings.TrimSpace(line)
 	if line == "" || strings.HasPrefix(line, "#") {
 		return combo{}, false
 	}
-	email, pass, _ := strings.Cut(line, ":")
+
+	var email, pass string
+	if strings.Contains(line, "|") {
+		parts := strings.Split(line, "|")
+		idx := -1
+		for i, f := range parts {
+			if strings.Contains(f, "@") {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
+			return combo{}, false // no e-mail field -> not a usable attempt
+		}
+		email = strings.TrimSpace(parts[idx])
+		if idx+1 < len(parts) {
+			pass = strings.TrimSpace(parts[idx+1])
+		}
+	} else {
+		email, pass, _ = strings.Cut(line, ":")
+		email = strings.TrimSpace(email)
+		pass = strings.TrimSpace(pass)
+	}
+	if strings.EqualFold(pass, "None") {
+		pass = ""
+	}
 	at := strings.LastIndexByte(email, '@')
 	if at <= 0 {
 		return combo{Username: email, Password: pass}, email != ""
