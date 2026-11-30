@@ -20,13 +20,10 @@ export default function Jobs() {
   const { t } = useI18n();
   const call = useCall();
   const { data: campaigns } = useAsync(() => call("campaign_list"), []);
-  const [campaign, setCampaign] = useState(0);
   const [busy, setBusy] = useState(false);
-  const { data: jobs, loading, reload } = useAsync(
-    () => (campaign ? call("job_list", { campaign: Number(campaign) }) : Promise.resolve([])),
-    [campaign]
-  );
+  const { data: jobs, loading, reload } = useAsync(() => call("job_list", { campaign: 0 }), []);
 
+  const campaignName = (id) => (campaigns || []).find((c) => c.ID === id)?.Name || `#${id}`;
   const list = jobs || [];
   const count = (s) => (s === "total" ? list.length : list.filter((j) => j.Status === s).length);
   const failed = list.filter((j) => j.Status === "failed" || j.Status === "cancelled");
@@ -45,16 +42,7 @@ export default function Jobs() {
         subtitle={t("jobs.subtitle")}
         actions={<Button size="sm" variant="outline" onClick={reload}><RefreshCw className="h-4 w-4" /> {t("common.refresh")}</Button>}
       />
-      <select
-        className="h-10 w-full max-w-md rounded-md border border-input bg-background px-3 text-sm"
-        value={campaign}
-        onChange={(e) => setCampaign(e.target.value)}
-      >
-        <option value={0}>{t("jobs.selectCampaign")}</option>
-        {(campaigns || []).map((c) => <option key={c.GUID} value={c.ID}>{c.Name}</option>)}
-      </select>
-
-      {!campaign ? null : loading ? <Spinner /> : (
+      {loading ? <Spinner /> : (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {CARDS.map((c) => (
@@ -73,6 +61,7 @@ export default function Jobs() {
             empty={t("jobs.empty")}
             columns={[
               { key: "idx", header: "#", render: (j) => j.Index + 1 },
+              { key: "campaign", header: t("jobs.campaign"), render: (j) => campaignName(j.CampaignID) },
               { key: "file", header: t("jobs.file"), render: (j) => j.TargetFile },
               { key: "status", header: t("common.status"), render: (j) => <Badge status={j.Status} /> },
               { key: "attempt", header: t("jobs.attempt"), render: (j) => j.Attempt },

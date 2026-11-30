@@ -14,5 +14,6 @@
   "statFailed": "Failed",
   "statCancelled": "Cancelled",
   "statTotal": "Total",
-  "retryFailed": "Retry failed"
+  "retryFailed": "Retry failed",
+  "campaign": "Campaign"
 }

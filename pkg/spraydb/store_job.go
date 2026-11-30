@@ -3,6 +3,7 @@ package spraydb
 import (
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -69,18 +70,30 @@ func (s *Store) GetJob(id int64) (*Job, error) {
 	return j, err
 }
 
-// ListJobs returns a campaign's jobs ordered by index; filter by status when
-// statuses is non-empty.
+// ListJobs returns jobs ordered by index; filter by status when statuses is
+// non-empty. campaignID 0 returns jobs across all campaigns (newest first).
 func (s *Store) ListJobs(campaignID int64, statuses ...string) ([]*Job, error) {
-	q := `SELECT ` + jobCols + ` FROM jobs WHERE campaign_id=?`
-	args := []any{campaignID}
+	q := `SELECT ` + jobCols + ` FROM jobs`
+	var args []any
+	var conds []string
+	if campaignID != 0 {
+		conds = append(conds, `campaign_id=?`)
+		args = append(args, campaignID)
+	}
 	if len(statuses) > 0 {
-		q += ` AND status IN (` + placeholders(len(statuses)) + `)`
+		conds = append(conds, `status IN (`+placeholders(len(statuses))+`)`)
 		for _, st := range statuses {
 			args = append(args, st)
 		}
 	}
-	q += ` ORDER BY idx ASC`
+	if len(conds) > 0 {
+		q += ` WHERE ` + strings.Join(conds, " AND ")
+	}
+	if campaignID != 0 {
+		q += ` ORDER BY idx ASC`
+	} else {
+		q += ` ORDER BY campaign_id DESC, idx ASC`
+	}
 	return s.queryJobs(q, args...)
 }
 

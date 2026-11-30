@@ -14,5 +14,6 @@
   "statFailed": "Falhou",
   "statCancelled": "Cancelado",
   "statTotal": "Total",
-  "retryFailed": "Refazer falhados"
+  "retryFailed": "Refazer falhados",
+  "campaign": "Campanha"
 }
