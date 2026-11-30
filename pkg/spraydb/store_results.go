@@ -146,8 +146,9 @@ func (s *Store) ListCredentials(campaignID int64) ([]*Credential, error) {
 // TriedFilter narrows a tried-logins listing (password-attempt tracking).
 type TriedFilter struct {
 	CampaignID int64
-	Status     string
-	Search     string // matches username, password or ip (substring)
+	Status     string   // exact status match (single)
+	Statuses   []string // status set (IN); used by the enum/spray tabs
+	Search     string   // matches username, password or ip (substring)
 	Limit      int
 	Offset     int
 }
@@ -165,6 +166,12 @@ func (s *Store) ListTriedLogins(f TriedFilter) ([]*TriedLogin, error) {
 	if f.Status != "" {
 		q += ` AND status=?`
 		args = append(args, f.Status)
+	}
+	if len(f.Statuses) > 0 {
+		q += ` AND status IN (` + placeholders(len(f.Statuses)) + `)`
+		for _, st := range f.Statuses {
+			args = append(args, st)
+		}
 	}
 	if f.Search != "" {
 		like := "%" + f.Search + "%"

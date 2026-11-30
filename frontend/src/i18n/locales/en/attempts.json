@@ -6,5 +6,11 @@
   "user": "User (email)",
   "password": "Password",
   "dateTime": "Date/time",
-  "externalIp": "External IP"
+  "externalIp": "External IP",
+  "tabEnum": "User enumeration",
+  "tabSpray": "Password spray",
+  "allStatuses": "All statuses",
+  "statusExists": "User exists",
+  "statusNotExists": "User does not exist",
+  "statusTried": "Tried"
 }
