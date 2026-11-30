@@ -167,6 +167,7 @@ func runWeb(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("wordlists: %w", err)
 	}
 	mgr := newCampaignManager(ctx, orch)
+	builds := newBuildTracker()
 
 	dispatcher := &sprayapi.API{
 		Store:          sdb,
@@ -190,14 +191,21 @@ func runWeb(cmd *cobra.Command, args []string) error {
 			return hostmgr.Images(ctx, h)
 		},
 		HostBuild: func(guid string, removeOld bool) {
+			builds.set(guid, &buildState{Status: "building", Started: time.Now().Unix()})
 			h, err := sdb.GetDockerHostByGUID(guid)
 			if err != nil {
+				builds.set(guid, &buildState{Status: "error", Error: err.Error(), Ended: time.Now().Unix()})
 				return
 			}
-			if _, err := hostmgr.Build(ctx, sdb, h, removeOld); err != nil {
+			res, err := hostmgr.Build(ctx, sdb, h, removeOld)
+			if err != nil {
 				log.Warn("host image build failed", "host", h.Name, "err", err)
+				builds.set(guid, &buildState{Status: "error", Error: err.Error(), Ended: time.Now().Unix()})
+				return
 			}
+			builds.set(guid, &buildState{Status: "done", Image: res.Image, Removed: res.Removed, Ended: time.Now().Unix()})
 		},
+		HostBuildStatus: func(guid string) any { return builds.get(guid) },
 		HostRemoveImage: func(guid, image string) error {
 			h, err := sdb.GetDockerHostByGUID(guid)
 			if err != nil {
@@ -276,6 +284,39 @@ func runWeb(cmd *cobra.Command, args []string) error {
 		log.Info("stopped")
 	}
 	return err
+}
+
+// buildState is the status of a per-host image build (polled by the UI).
+type buildState struct {
+	Status  string   `json:"status"` // building | done | error
+	Image   string   `json:"image"`
+	Removed []string `json:"removed"`
+	Error   string   `json:"error"`
+	Started int64    `json:"started"`
+	Ended   int64    `json:"ended"`
+}
+
+// buildTracker holds the latest build state per host GUID.
+type buildTracker struct {
+	mu sync.Mutex
+	m  map[string]*buildState
+}
+
+func newBuildTracker() *buildTracker { return &buildTracker{m: map[string]*buildState{}} }
+
+func (t *buildTracker) set(guid string, s *buildState) {
+	t.mu.Lock()
+	t.m[guid] = s
+	t.mu.Unlock()
+}
+
+func (t *buildTracker) get(guid string) *buildState {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if s, ok := t.m[guid]; ok {
+		return s
+	}
+	return &buildState{Status: "idle"}
 }
 
 // campaignManager runs campaigns in the background and tracks their cancel

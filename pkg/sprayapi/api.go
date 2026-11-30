@@ -38,6 +38,8 @@ type API struct {
 	HostImages func(guid string) (any, error)
 	// HostBuild (re)builds the versioned image on a host (async).
 	HostBuild func(guid string, removeOld bool)
+	// HostBuildStatus returns the current build state for a host.
+	HostBuildStatus func(guid string) any
 	// HostRemoveImage removes one image (by tag) from a host.
 	HostRemoveImage func(guid, image string) error
 	// Wordlists manages uploaded/downloaded wordlist files (optional).
@@ -304,6 +306,11 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		}
 		go a.HostBuild(p.GUID, p.RemoveOld)
 		return map[string]any{"ok": true, "building": true}, nil
+	case "host_build_status":
+		if a.HostBuildStatus == nil {
+			return nil, badReq("build status not available")
+		}
+		return a.HostBuildStatus(p.GUID), nil
 	case "host_remove_image":
 		if a.HostRemoveImage == nil {
 			return nil, badReq("image removal not available")

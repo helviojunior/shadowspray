@@ -23,6 +23,7 @@ import Wordlists from "pages/Wordlists";
 import WordlistNew from "pages/WordlistNew";
 import Hosts from "pages/Hosts";
 import HostNew from "pages/HostNew";
+import HostDetail from "pages/HostDetail";
 import Pools from "pages/Pools";
 import PoolNew from "pages/PoolNew";
 import Audit from "pages/Audit";
@@ -99,6 +100,7 @@ const router = createBrowserRouter([
           { path: "/resources/wordlists/new", element: <WordlistNew /> },
           { path: "/hosts", element: <Hosts /> },
           { path: "/hosts/new", element: <HostNew /> },
+          { path: "/hosts/:guid", element: <HostDetail /> },
           { path: "/hosts/:guid/edit", element: <HostNew /> },
           { path: "/pools", element: <Pools /> },
           { path: "/pools/new", element: <PoolNew /> },
