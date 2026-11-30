@@ -541,10 +541,19 @@ func (a *API) startCampaign(p *req) (any, error) {
 	if err != nil {
 		return nil, notFound("campaign not found")
 	}
-	if a.StartCampaign != nil {
-		go a.StartCampaign(camp.ID)
+	if hosts, _ := a.Store.ListDockerHosts(true); len(hosts) == 0 {
+		return nil, badReq("nenhum host Docker habilitado — configure um host em Configuração → Docker")
 	}
-	return map[string]any{"ok": true}, nil
+	// Restart: bring failed/cancelled jobs back to pending so there is work.
+	requeued, _ := a.Store.RequeueCampaignJobs(camp.ID)
+	stats, _ := a.Store.JobStats(camp.ID)
+	if stats[spraydb.JobPending] == 0 && stats[spraydb.JobRunning] == 0 {
+		return nil, badReq("campanha sem jobs para executar")
+	}
+	if a.StartCampaign != nil {
+		a.StartCampaign(camp.ID)
+	}
+	return map[string]any{"ok": true, "requeued": requeued}, nil
 }
 
 func (a *API) cancelCampaign(p *req) (any, error) {

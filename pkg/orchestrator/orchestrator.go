@@ -86,6 +86,25 @@ func (o *Orchestrator) RunCampaign(ctx context.Context, campaignID int64) error 
 	wctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	// Make sure the sprayer image exists on every host before dispatching jobs
+	// (building it from the downloaded context when missing). Without this the
+	// first run fails with "No such image".
+	imageRef := sprayer.ImageName(sprayer.FuncTrevorSpray, o.cfg.Version)
+	for _, h := range hosts {
+		o.campaignLog(campaignID, fmt.Sprintf("[host %s] garantindo imagem %s…\n", h.Name, imageRef))
+		bctx, bcancel := context.WithTimeout(wctx, 30*time.Minute)
+		built, err := o.runner.EnsureImage(bctx, h, imageRef, o.cfg.Version)
+		bcancel()
+		if err != nil {
+			o.campaignLog(campaignID, fmt.Sprintf("[host %s] FALHA ao preparar a imagem: %v\n", h.Name, err))
+			log.Error("image ensure failed", "host", h.Name, "err", err)
+		} else if built {
+			o.campaignLog(campaignID, fmt.Sprintf("[host %s] imagem construída.\n", h.Name))
+		} else {
+			o.campaignLog(campaignID, fmt.Sprintf("[host %s] imagem já presente.\n", h.Name))
+		}
+	}
+
 	// Watchdog: re-queue orphaned (silently dead) running jobs.
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -365,6 +384,11 @@ func (o *Orchestrator) maxTries(camp *spraydb.Campaign) int {
 
 func (o *Orchestrator) sys(job *spraydb.Job, campaignID int64, instanceID, msg string) {
 	_, _ = o.store.AppendJobLog(job.ID, campaignID, instanceID, "system", msg)
+}
+
+// campaignLog appends a campaign-level console line (no specific job).
+func (o *Orchestrator) campaignLog(campaignID int64, msg string) {
+	_, _ = o.store.AppendJobLog(0, campaignID, "", "system", msg)
 }
 
 // resolvePool returns the campaign's pool or a sensible default.

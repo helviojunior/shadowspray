@@ -152,6 +152,20 @@ func (s *Store) RequeueJob(jobID int64) error {
 	return err
 }
 
+// RequeueCampaignJobs resets a campaign's failed/cancelled jobs back to pending
+// (fresh attempt) so a restart re-runs them. Returns how many were requeued.
+func (s *Store) RequeueCampaignJobs(campaignID int64) (int64, error) {
+	res, err := s.db.Exec(`UPDATE jobs SET status=?, attempt=0, host_id=0,
+		instance_id=NULL, src_ip=NULL, error=NULL, summary=NULL,
+		started_at=NULL, ended_at=NULL, heartbeat_at=NULL
+		WHERE campaign_id=? AND status IN (?, ?)`,
+		JobPending, campaignID, JobFailed, JobCancelled)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // ReconcileOrphans returns running jobs whose heartbeat is older than the
 // cutoff (crash/reboot). The orchestrator decides retry vs. give up.
 func (s *Store) ReconcileOrphans(cutoff time.Time) ([]*Job, error) {

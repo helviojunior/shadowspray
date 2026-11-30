@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { PlayCircle, PauseCircle, StopCircle, Terminal } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
+import { useToast } from "contexts/ToastContext";
 import { PageHeader, StatCard, Table, Badge, Spinner, useAsync } from "components/common";
 import { Button } from "components/ui/button";
 
@@ -14,7 +15,16 @@ export default function CampaignDetail() {
   const c = data.campaign;
   const stats = data.stats || {};
 
-  const act = async (action) => { await call(action, { guid }); setTimeout(() => { reload(); reloadJobs(); }, 500); };
+  const toast = useToast();
+  const act = async (action) => {
+    try {
+      await call(action, { guid });
+      if (action === "campaign_start") toast.success("Campanha iniciada");
+      setTimeout(() => { reload(); reloadJobs(); }, 500);
+    } catch (e) {
+      toast.error(e.message || "Falha na ação");
+    }
+  };
 
   return (
     <div className="space-y-6">

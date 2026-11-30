@@ -9,6 +9,7 @@ WORKDIR /u01/
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     tor proxychains4 curl ca-certificates coreutils procps tini sudo \
+    git gcc python3-dev \
   && rm -rf /var/lib/apt/lists/*
 
 ENV LANG=C.UTF-8

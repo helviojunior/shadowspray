@@ -18,6 +18,10 @@ type fakeRunner struct {
 	fn    func(name string) (*dockerx.RunResult, error)
 }
 
+func (f *fakeRunner) EnsureImage(ctx context.Context, host *spraydb.DockerHost, imageRef, version string) (bool, error) {
+	return false, nil
+}
+
 func (f *fakeRunner) Run(ctx context.Context, host *spraydb.DockerHost, plan *sprayer.Plan, name string, sink dockerx.LogSink) (*dockerx.RunResult, error) {
 	f.mu.Lock()
 	f.calls++

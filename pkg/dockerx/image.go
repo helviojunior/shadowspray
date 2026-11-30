@@ -4,12 +4,13 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"strings"
 
 	"github.com/docker/docker/api/types"
-	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/client"
 )
@@ -22,18 +23,27 @@ type ImageInfo struct {
 	Size    int64    `json:"size"`
 }
 
-// ListImages returns images whose reference starts with repo+"/" (e.g. all
-// shadowspray/* images), so the UI can show and prune old versions.
+// ListImages returns images whose repository starts with repo+"/" (e.g. all
+// shadowspray/* images). It lists every image and filters by tag in Go, which is
+// more reliable across daemons than the server-side `reference` glob filter.
 func ListImages(ctx context.Context, cli *client.Client, repo string) ([]ImageInfo, error) {
-	f := filters.NewArgs()
-	f.Add("reference", repo+"/*")
-	imgs, err := cli.ImageList(ctx, image.ListOptions{Filters: f})
+	imgs, err := cli.ImageList(ctx, image.ListOptions{All: false})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]ImageInfo, 0, len(imgs))
+	prefix := repo + "/"
+	var out []ImageInfo
 	for _, im := range imgs {
-		out = append(out, ImageInfo{ID: im.ID, Tags: im.RepoTags, Created: im.Created, Size: im.Size})
+		var tags []string
+		for _, t := range im.RepoTags {
+			if strings.HasPrefix(t, prefix) {
+				tags = append(tags, t)
+			}
+		}
+		if len(tags) == 0 {
+			continue
+		}
+		out = append(out, ImageInfo{ID: im.ID, Tags: tags, Created: im.Created, Size: im.Size})
 	}
 	return out, nil
 }
@@ -81,7 +91,9 @@ func TarFromFS(fsys fs.FS, root string) (io.Reader, error) {
 	return &buf, nil
 }
 
-// BuildImage builds an image on the host from a tar build context.
+// BuildImage builds an image on the host from a tar build context. It parses the
+// build stream and returns an error when the daemon reports a build failure
+// (those are delivered IN the stream, not as an API error).
 func BuildImage(ctx context.Context, cli *client.Client, contextTar io.Reader, tag string) error {
 	resp, err := cli.ImageBuild(ctx, contextTar, types.ImageBuildOptions{
 		Tags:        []string{tag},
@@ -93,9 +105,30 @@ func BuildImage(ctx context.Context, cli *client.Client, contextTar io.Reader, t
 		return err
 	}
 	defer resp.Body.Close()
-	// Drain the build output (so the build actually runs to completion).
-	_, err = io.Copy(io.Discard, resp.Body)
-	return err
+
+	dec := json.NewDecoder(resp.Body)
+	for {
+		var m struct {
+			Error       string `json:"error"`
+			ErrorDetail struct {
+				Message string `json:"message"`
+			} `json:"errorDetail"`
+		}
+		if derr := dec.Decode(&m); derr != nil {
+			if derr == io.EOF {
+				break
+			}
+			return derr
+		}
+		if m.Error != "" || m.ErrorDetail.Message != "" {
+			msg := m.Error
+			if msg == "" {
+				msg = m.ErrorDetail.Message
+			}
+			return fmt.Errorf("build failed: %s", strings.TrimSpace(msg))
+		}
+	}
+	return nil
 }
 
 // EnsureImage builds the image from the embedded context when it is not present

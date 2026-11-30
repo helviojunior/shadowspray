@@ -50,7 +50,8 @@ func TestCampaignCreateAndList(t *testing.T) {
 		t.Fatalf("expected 1 campaign, got %d", len(list))
 	}
 
-	// Start dispatches to the launcher.
+	// Start requires an enabled host, then dispatches to the launcher.
+	call(t, a, "host_create", map[string]any{"host_name": "h1", "kind": "local", "enabled": true})
 	call(t, a, "campaign_start", map[string]any{"guid": camp.GUID})
 	if got := <-started; got != camp.ID {
 		t.Fatalf("launcher got %d want %d", got, camp.ID)
