@@ -149,36 +149,79 @@ def _patch_requests():
 
 
 # ---- httpx patch ----------------------------------------------------------
+# We patch Client.send / AsyncClient.send (the single dispatch point every httpx
+# call funnels through: client.get/post/request AND manually-built send() all go
+# here). This catches TrevorSpray's spray/enumeration auth requests, which use
+# httpx (often AsyncClient) — the previous Client.request-only patch missed them.
+def _httpx_record(request, resp, err, start):
+    dur = int((time.time() - start) * 1000)
+    try:
+        method = str(request.method)
+        url = str(request.url)
+        headers = dict(request.headers or {})
+    except Exception:
+        method, url, headers = "", "", {}
+    body = None
+    try:
+        # read_content() is set for non-streaming requests; avoid consuming a stream.
+        body = getattr(request, "_content", None)
+    except Exception:
+        body = None
+    status = getattr(resp, "status_code", None)
+    text = None
+    try:
+        # Only safe once the body has been read (non-streaming); guarded anyway.
+        if resp is not None and getattr(resp, "is_closed", True):
+            text = resp.text
+    except Exception:
+        text = None
+    _record(method, url, headers, body, status, text, err, dur, "httpx",
+            urlparse(url).hostname or "")
+
+
 def _patch_httpx():
     try:
         import httpx
     except Exception:
         return
-    orig = httpx.Client.request
 
-    def wrapper(self, method, url, **kwargs):
-        start = time.time()
-        err = None
-        resp = None
-        try:
-            resp = orig(self, method, url, **kwargs)
-            return resp
-        except Exception as e:  # noqa: BLE001
-            err = str(e)
-            raise
-        finally:
-            dur = int((time.time() - start) * 1000)
-            status = getattr(resp, "status_code", None)
-            text = None
+    if not getattr(httpx.Client, "_ss_patched", False):
+        orig = httpx.Client.send
+
+        def wrapper(self, request, **kwargs):
+            start = time.time()
+            err = None
+            resp = None
             try:
-                text = resp.text if resp is not None else None
-            except Exception:
-                text = None
-            body = kwargs.get("json", kwargs.get("data", kwargs.get("content")))
-            _record(str(method), str(url), kwargs.get("headers"), body, status, text, err, dur,
-                    "httpx", urlparse(str(url)).hostname or "")
+                resp = orig(self, request, **kwargs)
+                return resp
+            except Exception as e:  # noqa: BLE001
+                err = str(e)
+                raise
+            finally:
+                _httpx_record(request, resp, err, start)
 
-    httpx.Client.request = wrapper
+        httpx.Client.send = wrapper
+        httpx.Client._ss_patched = True
+
+    if not getattr(httpx.AsyncClient, "_ss_patched", False):
+        orig_async = httpx.AsyncClient.send
+
+        async def awrapper(self, request, **kwargs):
+            start = time.time()
+            err = None
+            resp = None
+            try:
+                resp = await orig_async(self, request, **kwargs)
+                return resp
+            except Exception as e:  # noqa: BLE001
+                err = str(e)
+                raise
+            finally:
+                _httpx_record(request, resp, err, start)
+
+        httpx.AsyncClient.send = awrapper
+        httpx.AsyncClient._ss_patched = True
 
 
 _patch_requests()
