@@ -77,7 +77,7 @@ if [ "${USE_TOR}" = "1" ]; then
   python3 /opt/shadowspray/get_ip.py --tor || true
   cat tor_info.json 2>/dev/null || true
   exec sudo -u "${RUN_USER}" -H bash -c \
-    'export ALL_PROXY="'"${TOR_SOCKS}"'" HTTPS_PROXY="'"${TOR_SOCKS}"'" HTTP_PROXY="'"${TOR_SOCKS}"'" PYTHONPATH="'"${PYTHONPATH}"'" SHADOWSPRAY_INSTANCE_ID="'"${SHADOWSPRAY_INSTANCE_ID}"'" SHADOWSPRAY_AUDIT_DB="'"${SHADOWSPRAY_AUDIT_DB}"'"; exec trevorspray "$@"' bash "$@"
+    'export ALL_PROXY="'"${TOR_SOCKS}"'" HTTPS_PROXY="'"${TOR_SOCKS}"'" HTTP_PROXY="'"${TOR_SOCKS}"'" PYTHONUNBUFFERED=1 PYTHONPATH="'"${PYTHONPATH}"'" SHADOWSPRAY_INSTANCE_ID="'"${SHADOWSPRAY_INSTANCE_ID}"'" SHADOWSPRAY_AUDIT_DB="'"${SHADOWSPRAY_AUDIT_DB}"'" TREVOR_userenum_method="'"${TREVOR_userenum_method:-}"'"; exec trevorspray "$@"' bash "$@"
 else
   echo "[+] Direct mode (no Tor)."
   python3 /opt/shadowspray/get_ip.py || true

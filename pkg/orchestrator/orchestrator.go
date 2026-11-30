@@ -278,7 +278,7 @@ func (o *Orchestrator) persist(camp *spraydb.Campaign, out *sprayer.Outcome) {
 		if at := strings.LastIndexByte(u, '@'); at > 0 {
 			user, dom = u[:at], strings.ToLower(u[at+1:])
 		}
-		_ = o.store.InsertTriedLogin(&spraydb.TriedLogin{CampaignID: camp.ID, Domain: dom, Username: user, Status: "User exists"})
+		_ = o.store.InsertTriedLogin(&spraydb.TriedLogin{CampaignID: camp.ID, Domain: dom, Username: user, IP: out.SrcIP, Status: "User exists"})
 	}
 	if out.Tenant != nil {
 		_ = o.store.UpsertTenantInfo(&spraydb.TenantInfo{

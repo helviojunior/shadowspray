@@ -16,12 +16,13 @@ const workDir = "/u01"
 // Result file basenames the container produces (under trevorspray_result/) plus
 // the Tor info and the per-instance audit DB.
 const (
-	fileValid    = "valid_logins.txt"
-	fileTried    = "tried_logins.txt"
-	fileExistent = "existent_users.txt"
-	fileLog      = "trevorspray.log"
-	fileTorInfo  = "tor_info.json"
-	fileAuditDB  = "audit.db"
+	fileValid      = "valid_logins.txt"    // successful spray credentials
+	fileTried      = "tried_logins.txt"    // every attempted user:password
+	fileValidUsers = "valid_usernames.txt" // enumerated valid users (TrevorSpray)
+	fileExistent   = "existent_users.txt"  // legacy o365spray name (fallback)
+	fileLog        = "trevorspray.log"
+	fileTorInfo    = "tor_info.json"
+	fileAuditDB    = "audit.db"
 )
 
 // lockoutMarker in the log means too many accounts looked locked; retry later.
@@ -46,6 +47,9 @@ func (t *TrevorSpray) Plan(p Params) (*Plan, error) {
 	env := []string{
 		"SHADOWSPRAY_INSTANCE_ID=" + p.InstanceID,
 		"SHADOWSPRAY_AUDIT_DB=" + workDir + "/" + fileAuditDB,
+		// Unbuffer Python stdout/stderr so every attempt line streams to the live
+		// console immediately (a non-TTY container otherwise block-buffers output).
+		"PYTHONUNBUFFERED=1",
 	}
 	if p.UseTor {
 		env = append(env, "USE_TOR=1")
@@ -144,8 +148,16 @@ func (t *TrevorSpray) Parse(p Params, collected map[string][]byte) (*Outcome, er
 			o.Tried = append(o.Tried, Tried{Domain: c.Domain, Username: c.Username, Password: c.Password, Status: "tried"})
 		}
 	}
-	for _, line := range lines(collected[fileExistent]) {
-		if u := strings.TrimSpace(line); u != "" && !strings.HasPrefix(u, "#") {
+	// Enumerated valid users. TrevorSpray writes valid_usernames.txt; keep the
+	// legacy existent_users.txt as a fallback. Deduplicate across both.
+	seenUser := map[string]bool{}
+	for _, f := range []string{fileValidUsers, fileExistent} {
+		for _, line := range lines(collected[f]) {
+			u := strings.TrimSpace(line)
+			if u == "" || strings.HasPrefix(u, "#") || seenUser[u] {
+				continue
+			}
+			seenUser[u] = true
 			o.Existent = append(o.Existent, u)
 		}
 	}
