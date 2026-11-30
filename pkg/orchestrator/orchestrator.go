@@ -1,0 +1,369 @@
+// Package orchestrator runs a campaign's jobs across a pool of Docker hosts.
+//
+// It replaces the o365spray Jenkins pipeline with a native Go worker pool:
+// each enabled host gets `pool.Simultaneous` worker slots that claim pending
+// jobs, run them in an ephemeral container (via the Runner), stream the console
+// output, parse the results, merge the per-instance HTTP audit trail, and retry
+// on failure/lockout. A watchdog re-queues jobs whose container died silently.
+package orchestrator
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/helviojunior/shadowspray/pkg/log"
+	"github.com/helviojunior/shadowspray/pkg/spraydb"
+	"github.com/helviojunior/shadowspray/pkg/sprayer"
+)
+
+// Config tunes the orchestrator timings.
+type Config struct {
+	PollInterval      time.Duration // idle wait before re-checking the queue
+	HeartbeatInterval time.Duration // how often a running job refreshes its heartbeat
+	OrphanTimeout     time.Duration // heartbeat age after which a running job is an orphan
+	DefaultMaxTries   int           // used when a campaign sets max_tries <= 0
+}
+
+// DefaultConfig returns sensible timings.
+func DefaultConfig() Config {
+	return Config{
+		PollInterval:      3 * time.Second,
+		HeartbeatInterval: 20 * time.Second,
+		OrphanTimeout:     3 * time.Minute,
+		DefaultMaxTries:   5,
+	}
+}
+
+// Orchestrator drives campaigns.
+type Orchestrator struct {
+	store  *spraydb.Store
+	runner Runner
+	cfg    Config
+}
+
+// New creates an Orchestrator.
+func New(store *spraydb.Store, runner Runner, cfg Config) *Orchestrator {
+	return &Orchestrator{store: store, runner: runner, cfg: cfg}
+}
+
+// RunCampaign runs a campaign to completion (blocking). It selects the enabled
+// hosts for the campaign's pool, starts the worker slots and a watchdog, and
+// marks the campaign completed when the queue drains.
+func (o *Orchestrator) RunCampaign(ctx context.Context, campaignID int64) error {
+	camp, err := o.store.GetCampaign(campaignID)
+	if err != nil {
+		return err
+	}
+	pool := o.resolvePool(camp)
+	hosts, err := o.selectHosts(pool)
+	if err != nil {
+		return err
+	}
+	if len(hosts) == 0 {
+		_ = o.store.SetCampaignStatus(campaignID, spraydb.CampaignFailed)
+		return fmt.Errorf("no enabled Docker hosts for campaign %d", campaignID)
+	}
+
+	_ = o.store.SetCampaignStatus(campaignID, spraydb.CampaignRunning)
+	log.Info("campaign started", "id", campaignID, "name", camp.Name, "hosts", len(hosts), "mode", camp.Mode)
+
+	wctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	// Watchdog: re-queue orphaned (silently dead) running jobs.
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { defer wg.Done(); o.watchdog(wctx, camp) }()
+
+	// One worker per host slot.
+	slots := pool.Simultaneous
+	if slots <= 0 {
+		slots = 1
+	}
+	for _, h := range hosts {
+		for i := 0; i < slots; i++ {
+			wg.Add(1)
+			go func(host *spraydb.DockerHost, slot int) {
+				defer wg.Done()
+				o.worker(wctx, camp, pool, host, slot)
+			}(h, i)
+		}
+	}
+
+	// Wait for the queue to drain (workers exit) then stop the watchdog.
+	o.waitDrained(wctx, campaignID)
+	cancel()
+	wg.Wait()
+
+	status := spraydb.CampaignCompleted
+	if ctx.Err() != nil {
+		status = spraydb.CampaignCancelled
+	}
+	_ = o.store.SetCampaignStatus(campaignID, status)
+	log.Info("campaign finished", "id", campaignID, "status", status)
+	return nil
+}
+
+// worker claims and processes jobs for one host slot until the queue is fully
+// drained (no pending AND no running jobs remain).
+func (o *Orchestrator) worker(ctx context.Context, camp *spraydb.Campaign, pool *spraydb.SprayPool, host *spraydb.DockerHost, slot int) {
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		job, err := o.store.ClaimNextJob(camp.ID, host.ID)
+		if err != nil {
+			log.Error("claim job failed", "err", err)
+			return
+		}
+		if job == nil {
+			if !o.hasUnfinished(camp.ID) {
+				return
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(o.cfg.PollInterval):
+			}
+			continue
+		}
+		o.process(ctx, camp, pool, host, job)
+	}
+}
+
+// process runs one job: plan -> run (with live logs + heartbeat) -> parse ->
+// persist / retry.
+func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool *spraydb.SprayPool, host *spraydb.DockerHost, job *spraydb.Job) {
+	instanceID := uuid.NewString()
+	_ = o.store.SetJobInstance(job.ID, instanceID)
+	o.sys(job, camp.ID, instanceID, fmt.Sprintf("[job %d] starting on host %q (instance %s, attempt %d)\n", job.ID, host.Name, instanceID, job.Attempt))
+
+	sp := sprayer.Get(camp.Sprayer)
+	if sp == nil {
+		o.fail(job, camp, instanceID, fmt.Sprintf("unknown sprayer %q", camp.Sprayer))
+		return
+	}
+
+	params := sprayer.Params{
+		Mode:       sprayer.Mode(camp.Mode),
+		Profile:    sprayer.Profile(camp.Profile),
+		Domain:     camp.Domain,
+		Method:     camp.Method,
+		TargetFile: job.TargetFile,
+		Content:    []byte(job.Content),
+		InstanceID: instanceID,
+		UseTor:     pool.UseTor && camp.Profile == spraydb.ProfileFull,
+		Proxy:      pool.Proxy,
+	}
+	plan, err := sp.Plan(params)
+	if err != nil {
+		o.fail(job, camp, instanceID, "plan: "+err.Error())
+		return
+	}
+
+	// Heartbeat while running.
+	hbCtx, stopHB := context.WithCancel(ctx)
+	go o.heartbeat(hbCtx, job.ID)
+
+	sink := func(stream string, chunk []byte) {
+		_, _ = o.store.AppendJobLog(job.ID, camp.ID, instanceID, stream, string(chunk))
+	}
+	name := fmt.Sprintf("shadowspray_%d_%d_%d", camp.ID, job.ID, job.Attempt)
+	res, runErr := o.runner.Run(ctx, host, plan, name, sink)
+	stopHB()
+
+	if runErr != nil {
+		o.retryOrFail(job, camp, instanceID, "run: "+runErr.Error())
+		return
+	}
+
+	out, err := sp.Parse(params, res.Collected)
+	if err != nil {
+		o.retryOrFail(job, camp, instanceID, "parse: "+err.Error())
+		return
+	}
+
+	// Merge the per-instance HTTP audit trail (never fatal to the job).
+	if n, aerr := mergeAuditDB(o.store, out.AuditDB, instanceID, job.ID, camp.ID, host.ID); aerr != nil {
+		log.Debug("audit merge failed", "job", job.ID, "err", aerr)
+	} else if n > 0 {
+		o.sys(job, camp.ID, instanceID, fmt.Sprintf("[job %d] merged %d audited request(s)\n", job.ID, n))
+	}
+
+	if out.Locked {
+		o.retryOrFail(job, camp, instanceID, "lockout detected")
+		return
+	}
+
+	o.persist(camp, out)
+	_ = o.store.FinishJob(job.ID, spraydb.JobCompleted, out.SrcIP, out.IsTorIP, "", out.Summary)
+	o.sys(job, camp.ID, instanceID, fmt.Sprintf("[job %d] completed (%s) from %s\n", job.ID, out.Summary, out.SrcIP))
+}
+
+// persist stores a job's parsed results.
+func (o *Orchestrator) persist(camp *spraydb.Campaign, out *sprayer.Outcome) {
+	for _, c := range out.Valid {
+		_ = o.store.InsertCredential(&spraydb.Credential{CampaignID: camp.ID, Domain: c.Domain, Username: c.Username, Password: c.Password, IP: c.IP})
+	}
+	for _, tr := range out.Tried {
+		_ = o.store.InsertTriedLogin(&spraydb.TriedLogin{CampaignID: camp.ID, Domain: tr.Domain, Username: tr.Username, Password: tr.Password, IP: tr.IP, Status: tr.Status})
+	}
+	for _, u := range out.Existent {
+		dom := camp.Domain
+		user := u
+		if at := strings.LastIndexByte(u, '@'); at > 0 {
+			user, dom = u[:at], strings.ToLower(u[at+1:])
+		}
+		_ = o.store.InsertTriedLogin(&spraydb.TriedLogin{CampaignID: camp.ID, Domain: dom, Username: user, Status: "User exists"})
+	}
+	if out.Tenant != nil {
+		_ = o.store.UpsertTenantInfo(&spraydb.TenantInfo{
+			CampaignID: camp.ID, Domain: out.Tenant.Domain, TenantName: out.Tenant.TenantName,
+			TenantID: out.Tenant.TenantID, NamespaceType: out.Tenant.NamespaceType,
+			AuthURL: out.Tenant.AuthURL, STS: out.Tenant.STS, Brand: out.Tenant.Brand,
+			MDI: out.Tenant.MDI, RelatedDomains: out.Tenant.RelatedDomains, Raw: out.Tenant.Raw,
+		})
+	}
+}
+
+// retryOrFail requeues a job if it has attempts left, otherwise marks it failed.
+func (o *Orchestrator) retryOrFail(job *spraydb.Job, camp *spraydb.Campaign, instanceID, reason string) {
+	maxTries := o.maxTries(camp)
+	if job.Attempt+1 < maxTries {
+		_ = o.store.RequeueJob(job.ID)
+		o.sys(job, camp.ID, instanceID, fmt.Sprintf("[job %d] %s -> requeued (attempt %d/%d)\n", job.ID, reason, job.Attempt+1, maxTries))
+		return
+	}
+	o.fail(job, camp, instanceID, reason+" (max attempts reached)")
+}
+
+func (o *Orchestrator) fail(job *spraydb.Job, camp *spraydb.Campaign, instanceID, reason string) {
+	_ = o.store.FinishJob(job.ID, spraydb.JobFailed, "", false, reason, "")
+	o.sys(job, camp.ID, instanceID, fmt.Sprintf("[job %d] FAILED: %s\n", job.ID, reason))
+	log.Warn("job failed", "job", job.ID, "campaign", camp.ID, "reason", reason)
+}
+
+func (o *Orchestrator) heartbeat(ctx context.Context, jobID int64) {
+	t := time.NewTicker(o.cfg.HeartbeatInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			_ = o.store.Heartbeat(jobID)
+		}
+	}
+}
+
+// watchdog periodically re-queues orphaned running jobs.
+func (o *Orchestrator) watchdog(ctx context.Context, camp *spraydb.Campaign) {
+	t := time.NewTicker(o.cfg.OrphanTimeout / 2)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			orphans, err := o.store.ReconcileOrphans(time.Now().Add(-o.cfg.OrphanTimeout))
+			if err != nil {
+				continue
+			}
+			for _, j := range orphans {
+				if j.CampaignID != camp.ID {
+					continue
+				}
+				if j.Attempt+1 < o.maxTries(camp) {
+					_ = o.store.RequeueJob(j.ID)
+					log.Warn("orphan job requeued", "job", j.ID)
+				} else {
+					_ = o.store.FinishJob(j.ID, spraydb.JobFailed, "", false, "orphaned (no heartbeat)", "")
+				}
+			}
+		}
+	}
+}
+
+func (o *Orchestrator) waitDrained(ctx context.Context, campaignID int64) {
+	t := time.NewTicker(o.cfg.PollInterval)
+	defer t.Stop()
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		if !o.hasUnfinished(campaignID) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (o *Orchestrator) hasUnfinished(campaignID int64) bool {
+	stats, err := o.store.JobStats(campaignID)
+	if err != nil {
+		return false
+	}
+	return stats[spraydb.JobPending]+stats[spraydb.JobRunning] > 0
+}
+
+func (o *Orchestrator) maxTries(camp *spraydb.Campaign) int {
+	if camp.MaxTries > 0 {
+		return camp.MaxTries
+	}
+	return o.cfg.DefaultMaxTries
+}
+
+func (o *Orchestrator) sys(job *spraydb.Job, campaignID int64, instanceID, msg string) {
+	_, _ = o.store.AppendJobLog(job.ID, campaignID, instanceID, "system", msg)
+}
+
+// resolvePool returns the campaign's pool or a sensible default.
+func (o *Orchestrator) resolvePool(camp *spraydb.Campaign) *spraydb.SprayPool {
+	if camp.PoolID != 0 {
+		if p, err := o.store.GetSprayPool(camp.PoolID); err == nil {
+			return p
+		}
+	}
+	return &spraydb.SprayPool{Simultaneous: 3, UseTor: camp.Profile == spraydb.ProfileFull}
+}
+
+// selectHosts returns the enabled hosts, filtered by the pool include/exclude
+// GUID lists ("" include = all enabled).
+func (o *Orchestrator) selectHosts(pool *spraydb.SprayPool) ([]*spraydb.DockerHost, error) {
+	all, err := o.store.ListDockerHosts(true)
+	if err != nil {
+		return nil, err
+	}
+	inc := splitSet(pool.IncludeHosts)
+	exc := splitSet(pool.ExcludeHosts)
+	var out []*spraydb.DockerHost
+	for _, h := range all {
+		if len(inc) > 0 && !inc[h.GUID] {
+			continue
+		}
+		if exc[h.GUID] {
+			continue
+		}
+		out = append(out, h)
+	}
+	return out, nil
+}
+
+func splitSet(csv string) map[string]bool {
+	m := map[string]bool{}
+	for _, s := range strings.Split(csv, ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			m[s] = true
+		}
+	}
+	return m
+}

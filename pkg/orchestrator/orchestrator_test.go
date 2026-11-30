@@ -1,0 +1,153 @@
+package orchestrator
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/helviojunior/shadowspray/pkg/dockerx"
+	"github.com/helviojunior/shadowspray/pkg/spraydb"
+	"github.com/helviojunior/shadowspray/pkg/sprayer"
+)
+
+type fakeRunner struct {
+	mu    sync.Mutex
+	calls int
+	fn    func(name string) (*dockerx.RunResult, error)
+}
+
+func (f *fakeRunner) Run(ctx context.Context, host *spraydb.DockerHost, plan *sprayer.Plan, name string, sink dockerx.LogSink) (*dockerx.RunResult, error) {
+	f.mu.Lock()
+	f.calls++
+	f.mu.Unlock()
+	if sink != nil {
+		sink("stdout", []byte("running "+name+"\n"))
+	}
+	return f.fn(name)
+}
+
+func validResult() *dockerx.RunResult {
+	return &dockerx.RunResult{Collected: map[string][]byte{
+		"valid_logins.txt": []byte("bob@acme.com:Winter2025\n"),
+		"tor_info.json":    []byte(`{"IsTor":false,"IP":"1.2.3.4"}`),
+	}}
+}
+
+func fastCfg() Config {
+	return Config{PollInterval: 10 * time.Millisecond, HeartbeatInterval: 10 * time.Millisecond,
+		OrphanTimeout: time.Hour, DefaultMaxTries: 5}
+}
+
+func seed(t *testing.T, s *spraydb.Store, nJobs int) *spraydb.Campaign {
+	t.Helper()
+	host := &spraydb.DockerHost{Name: "h1", Kind: spraydb.HostLocal, Endpoint: "unix:///x", Enabled: true}
+	if err := s.CreateDockerHost(host); err != nil {
+		t.Fatal(err)
+	}
+	pool := &spraydb.SprayPool{Name: "p", Simultaneous: 2}
+	if err := s.CreateSprayPool(pool); err != nil {
+		t.Fatal(err)
+	}
+	camp := &spraydb.Campaign{Name: "acme", Mode: spraydb.ModeSpray, Domain: "acme.com",
+		Sprayer: "trevorspray", Profile: spraydb.ProfileDirect, PoolID: pool.ID, MaxTries: 3}
+	if err := s.CreateCampaign(camp); err != nil {
+		t.Fatal(err)
+	}
+	jobs := make([]*spraydb.Job, nJobs)
+	for i := 0; i < nJobs; i++ {
+		jobs[i] = &spraydb.Job{CampaignID: camp.ID, Index: i, TargetFile: "spray.txt", Content: "bob@acme.com:Winter2025"}
+	}
+	if err := s.CreateJobs(jobs); err != nil {
+		t.Fatal(err)
+	}
+	return camp
+}
+
+func openStore(t *testing.T) *spraydb.Store {
+	t.Helper()
+	s, err := spraydb.Open(t.TempDir() + "/shadowspray.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+func TestRunCampaignHappyPath(t *testing.T) {
+	s := openStore(t)
+	camp := seed(t, s, 4)
+	fr := &fakeRunner{fn: func(string) (*dockerx.RunResult, error) { return validResult(), nil }}
+
+	o := New(s, fr, fastCfg())
+	if err := o.RunCampaign(context.Background(), camp.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	stats, _ := s.JobStats(camp.ID)
+	if stats[spraydb.JobCompleted] != 4 {
+		t.Fatalf("expected 4 completed, got %+v", stats)
+	}
+	got, _ := s.GetCampaign(camp.ID)
+	if got.Status != spraydb.CampaignCompleted {
+		t.Fatalf("campaign status: %s", got.Status)
+	}
+	creds, _ := s.ListCredentials(camp.ID)
+	if len(creds) != 1 { // dedup: same bob credential across jobs
+		t.Fatalf("expected 1 deduped credential, got %d", len(creds))
+	}
+	// Console output captured.
+	logs, _ := s.GlobalTail(0, false, 0)
+	if len(logs) == 0 {
+		t.Fatal("no console output captured")
+	}
+}
+
+func TestRunCampaignRetriesOnLockout(t *testing.T) {
+	s := openStore(t)
+	camp := seed(t, s, 1)
+	// Attempt 0 (name ends _0) reports a lockout; the retry succeeds.
+	fr := &fakeRunner{fn: func(name string) (*dockerx.RunResult, error) {
+		if strings.HasSuffix(name, "_0") {
+			return &dockerx.RunResult{Collected: map[string][]byte{
+				"trevorspray.log": []byte("Do you want to continue this spray ?"),
+			}}, nil
+		}
+		return validResult(), nil
+	}}
+
+	o := New(s, fr, fastCfg())
+	if err := o.RunCampaign(context.Background(), camp.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	jobs, _ := s.ListJobs(camp.ID)
+	if len(jobs) != 1 || jobs[0].Status != spraydb.JobCompleted {
+		t.Fatalf("job not completed after retry: %+v", jobs)
+	}
+	if jobs[0].Attempt != 1 {
+		t.Fatalf("expected attempt 1 after one retry, got %d", jobs[0].Attempt)
+	}
+	if fr.calls < 2 {
+		t.Fatalf("expected at least 2 runner calls, got %d", fr.calls)
+	}
+}
+
+func TestRunCampaignNoHostsFails(t *testing.T) {
+	s := openStore(t)
+	camp := &spraydb.Campaign{Name: "x", Mode: spraydb.ModeSpray, Sprayer: "trevorspray", Profile: spraydb.ProfileDirect}
+	if err := s.CreateCampaign(camp); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.CreateJobs([]*spraydb.Job{{CampaignID: camp.ID, Index: 0, TargetFile: "f", Content: "a@a.com:p"}})
+
+	o := New(s, &fakeRunner{fn: func(string) (*dockerx.RunResult, error) { return validResult(), nil }}, fastCfg())
+	if err := o.RunCampaign(context.Background(), camp.ID); err == nil {
+		t.Fatal("expected failure with no hosts")
+	}
+	got, _ := s.GetCampaign(camp.ID)
+	if got.Status != spraydb.CampaignFailed {
+		t.Fatalf("expected failed campaign, got %s", got.Status)
+	}
+}

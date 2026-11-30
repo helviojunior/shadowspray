@@ -144,7 +144,13 @@ concorrência via transações/`busy_timeout` (WAL ligado).
       socket/tcp/http, TLS client certs, status/health, habilitado)
 - [ ] `spray_pools` — pool: concorrência simultânea, delay min/max, Tor on/off,
       proxy opcional, include/exclude de hosts
-- [ ] `notifications` — config de webhooks (Discord/Attendant-like)
+- [ ] `webhooks` — **engenharia de webhook** p/ alertar sistemas externos ao
+      identificar credencial: nome, enabled, **destinatários (1+, chips)**, URL,
+      método, **tipo/template de POST** (json, form-urlencoded, custom),
+      **corpo com variáveis** (`{username}`, `{password}`, `{domain}`, `{ip}`,
+      `{campaign}`, `{instance}`, `{recipient}`), headers (segredos), evento
+      gatilho (default: credencial encontrada); disparado no `persist()` do
+      orquestrador quando uma credencial válida é inserida
 - [ ] `external_calls` — **trilha de auditoria de requisições HTTP** feitas de
       dentro dos containers (método, URL, IP remoto, status, duração, headers/
       payload mascarados, erro) + **`docker_instance_id`**, `host_id`,
@@ -239,17 +245,16 @@ local sem bind-mount.
 
 ## 5. Orquestrador nativo (Fase 3) — substitui o Jenkinsfile
 
-- [ ] **Worker pool** DB-polled (padrão shadowindex): puxa jobs `pending`,
-      respeita a concorrência do pool e distribui entre os `docker_hosts`
-      habilitados (round-robin/health-aware)
-- [ ] **Retentativas**: `attempt++` com backoff (base + incremento por tentativa,
-      como o `sleep(30*2 + 30*n)` do Jenkins), `max_attempts` (default ~5)
-- [ ] **Heartbeat + watchdog**: reconcilia jobs `running` sem heartbeat (crash/
-      reboot) ou presos além do tempo máximo → reenfileira `pending`
-- [ ] Ciclo start→run→parse→end gravando no banco (equivalente a
-      `spray_ctrl.py start/end` + `import_creds.py`, mas tudo em Go/SQLite)
-- [ ] Controle de campanha: iniciar/pausar/cancelar; agregação final
-      (existent_users/tried_logins/valid_logins + exec_info)
+- [x] **Worker pool** DB-polled (`pkg/orchestrator`): puxa jobs `pending` e
+      distribui `pool.Simultaneous` slots por host habilitado (filtro de pool)
+- [x] **Retentativas**: `attempt++` e reenfileira (ordena por `attempt ASC`),
+      `max_tries` por campanha (default 5); lockout e erro de run/parse retentam
+- [x] **Heartbeat + watchdog**: heartbeat enquanto roda; watchdog reconcilia
+      jobs `running` órfãos (sem heartbeat) → reenfileira/falha
+- [x] Ciclo start→run→parse→end gravando no banco (claim/finish + persist de
+      credentials/tried/existent/tenant + merge de auditoria)
+- [x] Streaming do console para `job_logs` (sink ao vivo)
+- [~] Controle de campanha: iniciar/cancelar (via ctx) ok; **pausar** pendente
 - [ ] Encerramento gracioso (sinais) parando containers em voo (como `tini`/trap)
 
 ---
@@ -326,12 +331,28 @@ Portar o shell e o visual do shadowindex, **trocando a camada de transporte**
 
 ---
 
-## 9. Notificações (Fase 7)
+## 9. Notificações / Webhooks (Fase 7)
 
-- [ ] Webhook ao achar credencial válida (Discord-like `payload_json` + imagem,
-      e/ou API "Attendant"-like) — port de `attendant_send.py`/credfound
-- [ ] Resumo final da campanha (exec_info + valid_logins)
-- [ ] Config por campanha/global; segredos só em settings (nunca em CLI)
+Engine de webhook configurável para alertar sistemas externos ao identificar
+uma credencial válida.
+
+- [ ] CRUD de `webhooks` com:
+  1. [ ] **Destinatários** (um ou mais) em UI **estilo chips**
+  2. [ ] **URL** de destino
+  3. [ ] **Template/tipo de POST** selecionável: `application/json`,
+         `application/x-www-form-urlencoded`, custom (raw body + content-type)
+  4. [ ] **Variáveis** interpoladas no corpo/URL/headers: `{username}`,
+         `{password}`, `{domain}`, `{ip}`, `{campaign}`, `{instance}`,
+         `{recipient}` (um envio por destinatário)
+  5. [ ] **Teste de envio** (botão na UI) com dados de exemplo e retorno do
+         status/resposta
+- [ ] Engine de disparo: no `persist()` do orquestrador, ao inserir credencial
+      válida, renderiza o template por destinatário e faz a requisição
+- [ ] Toda chamada de webhook entra na **trilha de auditoria** (`external_calls`)
+- [ ] Headers/segredos só em settings (nunca em CLI); enable/disable por webhook
+- [ ] Compatível com o uso legado (Discord `payload_json`, "Attendant"-like) via
+      template custom
+- [ ] Resumo final da campanha (exec_info + valid_logins) opcional por webhook
 
 ---
 

@@ -8,6 +8,7 @@ import (
 	"io"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/docker/docker/api/types/container"
@@ -16,6 +17,10 @@ import (
 
 	"github.com/helviojunior/shadowspray/pkg/sprayer"
 )
+
+// LogSink receives container output chunks as they stream (for the live
+// Jenkins-style console). stream is "stdout" or "stderr". It may be nil.
+type LogSink func(stream string, chunk []byte)
 
 // RunResult is the outcome of executing one container.
 type RunResult struct {
@@ -26,8 +31,9 @@ type RunResult struct {
 
 // Run executes a sprayer Plan on the host as an ephemeral container, with no
 // bind-mount: inputs are streamed in, the container runs to completion, logs and
-// result files are pulled back, and the container is removed.
-func Run(ctx context.Context, cli *client.Client, plan *sprayer.Plan, name string) (*RunResult, error) {
+// result files are pulled back, and the container is removed. When sink is
+// non-nil, output is also delivered live as it arrives.
+func Run(ctx context.Context, cli *client.Client, plan *sprayer.Plan, name string, sink LogSink) (*RunResult, error) {
 	cfg := &container.Config{
 		Image:      plan.Image,
 		Cmd:        plan.Cmd,
@@ -58,11 +64,29 @@ func Run(ctx context.Context, cli *client.Client, plan *sprayer.Plan, name strin
 		}
 	}
 
+	res := &RunResult{Collected: map[string][]byte{}}
+
+	// Open a following log stream, then start the container, so output is
+	// delivered live to the sink (and accumulated) from the beginning.
+	var logBuf bytes.Buffer
+	var logMu sync.Mutex
+	logDone := make(chan struct{})
+	logs, lerr := cli.ContainerLogs(ctx, id, container.LogsOptions{ShowStdout: true, ShowStderr: true, Follow: true})
+	if lerr == nil {
+		go func() {
+			defer close(logDone)
+			so := &sinkWriter{stream: "stdout", sink: sink, buf: &logBuf, mu: &logMu}
+			se := &sinkWriter{stream: "stderr", sink: sink, buf: &logBuf, mu: &logMu}
+			_, _ = stdcopy.StdCopy(so, se, logs)
+			logs.Close()
+		}()
+	} else {
+		close(logDone)
+	}
+
 	if err := cli.ContainerStart(ctx, id, container.StartOptions{}); err != nil {
 		return nil, fmt.Errorf("start: %w", err)
 	}
-
-	res := &RunResult{Collected: map[string][]byte{}}
 
 	// Wait for completion.
 	statusCh, errCh := cli.ContainerWait(ctx, id, container.WaitConditionNotRunning)
@@ -77,13 +101,10 @@ func Run(ctx context.Context, cli *client.Client, plan *sprayer.Plan, name strin
 		return res, ctx.Err()
 	}
 
-	// Collect logs (demultiplex the Docker stream).
-	if logs, err := cli.ContainerLogs(ctx, id, container.LogsOptions{ShowStdout: true, ShowStderr: true}); err == nil {
-		var out bytes.Buffer
-		_, _ = stdcopy.StdCopy(&out, &out, logs)
-		logs.Close()
-		res.Logs = out.Bytes()
-	}
+	<-logDone // let the follow stream drain
+	logMu.Lock()
+	res.Logs = append([]byte(nil), logBuf.Bytes()...)
+	logMu.Unlock()
 
 	// Copy result files/dirs back out and flatten to basenames.
 	for _, p := range plan.Collect {
@@ -93,6 +114,25 @@ func Run(ctx context.Context, cli *client.Client, plan *sprayer.Plan, name strin
 		}
 	}
 	return res, nil
+}
+
+// sinkWriter accumulates container output and forwards each chunk to the live
+// LogSink (if any). One instance per stream (stdout/stderr).
+type sinkWriter struct {
+	stream string
+	sink   LogSink
+	buf    *bytes.Buffer
+	mu     *sync.Mutex
+}
+
+func (w *sinkWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	w.buf.Write(p)
+	w.mu.Unlock()
+	if w.sink != nil {
+		w.sink(w.stream, append([]byte(nil), p...))
+	}
+	return len(p), nil
 }
 
 // collect copies a container path (file or dir) out and stores each regular file
