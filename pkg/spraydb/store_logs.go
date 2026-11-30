@@ -80,6 +80,30 @@ func (s *Store) GlobalTail(afterID int64, runningOnly bool, limit int) ([]*JobLo
 		WHERE id>? ORDER BY id ASC LIMIT ?`, afterID, limit)
 }
 
+// RunningInstances returns the Docker instance ids of jobs currently running
+// (that have emitted at least one log line), newest-active first — the set of
+// live containers for the console's instance tabs.
+func (s *Store) RunningInstances() ([]string, error) {
+	rows, err := s.db.Query(`SELECT l.instance_id, MAX(l.id) AS last
+		FROM job_logs l JOIN jobs j ON j.id = l.job_id
+		WHERE j.status=? AND l.instance_id IS NOT NULL AND l.instance_id<>''
+		GROUP BY l.instance_id ORDER BY last DESC`, JobRunning)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var inst string
+		var last int64
+		if err := rows.Scan(&inst, &last); err != nil {
+			return nil, err
+		}
+		out = append(out, inst)
+	}
+	return out, rows.Err()
+}
+
 // PruneJobLogs deletes a campaign's console output (housekeeping after export).
 func (s *Store) PruneJobLogs(campaignID int64) error {
 	_, err := s.db.Exec(`DELETE FROM job_logs WHERE campaign_id=?`, campaignID)

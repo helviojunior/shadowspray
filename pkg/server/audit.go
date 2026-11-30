@@ -37,7 +37,7 @@ func (s *Server) logAccess(next http.Handler) http.Handler {
 var readOnlyActions = map[string]bool{
 	"info": true, "campaign_list": true, "campaign_get": true, "job_list": true,
 	"cred_list": true, "tried_list": true, "tenant_list": true, "utilization": true,
-	"console_tail": true, "console_global": true, "audit_list": true,
+	"console_tail": true, "console_global": true, "console_instances": true, "audit_list": true,
 	"audit_instances": true, "host_list": true, "pool_list": true, "settings_get": true,
 }
 

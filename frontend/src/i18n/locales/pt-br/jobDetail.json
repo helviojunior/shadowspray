@@ -1,0 +1,6 @@
+{
+  "title": "Job {id}",
+  "subtitle": "instância {instance} · {ip}",
+  "back": "Voltar para jobs",
+  "attempt": "tentativa {n}"
+}

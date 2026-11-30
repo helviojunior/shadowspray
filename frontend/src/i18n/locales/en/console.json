@@ -4,5 +4,8 @@
   "subtitle": "Aggregated output of all containers",
   "subtitleJob": "Output of this job's container",
   "runningOnly": "Running only",
-  "waiting": "Waiting for output…"
+  "waiting": "Waiting for output…",
+  "subtitleActive": "Live output of the containers running now",
+  "allContainers": "All",
+  "noActive": "No active containers"
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { RefreshCw, RotateCcw, Clock, Loader2, CheckCircle2, XCircle, Ban, ListChecks } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { RefreshCw, RotateCcw, Clock, Loader2, CheckCircle2, XCircle, Ban, ListChecks, Terminal } from "lucide-react";
 import { useCall } from "lib/ss";
 import { useI18n } from "i18n";
 import { PageHeader, Table, Badge, Spinner, StatCard, useAsync } from "components/common";
@@ -19,6 +20,7 @@ const CARDS = [
 export default function Jobs() {
   const { t } = useI18n();
   const call = useCall();
+  const navigate = useNavigate();
   const { data: campaigns } = useAsync(() => call("campaign_list"), []);
   const [busy, setBusy] = useState(false);
   const { data: jobs, loading, reload } = useAsync(() => call("job_list", { campaign: 0 }), []);
@@ -58,6 +60,7 @@ export default function Jobs() {
 
           <Table
             rowKey={(j) => j.ID}
+            onRowClick={(j) => navigate(`/jobs/${j.ID}`)}
             empty={t("jobs.empty")}
             columns={[
               { key: "idx", header: "#", render: (j) => j.Index + 1 },
@@ -69,10 +72,14 @@ export default function Jobs() {
               { key: "tor", header: "Tor", render: (j) => (j.IsTorIP ? t("common.yes") : "—") },
               { key: "instance", header: t("jobs.instance"), render: (j) => (j.InstanceID ? j.InstanceID.slice(0, 8) : "—") },
               {
-                key: "act", header: "", render: (j) =>
-                  (j.Status === "failed" || j.Status === "cancelled") ? (
-                    <button className="text-primary hover:underline" onClick={() => retry(j.ID)} title={t("jobs.retry")}><RotateCcw className="h-4 w-4" /></button>
-                  ) : null,
+                key: "act", header: "", render: (j) => (
+                  <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
+                    <button className="text-primary hover:underline" onClick={() => navigate(`/jobs/${j.ID}`)} title={t("jobs.console")}><Terminal className="h-4 w-4" /></button>
+                    {(j.Status === "failed" || j.Status === "cancelled") && (
+                      <button className="text-primary hover:underline" onClick={() => retry(j.ID)} title={t("jobs.retry")}><RotateCcw className="h-4 w-4" /></button>
+                    )}
+                  </div>
+                ),
               },
             ]}
             rows={list}

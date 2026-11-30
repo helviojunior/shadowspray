@@ -18,6 +18,7 @@ import Campaigns from "pages/Campaigns";
 import CampaignNew from "pages/CampaignNew";
 import CampaignDetail from "pages/CampaignDetail";
 import Jobs from "pages/Jobs";
+import JobDetail from "pages/JobDetail";
 import Console from "pages/Console";
 import Credentials from "pages/Credentials";
 import Attempts from "pages/Attempts";
@@ -99,6 +100,7 @@ const router = createBrowserRouter([
           { path: "/campaigns/new", element: <CampaignNew /> },
           { path: "/campaigns/:guid", element: <CampaignDetail /> },
           { path: "/jobs", element: <Jobs /> },
+          { path: "/jobs/:id", element: <JobDetail /> },
           { path: "/console", element: <Console /> },
           { path: "/credentials", element: <Credentials /> },
           { path: "/attempts", element: <Attempts /> },

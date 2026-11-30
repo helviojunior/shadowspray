@@ -299,6 +299,12 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 			statuses = strings.Split(p.Status, ",")
 		}
 		return a.Store.ListJobs(p.Campaign, statuses...)
+	case "job_get":
+		j, err := a.Store.GetJob(p.ID)
+		if err != nil {
+			return nil, notFound("job not found")
+		}
+		return j, nil
 	case "job_retry":
 		j, err := a.Store.GetJob(p.ID)
 		if err != nil {
@@ -331,6 +337,8 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		return a.Store.TailJobLog(p.Job, p.After, p.Limit)
 	case "console_global":
 		return a.Store.GlobalTail(p.After, p.Running, p.Limit)
+	case "console_instances":
+		return a.Store.RunningInstances()
 
 	// --- audit ---
 	case "audit_list":

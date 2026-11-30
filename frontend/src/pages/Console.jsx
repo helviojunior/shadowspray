@@ -1,47 +1,56 @@
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import { useCall } from "lib/ss";
 import { useI18n } from "i18n";
 import { ansiToSpans } from "lib/ansi";
 import { PageHeader } from "components/common";
+import { cn } from "lib/utils";
 
-// Live Docker console (Jenkins style). Polls the encrypted long-tail: global by
-// default, or a single job via ?job=<id>. Each line is labelled with its Docker
-// instance id so concurrent containers stay distinguishable.
+// Live Docker console: the aggregated output of the containers currently
+// running. A tab bar switches between "Todos" (all active containers) and a
+// single container (instance). Historical per-job output is NOT here — it lives
+// inside each job (Jobs → open a job).
 export default function Console() {
-  const { t, tf } = useI18n();
+  const { t } = useI18n();
   const call = useCall();
-  const [params] = useSearchParams();
-  const jobId = Number(params.get("job") || 0);
   const [lines, setLines] = useState([]);
-  const [runningOnly, setRunningOnly] = useState(false);
+  const [instances, setInstances] = useState([]);
+  const [tab, setTab] = useState("all"); // "all" | instanceId
   const afterRef = useRef(0);
   const boxRef = useRef(null);
   const atBottomRef = useRef(true);
 
+  // Poll the running-only global tail + the live instance list.
   useEffect(() => {
-    setLines([]);
-    afterRef.current = 0;
     let alive = true;
     const tick = async () => {
       try {
-        const chunks = jobId
-          ? await call("console_tail", { job: jobId, after: afterRef.current, limit: 500 })
-          : await call("console_global", { after: afterRef.current, running: runningOnly, limit: 500 });
-        if (alive && chunks && chunks.length) {
+        const [chunks, insts] = await Promise.all([
+          call("console_global", { after: afterRef.current, running: true, limit: 500 }),
+          call("console_instances"),
+        ]);
+        if (!alive) return;
+        if (chunks && chunks.length) {
           afterRef.current = chunks[chunks.length - 1].ID;
           setLines((prev) => [...prev, ...chunks].slice(-5000));
         }
+        setInstances(insts || []);
       } catch { /* transient */ }
     };
     tick();
     const id = setInterval(tick, 2000);
     return () => { alive = false; clearInterval(id); };
-  }, [call, jobId, runningOnly]);
+  }, [call]);
+
+  // If the selected instance is no longer running, fall back to "all".
+  useEffect(() => {
+    if (tab !== "all" && !instances.includes(tab)) setTab("all");
+  }, [instances, tab]);
+
+  const shown = tab === "all" ? lines : lines.filter((l) => l.InstanceID === tab);
 
   useEffect(() => {
     if (atBottomRef.current && boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight;
-  }, [lines]);
+  }, [shown]);
 
   const onScroll = () => {
     const el = boxRef.current;
@@ -52,31 +61,43 @@ export default function Console() {
   const color = (stream) =>
     stream === "stderr" ? "text-red-400" : stream === "system" ? "text-cyan-400" : "text-foreground/80";
 
+  const TabBtn = ({ id, label }) => (
+    <button
+      onClick={() => setTab(id)}
+      className={cn(
+        "whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+        tab === id ? "bg-primary/20 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+      )}
+    >
+      {label}
+    </button>
+  );
+
   return (
     <div className="flex h-[calc(100vh-120px)] flex-col space-y-4">
-      <PageHeader
-        title={jobId ? tf("console.titleJob", { id: jobId }) : t("console.title")}
-        subtitle={jobId ? t("console.subtitleJob") : t("console.subtitle")}
-        actions={
-          !jobId && (
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <input type="checkbox" checked={runningOnly} onChange={(e) => setRunningOnly(e.target.checked)} />
-              {t("console.runningOnly")}
-            </label>
-          )
-        }
-      />
+      <PageHeader title={t("console.title")} subtitle={t("console.subtitleActive")} />
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <TabBtn id="all" label={t("console.allContainers")} />
+        {instances.map((i) => (
+          <TabBtn key={i} id={i} label={i.slice(0, 8)} />
+        ))}
+        {instances.length === 0 && (
+          <span className="px-2 text-xs text-muted-foreground">{t("console.noActive")}</span>
+        )}
+      </div>
+
       <div
         ref={boxRef}
         onScroll={onScroll}
         className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-black/90 p-3 font-mono text-xs leading-relaxed"
       >
-        {lines.length === 0 ? (
+        {shown.length === 0 ? (
           <div className="text-muted-foreground">{t("console.waiting")}</div>
         ) : (
-          lines.map((l) => (
+          shown.map((l) => (
             <div key={l.ID} className={color(l.Stream)}>
-              {!jobId && <span className="mr-2 text-fuchsia-400">[{(l.InstanceID || "----").slice(0, 8)}]</span>}
+              {tab === "all" && <span className="mr-2 text-fuchsia-400">[{(l.InstanceID || "----").slice(0, 8)}]</span>}
               <span className="whitespace-pre-wrap">{ansiToSpans(l.Chunk)}</span>
             </div>
           ))

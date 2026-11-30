@@ -4,5 +4,8 @@
   "subtitle": "Saída agregada de todos os containers",
   "subtitleJob": "Saída do container deste job",
   "runningOnly": "Só em execução",
-  "waiting": "Aguardando saída…"
+  "waiting": "Aguardando saída…",
+  "subtitleActive": "Saída ao vivo dos containers em execução agora",
+  "allContainers": "Todos",
+  "noActive": "Nenhum container ativo"
 }
