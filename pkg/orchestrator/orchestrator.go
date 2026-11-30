@@ -109,6 +109,12 @@ func (o *Orchestrator) RunCampaign(ctx context.Context, campaignID int64) error 
 	cancel()
 	wg.Wait()
 
+	// A paused campaign keeps its status (resumable); otherwise it completed or
+	// was cancelled.
+	if cur, _ := o.store.CampaignStatus(campaignID); cur == spraydb.CampaignPaused {
+		log.Info("campaign paused", "id", campaignID)
+		return nil
+	}
 	status := spraydb.CampaignCompleted
 	if ctx.Err() != nil {
 		status = spraydb.CampaignCancelled
@@ -122,7 +128,7 @@ func (o *Orchestrator) RunCampaign(ctx context.Context, campaignID int64) error 
 // drained (no pending AND no running jobs remain).
 func (o *Orchestrator) worker(ctx context.Context, camp *spraydb.Campaign, pool *spraydb.SprayPool, host *spraydb.DockerHost, slot int) {
 	for {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || o.paused(camp.ID) {
 			return
 		}
 		job, err := o.store.ClaimNextJob(camp.ID, host.ID)
@@ -305,7 +311,7 @@ func (o *Orchestrator) waitDrained(ctx context.Context, campaignID int64) {
 	t := time.NewTicker(o.cfg.PollInterval)
 	defer t.Stop()
 	for {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || o.paused(campaignID) {
 			return
 		}
 		if !o.hasUnfinished(campaignID) {
@@ -317,6 +323,12 @@ func (o *Orchestrator) waitDrained(ctx context.Context, campaignID int64) {
 		case <-t.C:
 		}
 	}
+}
+
+// paused reports whether the campaign was paused (cooperative soft-stop).
+func (o *Orchestrator) paused(campaignID int64) bool {
+	st, err := o.store.CampaignStatus(campaignID)
+	return err == nil && st == spraydb.CampaignPaused
 }
 
 func (o *Orchestrator) hasUnfinished(campaignID int64) bool {

@@ -24,6 +24,23 @@ export const STATUS_COLOR = {
   unknown: "text-gray-400 bg-gray-500/10 border-gray-500/30",
 };
 
+// downloadBase64 turns a base64 payload (e.g. an .xlsx export returned over the
+// encrypted channel) into a browser download.
+export function downloadBase64(b64, filename, contentType) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const blob = new Blob([bytes], { type: contentType || "application/octet-stream" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 export function fmtDate(epochOrIso) {
   if (!epochOrIso) return "—";
   const d = typeof epochOrIso === "number" ? new Date(epochOrIso * 1000) : new Date(epochOrIso);

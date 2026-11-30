@@ -134,6 +134,29 @@ func TestRunCampaignRetriesOnLockout(t *testing.T) {
 	}
 }
 
+func TestRunCampaignPauseLeavesPending(t *testing.T) {
+	s := openStore(t)
+	camp := seed(t, s, 6)
+	// The first container run pauses the campaign; remaining jobs stay queued.
+	var once sync.Once
+	fr := &fakeRunner{fn: func(string) (*dockerx.RunResult, error) {
+		once.Do(func() { _ = s.SetCampaignStatus(camp.ID, spraydb.CampaignPaused) })
+		return validResult(), nil
+	}}
+	o := New(s, fr, fastCfg())
+	if err := o.RunCampaign(context.Background(), camp.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.GetCampaign(camp.ID)
+	if got.Status != spraydb.CampaignPaused {
+		t.Fatalf("expected paused, got %s", got.Status)
+	}
+	stats, _ := s.JobStats(camp.ID)
+	if stats[spraydb.JobPending] == 0 {
+		t.Fatalf("expected some pending jobs after pause, got %+v", stats)
+	}
+}
+
 func TestRunCampaignNoHostsFails(t *testing.T) {
 	s := openStore(t)
 	camp := &spraydb.Campaign{Name: "x", Mode: spraydb.ModeSpray, Sprayer: "trevorspray", Profile: spraydb.ProfileDirect}

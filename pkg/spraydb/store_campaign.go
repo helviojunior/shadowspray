@@ -110,6 +110,16 @@ func (s *Store) SetCampaignStatus(id int64, status string) error {
 	}
 }
 
+// CampaignStatus returns just the status (cheap, polled by the orchestrator).
+func (s *Store) CampaignStatus(id int64) (string, error) {
+	var st string
+	err := s.db.QueryRow(`SELECT status FROM campaigns WHERE id=?`, id).Scan(&st)
+	if err == sql.ErrNoRows {
+		return "", ErrNotFound
+	}
+	return st, err
+}
+
 // SetCampaignTotalJobs records how many jobs the preparer produced.
 func (s *Store) SetCampaignTotalJobs(id int64, n int) error {
 	_, err := s.db.Exec(`UPDATE campaigns SET total_jobs=? WHERE id=?`, n, id)

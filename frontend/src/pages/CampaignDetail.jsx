@@ -1,5 +1,5 @@
 import { Link, useParams } from "react-router-dom";
-import { PlayCircle, StopCircle, Terminal } from "lucide-react";
+import { PlayCircle, PauseCircle, StopCircle, Terminal } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
 import { PageHeader, StatCard, Table, Badge, Spinner, useAsync } from "components/common";
 import { Button } from "components/ui/button";
@@ -25,6 +25,7 @@ export default function CampaignDetail() {
           <div className="flex gap-2">
             <Link to={`/console?campaign=${c.ID}`}><Button size="sm" variant="outline"><Terminal className="h-4 w-4" /> Console</Button></Link>
             <Button size="sm" onClick={() => act("campaign_start")}><PlayCircle className="h-4 w-4" /> Iniciar</Button>
+            <Button size="sm" variant="outline" onClick={() => act("campaign_pause")}><PauseCircle className="h-4 w-4" /> Pausar</Button>
             <Button size="sm" variant="destructive" onClick={() => act("campaign_cancel")}><StopCircle className="h-4 w-4" /> Cancelar</Button>
           </div>
         }

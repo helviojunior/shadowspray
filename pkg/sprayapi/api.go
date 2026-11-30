@@ -6,10 +6,10 @@
 package sprayapi
 
 import (
+	"context"
+	"encoding/base64"
 	"encoding/json"
 	"strings"
-
-	"context"
 	"time"
 
 	"github.com/helviojunior/shadowspray/internal/version"
@@ -17,6 +17,7 @@ import (
 	"github.com/helviojunior/shadowspray/pkg/prepare"
 	"github.com/helviojunior/shadowspray/pkg/spraydb"
 	"github.com/helviojunior/shadowspray/pkg/wordlist"
+	"github.com/helviojunior/shadowspray/pkg/xlsx"
 )
 
 // API is the ShadowSpray dispatcher.
@@ -145,6 +146,16 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		return a.startCampaign(&p)
 	case "campaign_cancel":
 		return a.cancelCampaign(&p)
+	case "campaign_pause":
+		camp, err := a.Store.GetCampaignByGUID(p.GUID)
+		if err != nil {
+			return nil, notFound("campaign not found")
+		}
+		// Cooperative soft-stop: workers drain and leave pending jobs queued.
+		if err := a.Store.SetCampaignStatus(camp.ID, spraydb.CampaignPaused); err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true}, nil
 
 	// --- jobs ---
 	case "job_list":
@@ -175,6 +186,10 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		return a.Store.ListTenantInfo()
 	case "utilization":
 		return a.Store.Utilization(p.Campaign)
+	case "export_valid":
+		return a.exportValid(&p)
+	case "export_tried":
+		return a.exportTried(&p)
 
 	// --- console (Jenkins-style) ---
 	case "console_tail":
@@ -366,6 +381,58 @@ func (a *API) cancelCampaign(p *req) (any, error) {
 	}
 	_ = a.Store.SetCampaignStatus(camp.ID, spraydb.CampaignCancelled)
 	return map[string]any{"ok": true}, nil
+}
+
+func emailOf(domain, user string) string {
+	if domain == "" {
+		return user
+	}
+	return user + "@" + domain
+}
+
+// exportValid builds an .xlsx of the valid credentials found.
+func (a *API) exportValid(p *req) (any, error) {
+	creds, err := a.Store.ListCredentials(p.Campaign)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([][]string, 0, len(creds))
+	for _, c := range creds {
+		rows = append(rows, []string{
+			emailOf(c.Domain, c.Username), c.Username, c.Domain, c.Password, c.IP, c.CreatedAt.Format(time.RFC3339),
+		})
+	}
+	return xlsxResult("shadowspray_valid_credentials.xlsx", "Valid",
+		[]string{"Email", "Username", "Domain", "Password", "IP", "Date"}, rows)
+}
+
+// exportTried builds an .xlsx of every password attempt (status/date/ip).
+func (a *API) exportTried(p *req) (any, error) {
+	tried, err := a.Store.ListTriedLogins(spraydb.TriedFilter{CampaignID: p.Campaign, Status: p.Status, Search: p.Search})
+	if err != nil {
+		return nil, err
+	}
+	rows := make([][]string, 0, len(tried))
+	for _, t := range tried {
+		rows = append(rows, []string{
+			emailOf(t.Domain, t.Username), t.Username, t.Domain, t.Password, t.Status, t.IP, t.CreatedAt.Format(time.RFC3339),
+		})
+	}
+	return xlsxResult("shadowspray_tried_logins.xlsx", "Tried",
+		[]string{"Email", "Username", "Domain", "Password", "Status", "IP", "Date"}, rows)
+}
+
+func xlsxResult(filename, sheet string, headers []string, rows [][]string) (any, error) {
+	b, err := xlsx.Build(sheet, headers, rows)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"filename":     filename,
+		"content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+		"data":         base64.StdEncoding.EncodeToString(b),
+		"rows":         len(rows),
+	}, nil
 }
 
 func orDefault(v, def string) string {
