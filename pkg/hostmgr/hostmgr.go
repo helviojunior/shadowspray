@@ -6,7 +6,8 @@ import (
 	"context"
 	"time"
 
-	dockerassets "github.com/helviojunior/shadowspray/docker"
+	"github.com/helviojunior/shadowspray/internal/version"
+	"github.com/helviojunior/shadowspray/pkg/depsfetch"
 	"github.com/helviojunior/shadowspray/pkg/dockerx"
 	"github.com/helviojunior/shadowspray/pkg/spraydb"
 	"github.com/helviojunior/shadowspray/pkg/sprayer"
@@ -30,8 +31,11 @@ func Check(ctx context.Context, store *spraydb.Store, host *spraydb.DockerHost, 
 
 	ready, _ := dockerx.ImageExists(ctx, cli, sprayer.DefaultImage)
 	if !ready && ensureImage {
+		// Build context comes from the matching GitHub release (cached in
+		// ~/.shadowspray), falling back to the embedded copy when offline.
+		fsys, root := depsfetch.TrevorSprayContext(version.Version)
 		bctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
-		built, berr := dockerx.EnsureImage(bctx, cli, dockerassets.TrevorSpray, dockerassets.TrevorSprayRoot, sprayer.DefaultImage)
+		built, berr := dockerx.EnsureImage(bctx, cli, fsys, root, sprayer.DefaultImage)
 		cancel()
 		ready = berr == nil && (built || ready)
 	}

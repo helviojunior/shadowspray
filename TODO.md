@@ -411,15 +411,15 @@ Para não inflar o `.exe`, as dependências externas (código Python, Dockerfile
 scripts do container, etc.) **não ficam embarcadas** no binário: são baixadas do
 GitHub a partir da **mesma release do app**.
 
-- [ ] Download do archive da release correspondente à versão do app:
-      `https://github.com/helviojunior/shadowspray/archive/refs/tags/v<versão>.zip`
-- [ ] **Fallback** para o main:
-      `https://github.com/helviojunior/shadowspray/archive/refs/heads/main.zip`
-- [ ] **Cache incondicional em `~/.shadowspray`** (HOME, não o cwd) — reaproveitado
-      entre diferentes instâncias; extrai `docker/trevorspray/` de lá
-- [ ] `EnsureImage`/`hostmgr` passam a usar o contexto baixado/cacheado em vez do
-      `//go:embed` (remover ou rebaixar o embed para último fallback offline)
-- [ ] Verificação de integridade/—e TLS do GitHub; tratamento offline
+- [x] Download do archive da release correspondente à versão do app
+      (`pkg/depsfetch`): tag `v<versão>.zip` → **fallback** main (`.../heads/main.zip`)
+- [x] **Cache incondicional em `~/.shadowspray/cache`** (HOME, não o cwd) —
+      reaproveitado entre instâncias; extrai `docker/trevorspray/` (zip-slip safe)
+- [x] `hostmgr.Check` usa o contexto baixado/cacheado; **embed vira último
+      fallback offline** (`dockerassets`)
+- [x] TLS do GitHub (https), User-Agent genérico (sem dados do usuário), caps de
+      tamanho; testado com httptest
+- [ ] Verificação de integridade (checksum da release) — futuro
 
 ---
 
