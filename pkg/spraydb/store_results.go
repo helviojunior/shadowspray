@@ -13,7 +13,7 @@ const (
 )
 
 // InsertCredential stores a found credential, de-duplicated on
-// (campaign, domain, username, password, ip). NULLs are normalised to '' so the
+// (campaign, domain, username, password, ip). NULLs are normalised to ” so the
 // unique index actually dedups.
 func (s *Store) InsertCredential(c *Credential) error {
 	if c.CreatedAt.IsZero() {

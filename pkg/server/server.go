@@ -27,13 +27,8 @@ import (
 	"github.com/helviojunior/shadowspray/pkg/assets"
 	"github.com/helviojunior/shadowspray/pkg/auth"
 	"github.com/helviojunior/shadowspray/pkg/crypto"
-	"github.com/helviojunior/shadowspray/pkg/fileops"
 	"github.com/helviojunior/shadowspray/pkg/log"
-	"github.com/helviojunior/shadowspray/pkg/pads"
-	"github.com/helviojunior/shadowspray/pkg/pathref"
 	"github.com/helviojunior/shadowspray/pkg/session"
-	"github.com/helviojunior/shadowspray/pkg/sharelink"
-	"github.com/helviojunior/shadowspray/pkg/uploadreq"
 )
 
 const (
@@ -62,30 +57,18 @@ type Config struct {
 	Sessions       session.Store // persistent session store (nil = memory only)
 	// TrustedProxies whose X-Forwarded-For / X-Real-IP are honoured.
 	TrustedProxies []*net.IPNet
-	// MaxUpload caps the size of one uploaded file in bytes (0 = unlimited).
-	MaxUpload  int64
-	AllowedExt []string
-	Users      *auth.Store
-	FS         *fileops.FS
-	// Pads is the PastePad manager (nil = disabled).
-	Pads *pads.Manager
-	// UploadReqs stores the public upload links (nil = disabled).
-	UploadReqs *uploadreq.Store
-	// ShareLinks stores the public file-share links served at /share/<uuid>
-	// (nil = disabled).
-	ShareLinks *sharelink.Store
-	// PathRefs maps paths to the opaque refs of the browser URLs (nil = the
-	// front-end falls back to paths in the URL).
-	PathRefs *pathref.Store
+	Users          *auth.Store
+	// Dispatcher routes decrypted application actions (ShadowSpray API).
+	Dispatcher api.Dispatcher
 }
 
 // Server is the web server.
 type Server struct {
-	cfg      Config
-	sessions *session.Manager
-	api      *api.API
-	limiter  *loginLimiter
-	http     *http.Server
+	cfg        Config
+	sessions   *session.Manager
+	dispatcher api.Dispatcher
+	limiter    *loginLimiter
+	http       *http.Server
 
 	// every request context derives from base; cancelling it on shutdown
 	// ends the PastePad long polls so the server stops right away
@@ -105,17 +88,14 @@ func New(cfg Config) (*Server, error) {
 // (unit tests exercise the API only).
 func newServer(cfg Config) *Server {
 	s := &Server{
-		cfg:      cfg,
-		sessions: session.NewManager(cfg.SessionTTL, cfg.Sessions, cfg.Plaintext),
-		api: &api.API{FS: cfg.FS, Opt: api.Options{
-			Title: cfg.Title, ReadOnly: cfg.ReadOnly, Auth: !cfg.NoAuth,
-		}},
-		limiter: newLoginLimiter(),
+		cfg:        cfg,
+		sessions:   session.NewManager(cfg.SessionTTL, cfg.Sessions, cfg.Plaintext),
+		dispatcher: cfg.Dispatcher,
+		limiter:    newLoginLimiter(),
 	}
 	s.base, s.cancelBase = context.WithCancel(context.Background())
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", s.handleAPI)
-	mux.HandleFunc("/share/", s.handleShare)
 	mux.Handle("/", s.logAccess(assets.Handler()))
 	s.http = &http.Server{
 		Addr:              cfg.Addr,
@@ -271,11 +251,6 @@ func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
 		writeSealed(w, sess, map[string]any{"ok": true})
 		return
 	}
-	// public upload page: anonymous (but encrypted) sessions
-	if action == "public_upload" || action == "public_upload_info" {
-		s.publicUpload(w, r, sess, action, body)
-		return
-	}
 	authed, user, ro := sess.Auth()
 	if !authed {
 		writeErr(w, http.StatusUnauthorized, "Not authenticated")
@@ -300,45 +275,8 @@ func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	caller := api.Caller{Username: user, ReadOnly: ro || s.cfg.ReadOnly}
-	switch action {
-	case "download":
-		s.download(w, r, sess, plain, caller)
-		return
-	case "upload":
-		s.upload(w, r, sess, plain, caller)
-		return
-	}
-	if strings.HasPrefix(action, "uploadreq_") {
-		res, err := s.uploadReqAction(r, user, ro, action, plain)
-		if err != nil {
-			writeSealed(w, sess, map[string]any{"ok": false, "error": err.Error()})
-			return
-		}
-		writeSealed(w, sess, map[string]any{"ok": true, "result": res})
-		return
-	}
-	if strings.HasPrefix(action, "share_") {
-		res, err := s.shareAction(r, user, ro, action, plain)
-		if err != nil {
-			writeSealed(w, sess, map[string]any{"ok": false, "error": err.Error()})
-			return
-		}
-		writeSealed(w, sess, map[string]any{"ok": true, "result": res})
-		return
-	}
-	if strings.HasPrefix(action, "path_") {
-		res, err := s.pathAction(action, plain)
-		if err != nil {
-			writeSealed(w, sess, map[string]any{"ok": false, "error": err.Error()})
-			return
-		}
-		writeSealed(w, sess, map[string]any{"ok": true, "result": res})
-		return
-	}
-	if strings.HasPrefix(action, "pad_") {
-		s.padAction(w, r, sess, user, action, plain)
-		return
-	}
+
+	// Account / MFA actions are handled by the server (auth-adjacent).
 	if strings.HasPrefix(action, "mfa_") {
 		res, msg := s.accountAction(r, sess, user, action, plain)
 		if msg != "" {
@@ -348,7 +286,13 @@ func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
 		writeSealed(w, sess, map[string]any{"ok": true, "result": res})
 		return
 	}
-	res, err := s.api.Dispatch(action, plain, caller)
+
+	// Everything else goes to the application dispatcher (ShadowSpray API).
+	if s.dispatcher == nil {
+		writeSealed(w, sess, map[string]any{"ok": false, "error": "No dispatcher configured"})
+		return
+	}
+	res, err := s.dispatcher.Dispatch(action, plain, caller)
 	s.auditAction(r, user, action, plain, err)
 	if err != nil {
 		// Application errors travel inside the encrypted body with HTTP 200;
@@ -364,7 +308,6 @@ func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
 		writeSealed(w, sess, out)
 		return
 	}
-	s.attachRefs(res)
 	writeSealed(w, sess, map[string]any{"ok": true, "result": res})
 }
 
@@ -474,196 +417,6 @@ func (s *Server) handshake(w http.ResponseWriter, body []byte) {
 	}
 	resp["session_id"] = sess.ID
 	writeJSON(w, 200, resp)
-}
-
-func (s *Server) download(w http.ResponseWriter, r *http.Request, sess *session.Session, plain []byte, c api.Caller) {
-	var req struct {
-		Path  string   `json:"path"`
-		Paths []string `json:"paths"`
-	}
-	_ = json.Unmarshal(plain, &req)
-	if len(req.Paths) > 0 {
-		s.downloadZip(w, r, sess, req.Paths, c)
-		return
-	}
-	if st, err := s.cfg.FS.Stat(req.Path); err == nil && st.IsDir {
-		s.downloadZip(w, r, sess, []string{req.Path}, c)
-		return
-	}
-	fh, st, err := s.cfg.FS.OpenFile(req.Path)
-	if err != nil {
-		auditWarn("download failed", "user", c.Username, "ip", s.clientIP(r), "path", "/"+req.Path, "err", err.Error())
-		writeErr(w, 404, err.Error())
-		return
-	}
-	defer fh.Close()
-	auditInfo("download", "user", c.Username, "ip", s.clientIP(r), "path", "/"+req.Path, "size", st.Size())
-	size := st.Size()
-	frames := (size + downloadChunk - 1) / downloadChunk
-	h := w.Header()
-	h.Set("Content-Type", "application/octet-stream")
-	h.Set("Cache-Control", "no-store")
-	h.Set("X-File-Size", strconv.FormatInt(size, 10))
-	codec := sess.Codec()
-	if codec == nil {
-		h.Set("Content-Length", strconv.FormatInt(size, 10))
-		w.WriteHeader(200)
-		if n, err := io.CopyN(w, fh, size); err != nil && r.Context().Err() != nil {
-			auditInfo("download canceled", "user", c.Username, "ip", s.clientIP(r), "path", "/"+req.Path,
-				"sent", n, "size", size)
-		}
-		return
-	}
-	h.Set("Content-Length", strconv.FormatInt(size+frames*int64(codec.FrameOverhead()), 10))
-	w.WriteHeader(200)
-	buf := make([]byte, downloadChunk)
-	var sent int64
-	for sent < size {
-		n, err := io.ReadFull(fh, buf)
-		if n > 0 {
-			if _, werr := w.Write(codec.Frame(buf[:n])); werr != nil {
-				// the browser canceled the transfer (or the connection dropped)
-				auditInfo("download canceled", "user", c.Username, "ip", s.clientIP(r), "path", "/"+req.Path,
-					"sent", sent, "size", size)
-				return
-			}
-			sent += int64(n)
-		}
-		if err != nil {
-			return // file shrank: the client detects the short body
-		}
-	}
-}
-
-func (s *Server) upload(w http.ResponseWriter, r *http.Request, sess *session.Session, plain []byte, c api.Caller) {
-	if c.ReadOnly {
-		writeSealed(w, sess, map[string]any{"ok": false, "error": "Read-only mode"})
-		return
-	}
-	var req struct {
-		Path   string `json:"path"`
-		Name   string `json:"name"`
-		ID     string `json:"upload_id"`
-		Offset int64  `json:"offset"`
-		Total  *int64 `json:"size"`
-		Last   *bool  `json:"last"`
-		Chunk  string `json:"chunk"`
-		Status bool   `json:"status"` // only ask how much is already uploaded
-	}
-	if err := json.Unmarshal(plain, &req); err != nil {
-		writeSealed(w, sess, map[string]any{"ok": false, "error": "Malformed request"})
-		return
-	}
-	total := int64(-1)
-	if req.Total != nil {
-		total = *req.Total
-	}
-	if req.Status {
-		if s.cfg.MaxUpload > 0 && total > s.cfg.MaxUpload {
-			writeSealed(w, sess, map[string]any{"ok": false, "error": "File too large", "code": "too_large"})
-			return
-		}
-		n, err := s.cfg.FS.UploadStatus(req.Path, req.Name, req.ID)
-		if err != nil {
-			writeSealed(w, sess, map[string]any{"ok": false, "error": err.Error()})
-			return
-		}
-		if total >= 0 && n > total {
-			n = 0
-		}
-		writeSealed(w, sess, map[string]any{"ok": true, "result": map[string]any{"received": n, "max_size": s.cfg.MaxUpload}})
-		return
-	}
-	data, err := crypto.B64.DecodeString(req.Chunk)
-	if err != nil {
-		writeSealed(w, sess, map[string]any{"ok": false, "error": "Malformed chunk"})
-		return
-	}
-	last := req.Last == nil || *req.Last
-	e, received, err := s.cfg.FS.UploadChunk(fileops.UploadRequest{
-		Dir: req.Path, Name: req.Name, ID: req.ID, Offset: req.Offset, Total: total,
-		Data: data, Last: last, MaxSize: s.cfg.MaxUpload, AllowExt: s.cfg.AllowedExt,
-	})
-	if err != nil {
-		auditWarn("upload failed", "user", c.Username, "ip", s.clientIP(r), "path", "/"+joinRel(req.Path, req.Name), "err", err.Error())
-		writeSealed(w, sess, map[string]any{"ok": false, "error": err.Error()})
-		return
-	}
-	if e != nil {
-		auditInfo("upload", "user", c.Username, "ip", s.clientIP(r), "path", "/"+e.Path, "size", e.Size)
-		writeSealed(w, sess, map[string]any{"ok": true, "result": e})
-		return
-	}
-	writeSealed(w, sess, map[string]any{"ok": true, "result": map[string]any{"received": received}})
-}
-
-// frameWriter buffers a stream and emits it as sealed frames (or raw bytes
-// for cleartext sessions, when c is nil).
-type frameWriter struct {
-	w   http.ResponseWriter
-	c   crypto.Codec
-	buf []byte
-	err error
-}
-
-func (f *frameWriter) Write(p []byte) (int, error) {
-	if f.err != nil {
-		return 0, f.err
-	}
-	n := len(p)
-	for len(p) > 0 {
-		room := downloadChunk - len(f.buf)
-		if room > len(p) {
-			room = len(p)
-		}
-		f.buf = append(f.buf, p[:room]...)
-		p = p[room:]
-		if len(f.buf) == downloadChunk {
-			f.flush()
-		}
-	}
-	return n, f.err
-}
-
-func (f *frameWriter) flush() {
-	if len(f.buf) == 0 || f.err != nil {
-		return
-	}
-	out := f.buf
-	if f.c != nil {
-		out = f.c.Frame(f.buf)
-	}
-	if _, err := f.w.Write(out); err != nil {
-		f.err = err
-	}
-	f.buf = f.buf[:0]
-}
-
-// downloadZip streams a zip of folders / a selection, built on the fly.
-func (s *Server) downloadZip(w http.ResponseWriter, r *http.Request, sess *session.Session, paths []string, c api.Caller) {
-	for _, p := range paths {
-		if _, err := s.cfg.FS.Stat(p); err != nil {
-			auditWarn("download failed", "user", c.Username, "ip", s.clientIP(r), "paths", strings.Join(paths, ", "), "err", err.Error())
-			writeErr(w, 404, err.Error())
-			return
-		}
-	}
-	auditInfo("download zip", "user", c.Username, "ip", s.clientIP(r), "paths", "/"+strings.Join(paths, ", /"))
-	h := w.Header()
-	h.Set("Content-Type", "application/octet-stream")
-	h.Set("Cache-Control", "no-store")
-	h.Set("X-Archive", "zip")
-	w.WriteHeader(200)
-	fw := &frameWriter{w: w, c: sess.Codec(), buf: make([]byte, 0, downloadChunk)}
-	if err := s.cfg.FS.ZipTo(fw, paths); err != nil {
-		if fw.err != nil {
-			auditInfo("download canceled", "user", c.Username, "ip", s.clientIP(r), "paths", "/"+strings.Join(paths, ", /"))
-		} else {
-			log.Debug("zip stream aborted", "err", err)
-		}
-		return // the client sees a truncated stream and reports the failure
-	}
-	fw.flush()
 }
 
 // Handler exposes the HTTP handler (tests).

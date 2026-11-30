@@ -55,7 +55,7 @@ type Tried struct{ Domain, Username, Password, IP, Status string }
 
 // Tenant is an O365 tenant recon result.
 type Tenant struct {
-	Domain, TenantName, TenantID, NamespaceType string
+	Domain, TenantName, TenantID, NamespaceType   string
 	AuthURL, STS, Brand, MDI, RelatedDomains, Raw string
 }
 

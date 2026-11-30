@@ -34,12 +34,12 @@ func TestApplyEnvFlags(t *testing.T) {
 	if err := cmd.Flags().Set("port", "9000"); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("NULLOPS_ROOT", "/data")
-	t.Setenv("NULLOPS_BIND", "0.0.0.0")
-	t.Setenv("NULLOPS_PORT", "7000") // ignored: command line wins
-	t.Setenv("NULLOPS_NO_TLS", "true")
-	t.Setenv("NULLOPS_ALLOW_EXT", "pdf,txt")
-	t.Setenv("NULLOPS_TITLE", "") // empty is treated as unset, no flag exists anyway
+	t.Setenv("SHADOWSPRAY_ROOT", "/data")
+	t.Setenv("SHADOWSPRAY_BIND", "0.0.0.0")
+	t.Setenv("SHADOWSPRAY_PORT", "7000") // ignored: command line wins
+	t.Setenv("SHADOWSPRAY_NO_TLS", "true")
+	t.Setenv("SHADOWSPRAY_ALLOW_EXT", "pdf,txt")
+	t.Setenv("SHADOWSPRAY_TITLE", "") // empty is treated as unset, no flag exists anyway
 
 	if err := applyEnvFlags(cmd); err != nil {
 		t.Fatalf("applyEnvFlags: %v", err)
@@ -73,8 +73,8 @@ func TestApplyEnvFlagsUnsetAndInvalid(t *testing.T) {
 
 	// An unparseable boolean is reported, not silently ignored.
 	cmd2, _ := newEnvTestCmd()
-	t.Setenv("NULLOPS_NO_TLS", "maybe")
+	t.Setenv("SHADOWSPRAY_NO_TLS", "maybe")
 	if err := applyEnvFlags(cmd2); err == nil {
-		t.Fatal("expected an error for NULLOPS_NO_TLS=maybe")
+		t.Fatal("expected an error for SHADOWSPRAY_NO_TLS=maybe")
 	}
 }

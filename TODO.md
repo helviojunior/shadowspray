@@ -64,13 +64,13 @@ Legend: `[x]` done · `[ ]` pending · `[~]` partial · `[!]` decisão/risco em 
 - [x] Headers de segurança (CSP sem inline), trusted-proxy, audit log, verbosity
 - [x] Long-poll sobre canal criptografado (padrão dos *pads*) — **modelo p/ live updates**
 
-### Descartar do NullOps  `[ ]` = remover
-- [ ] Remover `pkg/fileops`, `pkg/pads`, `pkg/sharelink`, `pkg/uploadreq`,
-      `pkg/pathref` e as rotas de arquivo em `pkg/server` (`pads.go`,
-      `share.go`, `uploadreq.go`, `pathrefs.go`)
-- [ ] Remover o front-end atual (`frontend/`, estilo NullOps) por completo
-- [ ] Remover `senders/`, `examples/` e `cmd/web` flags de arquivo
-      (`--root`, `--readonly` de FS, `--allow-ext`, `--max-upload`, etc.)
+### Descartar do NullOps
+- [x] Removidos `pkg/fileops`, `pkg/pads`, `pkg/sharelink`, `pkg/uploadreq`,
+      `pkg/pathref` e as rotas de arquivo em `pkg/server` (`pads.go`, `share.go`,
+      `uploadreq.go`, `pathrefs.go`) + testes do file-manager
+- [x] Removidos `senders/` e os flags de arquivo do `cmd/web` (`--root`,
+      `--show-hidden`, `--exclude`, `--allow-ext`, `--max-upload`)
+- [ ] Remover o front-end atual (`frontend/`, estilo NullOps) por completo (Fase 6)
 - [ ] Limpar README/INSTALL/docs do NullOps
 
 ### Adotar do o365spray (engine de spray) — a **portar para Go**
@@ -274,12 +274,13 @@ local sem bind-mount.
 
 ## 7. API criptografada + endpoints (Fase 5)
 
-- [ ] Manter handshake ECDH + envelope AES-GCM; **todas** as rotas de dados sob
-      `/api` criptografado
-- [ ] Endpoints REST (dentro do envelope): campanhas (CRUD + start/pause/cancel),
-      jobs (listar/filtrar/retry/cancelar), resultados (credentials/tried/valid +
-      export), docker-hosts (CRUD + health), spray-pools (CRUD), settings,
-      notifications, dashboard/stats, utilização
+- [x] Server agnóstico de domínio: `api.Dispatcher` plugável; handshake ECDH +
+      envelope AES-GCM + login/MFA/sessão **mantidos** do NullOps
+- [x] `pkg/sprayapi` (dentro do envelope): campanhas (CRUD + create c/ preparer +
+      start/cancel), jobs (list/retry), resultados (cred/tried/tenant/utilização),
+      console (tail/global), audit (list/instances), docker-hosts (CRUD + check),
+      spray-pools (CRUD), settings; `cmd/web` religado ao orquestrador
+- [ ] Export CSV/XLSX, dashboard/stats agregados, pause (Fase 6)
 - [ ] **Long-poll** de eventos de job sobre o canal criptografado (status,
       progresso, novas creds) — reusa a infra dos pads
 - [ ] Preservar auth/MFA/sessão/throttle/trusted-proxy herdados

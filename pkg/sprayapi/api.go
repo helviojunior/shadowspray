@@ -47,20 +47,20 @@ type req struct {
 	Value    string `json:"value"`
 
 	// campaign create
-	Name     string   `json:"name"`
-	Mode     string   `json:"mode"`
-	Domain   string   `json:"domain"`
-	Sprayer  string   `json:"sprayer"`
-	Method   string   `json:"method"`
-	Profile  string   `json:"profile"`
-	PoolID   int64    `json:"pool_id"`
-	MaxTries int      `json:"max_tries"`
-	MinLines int      `json:"min_lines"`
-	MaxLines int      `json:"max_lines"`
-	LineFmt  string   `json:"line_fmt"`
-	Users    []string `json:"users"`
+	Name      string   `json:"name"`
+	Mode      string   `json:"mode"`
+	Domain    string   `json:"domain"`
+	Sprayer   string   `json:"sprayer"`
+	Method    string   `json:"method"`
+	Profile   string   `json:"profile"`
+	PoolID    int64    `json:"pool_id"`
+	MaxTries  int      `json:"max_tries"`
+	MinLines  int      `json:"min_lines"`
+	MaxLines  int      `json:"max_lines"`
+	LineFmt   string   `json:"line_fmt"`
+	Users     []string `json:"users"`
 	Passwords []string `json:"passwords"`
-	Creds    []string `json:"creds"`
+	Creds     []string `json:"creds"`
 
 	// host create
 	HostName string `json:"host_name"`
@@ -82,7 +82,7 @@ type req struct {
 	ExcludeHosts string `json:"exclude_hosts"`
 }
 
-func badReq(msg string) *api.Error  { return &api.Error{Msg: msg, Status: 400} }
+func badReq(msg string) *api.Error   { return &api.Error{Msg: msg, Status: 400} }
 func notFound(msg string) *api.Error { return &api.Error{Msg: msg, Status: 404} }
 
 // Dispatch routes an action.

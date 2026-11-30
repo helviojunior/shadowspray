@@ -1,12 +1,10 @@
 package server
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
 
-	"github.com/helviojunior/shadowspray/pkg/api"
 	"github.com/helviojunior/shadowspray/pkg/assets"
 	"github.com/helviojunior/shadowspray/pkg/log"
 )
@@ -35,82 +33,32 @@ func (s *Server) logAccess(next http.Handler) http.Handler {
 }
 
 // opNames maps API actions to the verb shown in the log.
-var opNames = map[string]string{
-	"save": "edit", "mkdir": "mkdir", "touch": "create", "rename": "rename",
-	"delete": "delete", "copy": "copy", "move": "move", "chmod": "chmod",
-	"zip": "zip", "tar": "tar", "extract": "extract", "read": "open",
+// readOnlyActions never mutate state; they are logged at debug only.
+var readOnlyActions = map[string]bool{
+	"info": true, "campaign_list": true, "campaign_get": true, "job_list": true,
+	"cred_list": true, "tried_list": true, "tenant_list": true, "utilization": true,
+	"console_tail": true, "console_global": true, "audit_list": true,
+	"audit_instances": true, "host_list": true, "pool_list": true, "settings_get": true,
 }
 
-// auditAction logs a file operation with its relevant arguments.
+// auditAction logs an application action (ShadowSpray API). Read-only actions
+// are debug-only; mutating actions are logged at info (warn on error).
 func (s *Server) auditAction(r *http.Request, user, action string, plain []byte, err error) {
-	op, ok := opNames[action]
-	if !ok {
-		// list/stat/search/info: debug only (-v)
+	kv := []any{"user", user, "ip", s.clientIP(r), "action", action}
+	if readOnlyActions[action] {
 		if log.Verbosity() >= 1 {
-			var p api.Payload
-			_ = json.Unmarshal(plain, &p)
-			kv := []any{"user", user, "ip", s.clientIP(r), "path", "/" + p.Path}
-			if p.Query != "" {
-				kv = append(kv, "query", p.Query)
-			}
 			if err != nil {
 				kv = append(kv, "err", err.Error())
 			}
-			log.Debug(action, kv...)
+			log.Debug("api", kv...)
 		}
 		return
-	}
-	var p api.Payload
-	_ = json.Unmarshal(plain, &p)
-	kv := []any{"user", user, "ip", s.clientIP(r)}
-	switch action {
-	case "mkdir", "touch":
-		kv = append(kv, "path", "/"+joinRel(p.Path, p.Name))
-	case "rename":
-		kv = append(kv, "path", "/"+p.Path, "to", p.Name)
-	case "delete":
-		kv = append(kv, "paths", listPaths(p))
-	case "copy", "move":
-		kv = append(kv, "paths", listPaths(p), "dest", "/"+p.Dest)
-	case "chmod":
-		kv = append(kv, "path", "/"+p.Path, "mode", p.Mode)
-	case "zip", "tar":
-		kv = append(kv, "archive", "/"+joinRel(p.Dest, p.Name), "paths", listPaths(p))
-	case "extract":
-		kv = append(kv, "path", "/"+p.Path, "subfolder", p.ToSubfolder)
-	case "save":
-		size := 0
-		if p.Content != nil {
-			size = len(*p.Content)
-		}
-		kv = append(kv, "path", "/"+p.Path, "size", size)
-	default:
-		kv = append(kv, "path", "/"+p.Path)
 	}
 	if err != nil {
-		auditWarn(op+" failed", append(kv, "err", err.Error())...)
+		auditWarn("api action failed", append(kv, "err", err.Error())...)
 		return
 	}
-	auditInfo(op, kv...)
-}
-
-func joinRel(dir, name string) string {
-	if dir == "" {
-		return name
-	}
-	return strings.TrimSuffix(dir, "/") + "/" + name
-}
-
-func listPaths(p api.Payload) string {
-	ps := p.Paths
-	if len(ps) == 0 {
-		ps = []string{p.Path}
-	}
-	out := make([]string, len(ps))
-	for i, x := range ps {
-		out[i] = "/" + x
-	}
-	return strings.Join(out, ", ")
+	auditInfo("api action", kv...)
 }
 
 // statusWriter captures the response status for the trace log.

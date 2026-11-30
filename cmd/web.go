@@ -11,28 +11,27 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/helviojunior/shadowspray/internal/ascii"
 	"github.com/helviojunior/shadowspray/pkg/assets"
 	"github.com/helviojunior/shadowspray/pkg/auth"
-	"github.com/helviojunior/shadowspray/pkg/fileops"
+	"github.com/helviojunior/shadowspray/pkg/hostmgr"
 	"github.com/helviojunior/shadowspray/pkg/log"
-	"github.com/helviojunior/shadowspray/pkg/pads"
-	"github.com/helviojunior/shadowspray/pkg/pathref"
+	"github.com/helviojunior/shadowspray/pkg/orchestrator"
 	"github.com/helviojunior/shadowspray/pkg/server"
 	"github.com/helviojunior/shadowspray/pkg/session"
-	"github.com/helviojunior/shadowspray/pkg/sharelink"
+	"github.com/helviojunior/shadowspray/pkg/sprayapi"
+	"github.com/helviojunior/shadowspray/pkg/spraydb"
 	"github.com/helviojunior/shadowspray/pkg/tlsutil"
-	"github.com/helviojunior/shadowspray/pkg/uploadreq"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
 )
 
 var webOpts = struct {
-	Root           string
 	Bind           string
 	Port           int
 	NoTLS          bool
@@ -40,14 +39,10 @@ var webOpts = struct {
 	AssumeYes      bool
 	NoAuth         bool
 	ReadOnly       bool
-	ShowHidden     bool
-	Exclude        []string
-	AllowExt       []string
 	Title          string
 	SessionTTL     int
 	AuditLog       string
 	Trusted        []string
-	MaxUpload      string
 	Env            bool
 }{}
 
@@ -62,8 +57,7 @@ On first run, if <data-dir> has no certificate one is generated, and if it has
 no user an "admin" account with a random password is created and printed once.`),
 	Example: `
    - shadowspray web
-   - shadowspray web -r /data -b 0.0.0.0 -p 8443
-   - shadowspray web -r /srv/share --readonly --exclude '*.key' --exclude node_modules
+   - shadowspray web -b 0.0.0.0 -p 8443
    - shadowspray web --no-tls          (asks for confirmation: disables payload encryption)`,
 	RunE: runWeb,
 }
@@ -87,21 +81,11 @@ func runWeb(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("--trusted-proxy: %w", err)
 	}
-	maxUpload, err := parseSize(webOpts.MaxUpload)
-	if err != nil {
-		return fmt.Errorf("--max-upload: %w", err)
-	}
 	if webOpts.AuditLog != "" {
 		if err := log.OpenAuditFile(webOpts.AuditLog); err != nil {
 			return fmt.Errorf("--audit-log: %w", err)
 		}
 		defer log.CloseAuditFile()
-	}
-	fsys, err := fileops.New(webOpts.Root, fileops.Options{
-		ShowHidden: webOpts.ShowHidden, Exclude: webOpts.Exclude,
-	})
-	if err != nil {
-		return fmt.Errorf("root directory: %w", err)
 	}
 	d, err := dataDir()
 	if err != nil {
@@ -145,8 +129,8 @@ func runWeb(cmd *cobra.Command, args []string) error {
 		cert = &c
 	}
 
-	// one SQLite database: sessions (survive restarts, 12h by default) and
-	// PastePad metadata + per-pad AES keys
+	// One SQLite database file, shared by two stores: sessions (survive
+	// restarts) and the ShadowSpray control/results tables.
 	db, err := session.OpenSQLite(d.DatabaseFile())
 	if err != nil {
 		return fmt.Errorf("database %s: %w", d.DatabaseFile(), err)
@@ -156,26 +140,35 @@ func runWeb(cmd *cobra.Command, args []string) error {
 	if !webOpts.NoAuth {
 		sessStore = db
 	}
-	padStore, err := pads.OpenStore(db.DB(), d.PadsDir())
+	sdb, err := spraydb.Open(d.DatabaseFile())
 	if err != nil {
-		return fmt.Errorf("pads: %w", err)
+		return fmt.Errorf("spray database: %w", err)
 	}
-	padMgr := pads.NewManager(padStore)
-	uploadReqs, err := uploadreq.Open(db.DB())
-	if err != nil {
-		return fmt.Errorf("upload requests: %w", err)
+	defer sdb.Close()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Orchestrator + background campaign manager, wired into the API dispatcher.
+	runner := orchestrator.NewDockerRunner()
+	defer runner.Close()
+	orch := orchestrator.New(sdb, runner, orchestrator.DefaultConfig())
+	mgr := newCampaignManager(ctx, orch)
+
+	dispatcher := &sprayapi.API{
+		Store:          sdb,
+		Title:          webOpts.Title,
+		Auth:           !webOpts.NoAuth,
+		StartCampaign:  mgr.start,
+		CancelCampaign: mgr.cancel,
+		CheckHost: func(guid string) {
+			h, err := sdb.GetDockerHostByGUID(guid)
+			if err != nil {
+				return
+			}
+			_ = hostmgr.Check(ctx, sdb, h, true)
+		},
 	}
-	uploadReqs.Purge(time.Now())
-	pathRefs, err := pathref.Open(db.DB())
-	if err != nil {
-		return fmt.Errorf("path refs: %w", err)
-	}
-	pathRefs.Purge(time.Now().Add(-pathref.Retention))
-	shareLinks, err := sharelink.Open(db.DB())
-	if err != nil {
-		return fmt.Errorf("share links: %w", err)
-	}
-	shareLinks.Purge(time.Now())
 
 	addr := net.JoinHostPort(webOpts.Bind, strconv.Itoa(webOpts.Port))
 	srv, err := server.New(server.Config{
@@ -190,31 +183,17 @@ func runWeb(cmd *cobra.Command, args []string) error {
 		SessionTTL:      time.Duration(webOpts.SessionTTL) * time.Second,
 		Sessions:        sessStore,
 		TrustedProxies:  trusted,
-		MaxUpload:       maxUpload,
-		Pads:            padMgr,
-		UploadReqs:      uploadReqs,
-		ShareLinks:      shareLinks,
-		PathRefs:        pathRefs,
-		AllowedExt:      webOpts.AllowExt,
 		Users:           store,
-		FS:              fsys,
+		Dispatcher:      dispatcher,
 	})
 	if err != nil {
 		return err
 	}
 
-	printBanner(fsys.Root(), cert != nil, genUser, genPass, store.Names())
+	printBanner(d.Root, cert != nil, genUser, genPass, store.Names())
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	padsDone := make(chan struct{})
-	go func() {
-		padMgr.Run(ctx) // persists pads every few seconds, flushes on exit
-		close(padsDone)
-	}()
 	err = srv.ListenAndServe(ctx)
 	stop()
-	<-padsDone
 	if ctx.Err() != nil {
 		fmt.Println()
 		log.Info("stopped")
@@ -222,18 +201,53 @@ func runWeb(cmd *cobra.Command, args []string) error {
 	return err
 }
 
+// campaignManager runs campaigns in the background and tracks their cancel
+// functions so the API can cancel a running campaign.
+type campaignManager struct {
+	ctx     context.Context
+	orch    *orchestrator.Orchestrator
+	mu      sync.Mutex
+	running map[int64]context.CancelFunc
+}
+
+func newCampaignManager(ctx context.Context, orch *orchestrator.Orchestrator) *campaignManager {
+	return &campaignManager{ctx: ctx, orch: orch, running: map[int64]context.CancelFunc{}}
+}
+
+func (m *campaignManager) start(id int64) {
+	m.mu.Lock()
+	if _, ok := m.running[id]; ok {
+		m.mu.Unlock()
+		return
+	}
+	cctx, cancel := context.WithCancel(m.ctx)
+	m.running[id] = cancel
+	m.mu.Unlock()
+	go func() {
+		_ = m.orch.RunCampaign(cctx, id)
+		m.mu.Lock()
+		delete(m.running, id)
+		m.mu.Unlock()
+	}()
+}
+
+func (m *campaignManager) cancel(id int64) {
+	m.mu.Lock()
+	if c, ok := m.running[id]; ok {
+		c()
+	}
+	m.mu.Unlock()
+}
+
 var errAborted = errors.New("aborted by user")
 
 // applyEnvFlags fills every web flag that was NOT given on the command line
-// from a NULLOPS_<FLAG> environment variable: the flag name is upper-cased with
-// dashes turned into underscores, so --root/-r reads NULLOPS_ROOT, --no-tls
-// reads NULLOPS_NO_TLS, --port/-p reads NULLOPS_PORT, --bind/-b reads
-// NULLOPS_BIND, and so on for every other flag. Command-line flags take
-// precedence; an empty variable is treated as unset. Enabled by --env, which is
-// handy for container deployments. Booleans accept 1/t/true/0/f/false; list
-// flags (--allow-ext, --trusted-proxy) accept a comma-separated value.
+// from a SHADOWSPRAY_<FLAG> environment variable: the flag name is upper-cased
+// with dashes turned into underscores (--no-tls reads SHADOWSPRAY_NO_TLS, --port
+// reads SHADOWSPRAY_PORT, --bind reads SHADOWSPRAY_BIND). Command-line flags take
+// precedence; an empty variable is treated as unset. Enabled by --env.
 func applyEnvFlags(cmd *cobra.Command) error {
-	const prefix = "NULLOPS_"
+	const prefix = "SHADOWSPRAY_"
 	var errs []string
 	cmd.Flags().VisitAll(func(f *pflag.Flag) {
 		if f.Changed || f.Name == "env" || f.Name == "help" {
@@ -311,7 +325,7 @@ func printBanner(root string, https bool, genUser, genPass string, users []strin
 	}
 
 	fmt.Println()
-	fmt.Printf("  \033[36mserving\033[0m   %s\n", root)
+	fmt.Printf("  \033[36mdata dir\033[0m  %s\n", root)
 	if webOpts.ReadOnly {
 		fmt.Printf("  \033[33mread-only mode\033[0m\n")
 	}
@@ -352,7 +366,6 @@ func printBanner(root string, https bool, genUser, genPass string, users []strin
 func init() {
 	rootCmd.AddCommand(webCmd)
 	f := webCmd.Flags()
-	f.StringVarP(&webOpts.Root, "root", "r", ".", "Directory to serve")
 	f.StringVarP(&webOpts.Bind, "bind", "b", "127.0.0.1", "Bind address (0.0.0.0 for all interfaces)")
 	f.IntVarP(&webOpts.Port, "port", "p", 8181, "TCP port")
 	f.BoolVar(&webOpts.NoTLS, "no-tls", false, "Serve plain http://; the browser channel falls back to obfuscation (asks for confirmation)")
@@ -360,41 +373,9 @@ func init() {
 	f.BoolVarP(&webOpts.AssumeYes, "yes", "y", false, "Do not ask for confirmation (with --no-tls)")
 	f.BoolVar(&webOpts.NoAuth, "no-auth", false, "Disable authentication (dangerous)")
 	f.BoolVar(&webOpts.ReadOnly, "readonly", false, "Serve read-only for every user")
-	f.BoolVar(&webOpts.ShowHidden, "show-hidden", false, "Show dotfiles")
-	f.StringArrayVar(&webOpts.Exclude, "exclude", nil, "Hide entries matching this glob (repeatable)")
-	f.StringSliceVar(&webOpts.AllowExt, "allow-ext", nil, "Only allow uploads with these extensions (e.g. pdf,txt)")
-	f.StringVar(&webOpts.Title, "title", "ShadowSpray - Password Spray Orchestrator", "Title shown in the UI")
-	f.StringVar(&webOpts.AuditLog, "audit-log", "", "Also write audit events (access, login, file operations) as JSON lines to this file")
+	f.StringVar(&webOpts.Title, "title", "ShadowSpray", "Title shown in the UI")
+	f.StringVar(&webOpts.AuditLog, "audit-log", "", "Also write audit events (access, login, API actions) as JSON lines to this file")
 	f.StringSliceVar(&webOpts.Trusted, "trusted-proxy", nil, "IP/CIDR of a reverse proxy whose X-Forwarded-For / X-Real-IP is trusted (repeatable)")
-	f.StringVar(&webOpts.MaxUpload, "max-upload", "0", "Maximum size of one uploaded file, e.g. 500M, 2G (0 = unlimited)")
 	f.IntVar(&webOpts.SessionTTL, "session-ttl", 12*3600, "Session lifetime in seconds after login (default 12h); sessions are kept in <data-dir>/shadowspray.db")
-	f.BoolVar(&webOpts.Env, "env", false, "Read any flag not given on the command line from NULLOPS_<FLAG> env vars (e.g. NULLOPS_ROOT, NULLOPS_BIND, NULLOPS_PORT, NULLOPS_NO_TLS)")
-}
-
-// parseSize parses "0", "1024", "500K", "500M", "2G", "1T" (binary units).
-func parseSize(v string) (int64, error) {
-	v = strings.TrimSpace(strings.ToUpper(v))
-	v = strings.TrimSuffix(strings.TrimSuffix(v, "B"), "I")
-	if v == "" {
-		return 0, nil
-	}
-	mult := int64(1)
-	switch v[len(v)-1] {
-	case 'K':
-		mult = 1 << 10
-	case 'M':
-		mult = 1 << 20
-	case 'G':
-		mult = 1 << 30
-	case 'T':
-		mult = 1 << 40
-	}
-	if mult > 1 {
-		v = v[:len(v)-1]
-	}
-	n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
-	if err != nil || n < 0 {
-		return 0, fmt.Errorf("invalid size %q", v)
-	}
-	return n * mult, nil
+	f.BoolVar(&webOpts.Env, "env", false, "Read any flag not given on the command line from SHADOWSPRAY_<FLAG> env vars (e.g. SHADOWSPRAY_BIND, SHADOWSPRAY_PORT, SHADOWSPRAY_NO_TLS)")
 }

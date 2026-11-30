@@ -164,24 +164,24 @@ type DockerHost struct {
 // Secrets are pre-masked by the container. InstanceID identifies the ephemeral
 // Docker instance; SrcRowID is the container-side fingerprint for idempotent sync.
 type ExternalCall struct {
-	ID         int64
-	CreatedAt  time.Time
-	InstanceID string
-	HostID     int64
-	CampaignID int64
-	JobID      int64
-	Provider   string
-	Context    string
-	Method     string
-	URL        string
-	RemoteIP   string
-	StatusCode int
-	DurationMS int
-	ReqHeaders string // JSON (masked)
-	ReqPayload string // JSON (masked/truncated)
+	ID          int64
+	CreatedAt   time.Time
+	InstanceID  string
+	HostID      int64
+	CampaignID  int64
+	JobID       int64
+	Provider    string
+	Context     string
+	Method      string
+	URL         string
+	RemoteIP    string
+	StatusCode  int
+	DurationMS  int
+	ReqHeaders  string // JSON (masked)
+	ReqPayload  string // JSON (masked/truncated)
 	RespPayload string // JSON (masked/truncated)
-	Error      string
-	SrcRowID   string
+	Error       string
+	SrcRowID    string
 }
 
 // SprayPool groups execution policy (concurrency, delays, Tor/proxy, host set).
