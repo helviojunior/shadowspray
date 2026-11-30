@@ -27,6 +27,12 @@ type Caller struct {
 	ReadOnly bool
 }
 
+// Dispatcher routes a decrypted action to the application layer. The HTTP server
+// is domain-agnostic: it owns envelopes/sessions and delegates actions here.
+type Dispatcher interface {
+	Dispatch(action string, raw []byte, c Caller) (any, error)
+}
+
 // Options are the API-level settings.
 type Options struct {
 	Title    string

@@ -117,6 +117,63 @@ func (s *Store) ListCredentials(campaignID int64) ([]*Credential, error) {
 	return out, rows.Err()
 }
 
+// TriedFilter narrows a tried-logins listing (password-attempt tracking).
+type TriedFilter struct {
+	CampaignID int64
+	Status     string
+	Search     string // matches username, password or ip (substring)
+	Limit      int
+	Offset     int
+}
+
+// ListTriedLogins returns password attempts newest first: username (email),
+// password, date/time, status and external IP — for the attempt-tracking UI.
+func (s *Store) ListTriedLogins(f TriedFilter) ([]*TriedLogin, error) {
+	q := `SELECT id, created_at, campaign_id, domain, username, password, ip, status
+		FROM tried_logins WHERE 1=1`
+	var args []any
+	if f.CampaignID != 0 {
+		q += ` AND campaign_id=?`
+		args = append(args, f.CampaignID)
+	}
+	if f.Status != "" {
+		q += ` AND status=?`
+		args = append(args, f.Status)
+	}
+	if f.Search != "" {
+		like := "%" + f.Search + "%"
+		q += ` AND (username LIKE ? OR password LIKE ? OR ip LIKE ? OR domain LIKE ?)`
+		args = append(args, like, like, like, like)
+	}
+	q += ` ORDER BY created_at DESC, id DESC`
+	if f.Limit > 0 {
+		q += ` LIMIT ?`
+		args = append(args, f.Limit)
+		if f.Offset > 0 {
+			q += ` OFFSET ?`
+			args = append(args, f.Offset)
+		}
+	}
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*TriedLogin
+	for rows.Next() {
+		var tl TriedLogin
+		var created int64
+		var dom, usr, pwd, ip, status sql.NullString
+		if err := rows.Scan(&tl.ID, &created, &tl.CampaignID, &dom, &usr, &pwd, &ip, &status); err != nil {
+			return nil, err
+		}
+		tl.CreatedAt = time.Unix(created, 0)
+		tl.Domain, tl.Username, tl.Password, tl.IP, tl.Status = dom.String, usr.String, pwd.String, ip.String, status.String
+		out = append(out, &tl)
+	}
+	return out, rows.Err()
+}
+
 // UpsertTenantInfo stores/updates the recon result for a domain (keyed by domain).
 func (s *Store) UpsertTenantInfo(t *TenantInfo) error {
 	if t.CreatedAt.IsZero() {
@@ -135,6 +192,33 @@ func (s *Store) UpsertTenantInfo(t *TenantInfo) error {
 		t.CreatedAt.Unix(), t.CampaignID, t.Domain, t.TenantName, t.TenantID,
 		t.NamespaceType, t.AuthURL, t.STS, t.RelatedDomains, t.Brand, t.MDI, t.Raw)
 	return err
+}
+
+// ListTenantInfo returns stored O365 tenant recon results newest first.
+func (s *Store) ListTenantInfo() ([]*TenantInfo, error) {
+	rows, err := s.db.Query(`SELECT id, created_at, campaign_id, domain, tenant_name,
+		tenant_id, namespace_type, auth_url, sts, related_domains, brand, mdi, raw
+		FROM tenant_info ORDER BY created_at DESC, id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*TenantInfo
+	for rows.Next() {
+		var t TenantInfo
+		var created int64
+		var name, tid, ns, auth, sts, rel, brand, mdi, raw sql.NullString
+		if err := rows.Scan(&t.ID, &created, &t.CampaignID, &t.Domain, &name, &tid, &ns,
+			&auth, &sts, &rel, &brand, &mdi, &raw); err != nil {
+			return nil, err
+		}
+		t.CreatedAt = time.Unix(created, 0)
+		t.TenantName, t.TenantID, t.NamespaceType = name.String, tid.String, ns.String
+		t.AuthURL, t.STS, t.RelatedDomains = auth.String, sts.String, rel.String
+		t.Brand, t.MDI, t.Raw = brand.String, mdi.String, raw.String
+		out = append(out, &t)
+	}
+	return out, rows.Err()
 }
 
 // Utilization is a source-IP usage window (o365spray's "utilization" report).

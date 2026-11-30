@@ -1,0 +1,280 @@
+// Package sprayapi is the ShadowSpray action dispatcher: it maps decrypted JSON
+// actions (over the server's encrypted channel) to the spraydb store and the
+// orchestrator. It satisfies api.Dispatcher so the generic server can route to
+// it. Docker-dependent actions (start campaign, check host) are injected as
+// callbacks so this package stays testable without a daemon.
+package sprayapi
+
+import (
+	"encoding/json"
+	"strings"
+
+	"github.com/helviojunior/shadowspray/internal/version"
+	"github.com/helviojunior/shadowspray/pkg/api"
+	"github.com/helviojunior/shadowspray/pkg/prepare"
+	"github.com/helviojunior/shadowspray/pkg/spraydb"
+)
+
+// API is the ShadowSpray dispatcher.
+type API struct {
+	Store *spraydb.Store
+	Title string
+	Auth  bool
+
+	// StartCampaign launches a campaign in the background (wired to the
+	// orchestrator by cmd/web). CancelCampaign requests cancellation.
+	StartCampaign  func(campaignID int64)
+	CancelCampaign func(campaignID int64)
+	// CheckHost triggers a host health check (wired to hostmgr).
+	CheckHost func(guid string)
+}
+
+// req is the union of accepted request fields (per-action subset used).
+type req struct {
+	GUID     string `json:"guid"`
+	ID       int64  `json:"id"`
+	Campaign int64  `json:"campaign"`
+	Job      int64  `json:"job"`
+	After    int64  `json:"after"`
+	Running  bool   `json:"running"`
+	Limit    int    `json:"limit"`
+	Offset   int    `json:"offset"`
+	Search   string `json:"search"`
+	Status   string `json:"status"`
+	Instance string `json:"instance"`
+	Provider string `json:"provider"`
+	Key      string `json:"key"`
+	Value    string `json:"value"`
+
+	// campaign create
+	Name     string   `json:"name"`
+	Mode     string   `json:"mode"`
+	Domain   string   `json:"domain"`
+	Sprayer  string   `json:"sprayer"`
+	Method   string   `json:"method"`
+	Profile  string   `json:"profile"`
+	PoolID   int64    `json:"pool_id"`
+	MaxTries int      `json:"max_tries"`
+	MinLines int      `json:"min_lines"`
+	MaxLines int      `json:"max_lines"`
+	LineFmt  string   `json:"line_fmt"`
+	Users    []string `json:"users"`
+	Passwords []string `json:"passwords"`
+	Creds    []string `json:"creds"`
+
+	// host create
+	HostName string `json:"host_name"`
+	Kind     string `json:"kind"`
+	Endpoint string `json:"endpoint"`
+	TLSCA    string `json:"tls_ca"`
+	TLSCert  string `json:"tls_cert"`
+	TLSKey   string `json:"tls_key"`
+	Enabled  bool   `json:"enabled"`
+
+	// pool create
+	PoolName     string `json:"pool_name"`
+	Simultaneous int    `json:"simultaneous"`
+	DelayMin     int    `json:"delay_min_ms"`
+	DelayMax     int    `json:"delay_max_ms"`
+	UseTor       bool   `json:"use_tor"`
+	Proxy        string `json:"proxy"`
+	IncludeHosts string `json:"include_hosts"`
+	ExcludeHosts string `json:"exclude_hosts"`
+}
+
+func badReq(msg string) *api.Error  { return &api.Error{Msg: msg, Status: 400} }
+func notFound(msg string) *api.Error { return &api.Error{Msg: msg, Status: 404} }
+
+// Dispatch routes an action.
+func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
+	var p req
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, badReq("Malformed request")
+		}
+	}
+	switch action {
+	case "info":
+		return map[string]any{"username": c.Username, "title": a.Title, "version": version.Version, "auth": a.Auth}, nil
+
+	// --- campaigns ---
+	case "campaign_list":
+		return a.Store.ListCampaigns()
+	case "campaign_get":
+		camp, err := a.Store.GetCampaignByGUID(p.GUID)
+		if err != nil {
+			return nil, notFound("campaign not found")
+		}
+		stats, _ := a.Store.JobStats(camp.ID)
+		return map[string]any{"campaign": camp, "stats": stats}, nil
+	case "campaign_create":
+		return a.createCampaign(&p)
+	case "campaign_start":
+		return a.startCampaign(&p)
+	case "campaign_cancel":
+		return a.cancelCampaign(&p)
+
+	// --- jobs ---
+	case "job_list":
+		var statuses []string
+		if p.Status != "" {
+			statuses = strings.Split(p.Status, ",")
+		}
+		return a.Store.ListJobs(p.Campaign, statuses...)
+	case "job_retry":
+		j, err := a.Store.GetJob(p.ID)
+		if err != nil {
+			return nil, notFound("job not found")
+		}
+		if j.Status != spraydb.JobFailed && j.Status != spraydb.JobCancelled {
+			return nil, badReq("only failed/cancelled jobs can be retried")
+		}
+		if err := a.Store.RequeueJob(p.ID); err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true}, nil
+
+	// --- results ---
+	case "cred_list":
+		return a.Store.ListCredentials(p.Campaign)
+	case "tried_list":
+		return a.Store.ListTriedLogins(spraydb.TriedFilter{CampaignID: p.Campaign, Status: p.Status, Search: p.Search, Limit: p.Limit, Offset: p.Offset})
+	case "tenant_list":
+		return a.Store.ListTenantInfo()
+	case "utilization":
+		return a.Store.Utilization(p.Campaign)
+
+	// --- console (Jenkins-style) ---
+	case "console_tail":
+		return a.Store.TailJobLog(p.Job, p.After, p.Limit)
+	case "console_global":
+		return a.Store.GlobalTail(p.After, p.Running, p.Limit)
+
+	// --- audit ---
+	case "audit_list":
+		return a.Store.ListExternalCalls(spraydb.ExternalCallFilter{InstanceID: p.Instance, CampaignID: p.Campaign, JobID: p.Job, Provider: p.Provider, Limit: p.Limit, Offset: p.Offset})
+	case "audit_instances":
+		return a.Store.DistinctInstances()
+
+	// --- docker hosts ---
+	case "host_list":
+		return a.Store.ListDockerHosts(false)
+	case "host_create":
+		h := &spraydb.DockerHost{Name: p.HostName, Kind: orDefault(p.Kind, spraydb.HostLocal), Endpoint: p.Endpoint, TLSCA: p.TLSCA, TLSCert: p.TLSCert, TLSKey: p.TLSKey, Enabled: p.Enabled}
+		if err := a.Store.CreateDockerHost(h); err != nil {
+			return nil, err
+		}
+		return h, nil
+	case "host_delete":
+		return map[string]any{"ok": true}, a.Store.DeleteDockerHost(p.GUID)
+	case "host_check":
+		if a.CheckHost != nil {
+			go a.CheckHost(p.GUID)
+		}
+		return map[string]any{"ok": true}, nil
+
+	// --- pools ---
+	case "pool_list":
+		return a.Store.ListSprayPools()
+	case "pool_create":
+		pool := &spraydb.SprayPool{Name: p.PoolName, Simultaneous: p.Simultaneous, DelayMinMS: p.DelayMin, DelayMaxMS: p.DelayMax, UseTor: p.UseTor, Proxy: p.Proxy, IncludeHosts: p.IncludeHosts, ExcludeHosts: p.ExcludeHosts}
+		if err := a.Store.CreateSprayPool(pool); err != nil {
+			return nil, err
+		}
+		return pool, nil
+	case "pool_delete":
+		return map[string]any{"ok": true}, a.Store.DeleteSprayPool(p.GUID)
+
+	// --- settings ---
+	case "settings_get":
+		v, ok, err := a.Store.GetSetting(p.Key)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"key": p.Key, "value": v, "present": ok}, nil
+	case "settings_set":
+		return map[string]any{"ok": true}, a.Store.SetSetting(p.Key, p.Value)
+	}
+	return nil, notFound("Unknown action: " + action)
+}
+
+func (a *API) createCampaign(p *req) (any, error) {
+	if p.Name == "" {
+		return nil, badReq("name is required")
+	}
+	camp := &spraydb.Campaign{
+		Name: p.Name, Mode: orDefault(p.Mode, spraydb.ModeSpray), Domain: p.Domain,
+		Sprayer: orDefault(p.Sprayer, "trevorspray"), Method: p.Method,
+		Profile: orDefault(p.Profile, spraydb.ProfileFull), PoolID: p.PoolID,
+		Status: spraydb.CampaignDraft, LineFmt: orDefault(p.LineFmt, prepare.DefaultLineFmt),
+		MinLines: orInt(p.MinLines, 40), MaxLines: orInt(p.MaxLines, 60), MaxTries: orInt(p.MaxTries, 5),
+	}
+	if err := a.Store.CreateCampaign(camp); err != nil {
+		return nil, err
+	}
+
+	// Recon campaigns need no spray files: one job per domain.
+	if camp.Mode == spraydb.ModeTenantRecon {
+		job := &spraydb.Job{CampaignID: camp.ID, Index: 0, TargetFile: "recon_" + camp.Domain}
+		if err := a.Store.CreateJobs([]*spraydb.Job{job}); err != nil {
+			return nil, err
+		}
+		_ = a.Store.SetCampaignTotalJobs(camp.ID, 1)
+		return map[string]any{"campaign": camp, "jobs": 1}, nil
+	}
+
+	blocks, st, err := prepare.Generate(prepare.Input{
+		Users: p.Users, Passwords: p.Passwords, Creds: p.Creds, Domain: p.Domain,
+		MinLines: camp.MinLines, MaxLines: camp.MaxLines, LineFmt: camp.LineFmt,
+	}, a.Store.ShouldSkipCombo, nil)
+	if err != nil {
+		return nil, badReq(err.Error())
+	}
+	jobs := make([]*spraydb.Job, len(blocks))
+	for i, b := range blocks {
+		jobs[i] = &spraydb.Job{CampaignID: camp.ID, Index: b.Index, TargetFile: b.TargetFile, Content: strings.Join(b.Lines, "\n")}
+	}
+	if len(jobs) > 0 {
+		if err := a.Store.CreateJobs(jobs); err != nil {
+			return nil, err
+		}
+	}
+	_ = a.Store.SetCampaignTotalJobs(camp.ID, len(jobs))
+	return map[string]any{"campaign": camp, "jobs": len(jobs), "stats": st}, nil
+}
+
+func (a *API) startCampaign(p *req) (any, error) {
+	camp, err := a.Store.GetCampaignByGUID(p.GUID)
+	if err != nil {
+		return nil, notFound("campaign not found")
+	}
+	if a.StartCampaign != nil {
+		go a.StartCampaign(camp.ID)
+	}
+	return map[string]any{"ok": true}, nil
+}
+
+func (a *API) cancelCampaign(p *req) (any, error) {
+	camp, err := a.Store.GetCampaignByGUID(p.GUID)
+	if err != nil {
+		return nil, notFound("campaign not found")
+	}
+	if a.CancelCampaign != nil {
+		a.CancelCampaign(camp.ID)
+	}
+	_ = a.Store.SetCampaignStatus(camp.ID, spraydb.CampaignCancelled)
+	return map[string]any{"ok": true}, nil
+}
+
+func orDefault(v, def string) string {
+	if strings.TrimSpace(v) == "" {
+		return def
+	}
+	return v
+}
+func orInt(v, def int) int {
+	if v <= 0 {
+		return def
+	}
+	return v
+}

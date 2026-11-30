@@ -133,9 +133,10 @@ concorrência via transações/`busy_timeout` (WAL ligado).
       ended_at, src_ip, is_tor_ip, heartbeat_at, erro
 - [ ] `credentials` — creds válidas achadas (build, domain, username, password,
       ip, created_at) — índice único + lookup
-- [ ] `tried_logins` — tentativas (build, domain, username, password, ip, status)
-      — índices de dedup + lookup; também recebe o resultado de `user-enum`
-      (usuário válido/inexistente)
+- [x] `tried_logins` — **tracking de cada tentativa de senha**: username (email
+      = domain+username), password, **data/hora** (created_at), **status** e
+      **external IP** (ip); índices de dedup/lookup + `ListTriedLogins` com
+      busca (username/password/ip/domain) e filtros. Também recebe `user-enum`
 - [ ] `tenant_info` — **resultado da enumeração do tenant O365** (domínio,
       tenant name/id, namespace type Managed/Federated, auth URL/STS, domínios
       associados, brand/MDI, data da coleta, job de origem) — armazenar todos os
@@ -307,6 +308,9 @@ Portar o shell e o visual do shadowindex, **trocando a camada de transporte**
         long-poll cifrado, com `docker_instance_id` por linha
   - [ ] **Resultados** (Credenciais válidas, Tried logins, Existent users +
         export CSV/XLSX)
+  - [ ] **Tentativas** (tracking de cada tentativa de senha): colunas username
+        (email), password, data/hora, status e external IP, com **busca** e
+        filtros (sobre `ListTriedLogins`)
   - [ ] **Enumeração de usuários** (jobs `user-enum`: válidos/inexistentes,
         escolha de método e perfil direto/Tor)
   - [ ] **Tenant O365** (recon: lançar enumeração + visualizar/`tenant_info`
