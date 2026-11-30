@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import {
   LayoutDashboard, Rocket, KeyRound, FileText, Settings, Radio, Building2,
-  ChevronDown, ChevronLeft, ChevronRight, Moon, Sun, LogOut, ShieldAlert,
+  ChevronDown, ChevronLeft, ChevronRight, Moon, Sun, LogOut, ShieldAlert, Languages,
 } from "lucide-react";
 import { cn } from "lib/utils";
 import { useAuth } from "contexts/AuthContext";
@@ -12,6 +12,8 @@ import { useI18n, LANGUAGE_OPTIONS } from "i18n";
 import { Button } from "components/ui/button";
 
 const APP_VERSION = "dev";
+const APP_OWNER = "M4v3r1ck";
+const APP_YEAR = 2026;
 
 // Multi-level menu (accordion groups), same shape as shadowindex.
 const menuStructure = [
@@ -75,17 +77,79 @@ export function ThemeToggle({ darkMode, setDarkMode }) {
   );
 }
 
+// Language switcher: mirrors shadowindex's LanguageSwitcher (Languages icon +
+// flag + CODE trigger, with a flag + full-name dropdown). Portal-rendered so it
+// is never clipped, closes on outside click / Escape.
 export function LanguageSelect() {
-  const { lang, setLanguage } = useI18n();
+  const { lang, setLanguage, t } = useI18n();
+  const [pos, setPos] = useState(null);
+  const btn = useRef(null);
+  const panel = useRef(null);
+  const active = LANGUAGE_OPTIONS.find((o) => o.value === lang) || LANGUAGE_OPTIONS[0];
+
+  useEffect(() => {
+    if (!pos) return undefined;
+    const close = (e) => {
+      if (panel.current?.contains(e.target) || btn.current?.contains(e.target)) return;
+      setPos(null);
+    };
+    const esc = (e) => e.key === "Escape" && setPos(null);
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [pos]);
+
+  const toggle = () => {
+    if (pos) return setPos(null);
+    const r = btn.current.getBoundingClientRect();
+    setPos({ top: r.bottom + 6, right: window.innerWidth - r.right });
+  };
+
   return (
-    <select
-      className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-      value={lang}
-      onChange={(e) => setLanguage(e.target.value)}
-      aria-label="Language"
-    >
-      {LANGUAGE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-    </select>
+    <>
+      <Button
+        ref={btn}
+        variant="ghost"
+        size="sm"
+        className="gap-1.5 px-2"
+        title={t("common.language", "Language")}
+        aria-haspopup="menu"
+        aria-expanded={!!pos}
+        onClick={toggle}
+      >
+        <Languages className="h-4 w-4" />
+        <span className="text-sm">{active.flag} {active.code}</span>
+      </Button>
+      {pos &&
+        createPortal(
+          <div
+            ref={panel}
+            role="menu"
+            className="fixed z-[90] min-w-40 rounded-lg border border-border bg-card p-1 shadow-xl animate-fade-in"
+            style={{ top: pos.top, right: pos.right }}
+          >
+            {LANGUAGE_OPTIONS.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                role="menuitem"
+                onClick={() => { setLanguage(o.value); setPos(null); }}
+                className={cn(
+                  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-muted",
+                  o.value === lang && "font-semibold"
+                )}
+              >
+                <span>{o.flag}</span>
+                {o.label}
+              </button>
+            ))}
+          </div>,
+          document.body
+        )}
+    </>
   );
 }
 
@@ -251,6 +315,7 @@ export default function AppLayout({ darkMode, setDarkMode }) {
           )}
         </div>
         <div className="flex items-center gap-3 flex-1 justify-end px-6 py-3">
+          <div className="h-6 w-px bg-border" />
           <LanguageSelect />
           <ThemeToggle darkMode={darkMode} setDarkMode={setDarkMode} />
           {user && <span className="hidden text-sm text-muted-foreground sm:inline">{user.username}</span>}
@@ -269,7 +334,7 @@ export default function AppLayout({ darkMode, setDarkMode }) {
               {!effectiveCollapsed && (
                 <div className="text-xs text-muted-foreground">
                   <div className="text-[11px] font-medium">ShadowSpray v{APP_VERSION}</div>
-                  <div className="text-[10px] text-muted-foreground/60">© 2026</div>
+                  <div className="text-[10px] text-muted-foreground/60">© {APP_OWNER} {APP_YEAR}</div>
                 </div>
               )}
               <button

@@ -5,9 +5,10 @@ export const SUPPORTED = ["en", "pt-br"];
 export const FALLBACK = "en";
 const STORAGE_KEY = "shadowspray.lang";
 
+// Visual metadata for the language switcher (mirrors shadowindex: flag + code).
 export const LANGUAGE_OPTIONS = [
-  { value: "en", label: "English" },
-  { value: "pt-br", label: "Português (Brasil)" },
+  { value: "en", code: "EN", label: "English", flag: "🇺🇸" },
+  { value: "pt-br", code: "PT", label: "Português", flag: "🇧🇷" },
 ];
 
 // EN is the default language and the fallback of every translation. The
