@@ -153,6 +153,11 @@ func runWeb(cmd *cobra.Command, args []string) error {
 	if _, err := sdb.EnsureDefaultPool(); err != nil { // no implicit pools: ensure a default exists
 		log.Warn("could not ensure default worker pool", "err", err)
 	}
+	if created, err := sdb.EnsureDefaultHost(); err != nil { // auto-register a local Docker host on first run
+		log.Warn("could not ensure default docker host", "err", err)
+	} else if created {
+		log.Info("registered default local Docker host")
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

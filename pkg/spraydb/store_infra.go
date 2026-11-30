@@ -34,6 +34,24 @@ func (s *Store) CreateDockerHost(h *DockerHost) error {
 	return nil
 }
 
+// EnsureDefaultHost creates a local "Localhost" Docker host (socket/DOCKER_HOST,
+// enabled) when no host exists yet, so a fresh install can run without manual
+// setup. Returns whether one was created.
+func (s *Store) EnsureDefaultHost() (bool, error) {
+	hosts, err := s.ListDockerHosts(false)
+	if err != nil {
+		return false, err
+	}
+	if len(hosts) > 0 {
+		return false, nil
+	}
+	h := &DockerHost{Name: "Localhost", Kind: HostLocal, Endpoint: "", Enabled: true}
+	if err := s.CreateDockerHost(h); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 const hostCols = `id, guid, name, kind, endpoint, tls_ca, tls_cert, tls_key,
 	enabled, status, version, image_ready, last_check, created_at`
 
