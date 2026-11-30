@@ -16,5 +16,7 @@
   "colFile": "File",
   "colAttempt": "Attempt",
   "colSrcIp": "Source IP",
-  "colInstance": "Instance"
+  "colInstance": "Instance",
+  "confirmDelete": "Delete the campaign “{name}”? Its jobs will be removed.",
+  "deleted": "Campaign deleted"
 }

@@ -16,5 +16,7 @@
   "colFile": "Arquivo",
   "colAttempt": "Tentativa",
   "colSrcIp": "IP origem",
-  "colInstance": "Instância"
+  "colInstance": "Instância",
+  "confirmDelete": "Excluir a campanha “{name}”? Os jobs dela serão removidos.",
+  "deleted": "Campanha excluída"
 }

@@ -265,6 +265,18 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		return map[string]any{"campaign": camp, "stats": stats}, nil
 	case "campaign_create":
 		return a.createCampaign(&p)
+	case "campaign_delete":
+		camp, err := a.Store.GetCampaignByGUID(p.GUID)
+		if err != nil {
+			return nil, notFound("campaign not found")
+		}
+		if st, _ := a.Store.CampaignStatus(camp.ID); st == spraydb.CampaignRunning {
+			return nil, badReq("pause or cancel the campaign before deleting it")
+		}
+		if err := a.Store.DeleteCampaign(camp.ID); err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true}, nil
 	case "campaign_start":
 		return a.startCampaign(&p)
 	case "campaign_cancel":

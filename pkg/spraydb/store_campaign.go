@@ -136,6 +136,23 @@ func (s *Store) SetCampaignStatus(id int64, status string) error {
 	}
 }
 
+// DeleteCampaign removes a campaign and its jobs (results/tenant rows are kept
+// for the audit trail). Caller should ensure it is not currently running.
+func (s *Store) DeleteCampaign(id int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM jobs WHERE campaign_id=?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM campaigns WHERE id=?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // CampaignStatus returns just the status (cheap, polled by the orchestrator).
 func (s *Store) CampaignStatus(id int64) (string, error) {
 	var st string

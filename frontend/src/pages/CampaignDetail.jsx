@@ -1,7 +1,8 @@
-import { Link, useParams } from "react-router-dom";
-import { PlayCircle, PauseCircle, StopCircle, Terminal } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { PlayCircle, PauseCircle, StopCircle, Terminal, Trash2 } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
 import { useToast } from "contexts/ToastContext";
+import { useDialog } from "contexts/DialogContext";
 import { PageHeader, StatCard, Table, Badge, Spinner, useAsync } from "components/common";
 import { Button } from "components/ui/button";
 import { useI18n } from "i18n";
@@ -9,20 +10,37 @@ import { useI18n } from "i18n";
 export default function CampaignDetail() {
   const { guid } = useParams();
   const call = useCall();
+  const navigate = useNavigate();
   const { t, tf } = useI18n();
   const toast = useToast();
+  const { confirm } = useDialog();
   const { data, loading, reload } = useAsync(() => call("campaign_get", { guid }), [guid]);
   const { data: jobs, reload: reloadJobs } = useAsync(() => (data ? call("job_list", { campaign: data.campaign.ID }) : Promise.resolve([])), [data]);
 
   if (loading || !data) return <Spinner />;
   const c = data.campaign;
   const stats = data.stats || {};
+  // Status-driven controls: a finalized (completed/cancelled) campaign offers no
+  // run controls; running offers pause/cancel; draft/paused offers start.
+  const running = c.Status === "running";
+  const finalized = c.Status === "completed" || c.Status === "cancelled";
+  const canStart = !running && !finalized;
 
   const act = async (action) => {
     try {
       await call(action, { guid });
       if (action === "campaign_start") toast.success(t("campaignDetail.started"));
       setTimeout(() => { reload(); reloadJobs(); }, 500);
+    } catch (e) {
+      toast.error(e.message || t("campaignDetail.actionError"));
+    }
+  };
+  const del = async () => {
+    if (!(await confirm({ title: tf("campaignDetail.confirmDelete", { name: c.Name }), variant: "danger" }))) return;
+    try {
+      await call("campaign_delete", { guid });
+      toast.success(t("campaignDetail.deleted"));
+      navigate("/campaigns");
     } catch (e) {
       toast.error(e.message || t("campaignDetail.actionError"));
     }
@@ -36,9 +54,10 @@ export default function CampaignDetail() {
         actions={
           <div className="flex gap-2">
             <Link to={`/console?campaign=${c.ID}`}><Button size="sm" variant="outline"><Terminal className="h-4 w-4" /> {t("campaignDetail.console")}</Button></Link>
-            <Button size="sm" onClick={() => act("campaign_start")}><PlayCircle className="h-4 w-4" /> {t("campaignDetail.start")}</Button>
-            <Button size="sm" variant="outline" onClick={() => act("campaign_pause")}><PauseCircle className="h-4 w-4" /> {t("campaignDetail.pause")}</Button>
-            <Button size="sm" variant="destructive" onClick={() => act("campaign_cancel")}><StopCircle className="h-4 w-4" /> {t("common.cancel")}</Button>
+            {canStart && <Button size="sm" onClick={() => act("campaign_start")}><PlayCircle className="h-4 w-4" /> {t("campaignDetail.start")}</Button>}
+            {running && <Button size="sm" variant="outline" onClick={() => act("campaign_pause")}><PauseCircle className="h-4 w-4" /> {t("campaignDetail.pause")}</Button>}
+            {(running || c.Status === "paused") && <Button size="sm" variant="destructive" onClick={() => act("campaign_cancel")}><StopCircle className="h-4 w-4" /> {t("common.cancel")}</Button>}
+            {!running && <Button size="sm" variant="destructive" onClick={del}><Trash2 className="h-4 w-4" /> {t("common.delete")}</Button>}
           </div>
         }
       />
