@@ -24,9 +24,10 @@ export default function CampaignNew() {
   const call = useCall();
   const navigate = useNavigate();
   const { data: pools } = useAsync(() => call("pool_list"), []);
+  const { data: clients } = useAsync(() => call("client_list"), []);
   const [f, setF] = useState({
-    name: "", mode: "spray", domain: "", profile: "full", pool_id: 0,
-    min_lines: 40, max_lines: 60, users: "", passwords: "", creds: "",
+    name: "", client_guid: "", mode: "spray", domain: "", profile: "full", pool_id: 0,
+    min_lines: 50, max_lines: 50, users: "", passwords: "", creds: "",
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -37,7 +38,7 @@ export default function CampaignNew() {
     setBusy(true); setErr("");
     try {
       const res = await call("campaign_create", {
-        name: f.name, mode: f.mode, domain: f.domain, profile: f.profile,
+        name: f.name, client_guid: f.client_guid, mode: f.mode, domain: f.domain, profile: f.profile,
         pool_id: Number(f.pool_id) || 0, min_lines: Number(f.min_lines), max_lines: Number(f.max_lines),
         users: lines(f.users), passwords: lines(f.passwords), creds: lines(f.creds),
       });
@@ -57,6 +58,22 @@ export default function CampaignNew() {
       <form onSubmit={submit} className="space-y-5">
         {err && <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-500">{err}</div>}
         <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label>Cliente</Label>
+            <select
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+              value={f.client_guid}
+              onChange={(e) => {
+                const guid = e.target.value;
+                const c = (clients || []).find((x) => x.GUID === guid);
+                setF((p) => ({ ...p, client_guid: guid, domain: p.domain || (c?.Domains?.[0] || "") }));
+              }}
+              required
+            >
+              <option value="">Selecione um cliente…</option>
+              {(clients || []).map((c) => <option key={c.GUID} value={c.GUID}>{c.Name}</option>)}
+            </select>
+          </div>
           <div className="space-y-1.5">
             <Label>Nome</Label>
             <Input value={f.name} onChange={(e) => set("name", e.target.value)} required />

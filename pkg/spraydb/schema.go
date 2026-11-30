@@ -13,9 +13,18 @@ import (
 // (CREATE ... IF NOT EXISTS), applied on Open. Timestamps are Unix epoch
 // seconds (INTEGER), consistent with the sessions table.
 const schema = `
+CREATE TABLE IF NOT EXISTS clients (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	guid       TEXT    NOT NULL UNIQUE,
+	name       TEXT    NOT NULL,
+	domains    TEXT,
+	created_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS campaigns (
 	id          INTEGER PRIMARY KEY AUTOINCREMENT,
 	guid        TEXT    NOT NULL UNIQUE,
+	client_id   INTEGER NOT NULL DEFAULT 0,
 	name        TEXT    NOT NULL,
 	mode        TEXT    NOT NULL DEFAULT 'spray',
 	domain      TEXT,
@@ -252,7 +261,18 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	migrate(db)
 	return &Store{db: db}, nil
+}
+
+// migrate applies additive column migrations to pre-existing databases. SQLite
+// errors on a duplicate ADD COLUMN, which we ignore (the column already exists).
+func migrate(db *sql.DB) {
+	for _, stmt := range []string{
+		`ALTER TABLE campaigns ADD COLUMN client_id INTEGER NOT NULL DEFAULT 0`,
+	} {
+		_, _ = db.Exec(stmt)
+	}
 }
 
 // DB exposes the underlying handle (for the orchestrator's custom queries).

@@ -10,6 +10,9 @@ import AppLayout from "components/layout/AppLayout";
 import Login from "pages/Login";
 import Account from "pages/Account";
 import Dashboard from "pages/Dashboard";
+import Clients from "pages/Clients";
+import ClientForm from "pages/ClientForm";
+import ClientDetail from "pages/ClientDetail";
 import Campaigns from "pages/Campaigns";
 import CampaignNew from "pages/CampaignNew";
 import CampaignDetail from "pages/CampaignDetail";
@@ -87,6 +90,10 @@ const router = createBrowserRouter([
         element: <LayoutRoute />,
         children: [
           { path: "/", element: <Dashboard /> },
+          { path: "/clients", element: <Clients /> },
+          { path: "/clients/new", element: <ClientForm /> },
+          { path: "/clients/:guid", element: <ClientDetail /> },
+          { path: "/clients/:guid/edit", element: <ClientForm /> },
           { path: "/campaigns", element: <Campaigns /> },
           { path: "/campaigns/new", element: <CampaignNew /> },
           { path: "/campaigns/:guid", element: <CampaignDetail /> },

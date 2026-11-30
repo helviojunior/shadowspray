@@ -34,8 +34,9 @@ func TestCampaignCreateAndList(t *testing.T) {
 	started := make(chan int64, 1)
 	a.StartCampaign = func(id int64) { started <- id }
 
+	client := call(t, a, "client_create", map[string]any{"name": "ACME", "domains": []string{"acme.com"}}).(*spraydb.Client)
 	res := call(t, a, "campaign_create", map[string]any{
-		"name": "acme", "mode": "spray", "domain": "acme.com",
+		"name": "acme", "mode": "spray", "domain": "acme.com", "client_guid": client.GUID,
 		"users": []string{"bob", "alice"}, "passwords": []string{"P1", "P2"},
 		"min_lines": 1, "max_lines": 2,
 	}).(map[string]any)
@@ -77,7 +78,8 @@ func TestCampaignCreateAndList(t *testing.T) {
 
 func TestReconCampaignOneJob(t *testing.T) {
 	a, _ := newAPI(t)
-	res := call(t, a, "campaign_create", map[string]any{"name": "recon", "mode": "tenant-recon", "domain": "acme.com"}).(map[string]any)
+	client := call(t, a, "client_create", map[string]any{"name": "ACME", "domains": []string{"acme.com"}}).(*spraydb.Client)
+	res := call(t, a, "campaign_create", map[string]any{"name": "recon", "mode": "tenant-recon", "domain": "acme.com", "client_guid": client.GUID}).(map[string]any)
 	if res["jobs"].(int) != 1 {
 		t.Fatalf("recon should make 1 job, got %v", res["jobs"])
 	}

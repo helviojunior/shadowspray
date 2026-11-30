@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import {
-  LayoutDashboard, Rocket, KeyRound, FileText, Settings, Radio,
+  LayoutDashboard, Rocket, KeyRound, FileText, Settings, Radio, Building2,
   ChevronDown, ChevronLeft, ChevronRight, Moon, Sun, LogOut, ShieldAlert,
 } from "lucide-react";
 import { cn } from "lib/utils";
@@ -16,6 +16,7 @@ const APP_VERSION = "dev";
 // Multi-level menu (accordion groups), same shape as shadowindex.
 const menuStructure = [
   { id: "dashboard", path: "/", icon: LayoutDashboard, label: "Dashboard", children: null },
+  { id: "clients", path: "/clients", icon: Building2, label: "Clientes", children: null },
   { id: "operacao", icon: Rocket, label: "Operação", children: [
     { id: "campaigns", path: "/campaigns", label: "Campanhas" },
     { id: "jobs", path: "/jobs", label: "Jobs" },
@@ -50,7 +51,9 @@ const colorWithAlpha = (hex, alpha) => {
 
 const findActiveMenu = (pathname) => {
   for (const menu of menuStructure) {
-    if (menu.path === pathname) return { menuId: menu.id, subMenuId: null };
+    if (menu.path === pathname || (menu.path && menu.path !== "/" && pathname.startsWith(menu.path + "/"))) {
+      return { menuId: menu.id, subMenuId: null };
+    }
     if (menu.children) {
       const sorted = [...menu.children].sort((a, b) => b.path.length - a.path.length);
       for (const child of sorted) {

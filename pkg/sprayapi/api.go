@@ -102,6 +102,10 @@ type req struct {
 	Passwords []string `json:"passwords"`
 	Creds     []string `json:"creds"`
 
+	// clients / recon
+	Domains    []string `json:"domains"`
+	ClientGUID string   `json:"client_guid"`
+
 	// host create
 	HostName  string `json:"host_name"`
 	Kind      string `json:"kind"`
@@ -188,6 +192,56 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 			"hosts_total":    len(hosts),
 			"creds_by_day":   byDay,
 		}, nil
+
+	// --- clients ---
+	case "client_list":
+		return a.Store.ListClients()
+	case "client_get":
+		c, err := a.Store.GetClientByGUID(p.GUID)
+		if err != nil {
+			return nil, notFound("client not found")
+		}
+		return c, nil
+	case "client_create":
+		if p.Name == "" {
+			return nil, badReq("nome é obrigatório")
+		}
+		c := &spraydb.Client{Name: p.Name, Domains: cleanDomains(p.Domains)}
+		if err := a.Store.CreateClient(c); err != nil {
+			return nil, err
+		}
+		return c, nil
+	case "client_update":
+		c, err := a.Store.GetClientByGUID(p.GUID)
+		if err != nil {
+			return nil, notFound("client not found")
+		}
+		c.Name, c.Domains = p.Name, cleanDomains(p.Domains)
+		if err := a.Store.UpdateClient(c); err != nil {
+			return nil, err
+		}
+		return c, nil
+	case "client_delete":
+		return map[string]any{"ok": true}, a.Store.DeleteClient(p.GUID)
+
+	// --- recon (per client) ---
+	case "recon_start":
+		return a.reconStart(&p)
+	case "recon_list":
+		client, err := a.Store.GetClientByGUID(p.GUID)
+		if err != nil {
+			return nil, notFound("client not found")
+		}
+		runs, err := a.Store.ListCampaignsByClient(client.ID, spraydb.ModeTenantRecon)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]map[string]any, 0, len(runs))
+		for _, r := range runs {
+			stats, _ := a.Store.JobStats(r.ID)
+			out = append(out, map[string]any{"run": r, "stats": stats})
+		}
+		return out, nil
 
 	// --- campaigns ---
 	case "campaign_list":
@@ -452,6 +506,9 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		if v == "" {
+			v = spraydb.ConfigDefault(p.Key) // built-in default when unset
+		}
 		return map[string]any{"key": p.Key, "value": v, "present": ok}, nil
 	case "settings_set":
 		if err := a.Store.SetSetting(p.Key, p.Value); err != nil {
@@ -495,12 +552,18 @@ func (a *API) createCampaign(p *req) (any, error) {
 	if p.Name == "" {
 		return nil, badReq("name is required")
 	}
+	client, err := a.Store.GetClientByGUID(p.ClientGUID)
+	if err != nil {
+		return nil, badReq("selecione um cliente")
+	}
+	credsPerDocker := a.Store.SettingInt(spraydb.SettingCredsPerDocker, 50)
 	camp := &spraydb.Campaign{
-		Name: p.Name, Mode: orDefault(p.Mode, spraydb.ModeSpray), Domain: p.Domain,
+		ClientID: client.ID,
+		Name:     p.Name, Mode: orDefault(p.Mode, spraydb.ModeSpray), Domain: p.Domain,
 		Sprayer: orDefault(p.Sprayer, "trevorspray"), Method: p.Method,
 		Profile: orDefault(p.Profile, spraydb.ProfileFull), PoolID: p.PoolID,
 		Status: spraydb.CampaignDraft, LineFmt: orDefault(p.LineFmt, prepare.DefaultLineFmt),
-		MinLines: orInt(p.MinLines, 40), MaxLines: orInt(p.MaxLines, 60), MaxTries: orInt(p.MaxTries, 5),
+		MinLines: orInt(p.MinLines, credsPerDocker), MaxLines: orInt(p.MaxLines, credsPerDocker), MaxTries: orInt(p.MaxTries, 5),
 	}
 	if err := a.Store.CreateCampaign(camp); err != nil {
 		return nil, err
@@ -633,6 +696,56 @@ func exportResult(format, basename, sheet string, headers []string, rows [][]str
 		"data":         base64.StdEncoding.EncodeToString(b),
 		"rows":         len(rows),
 	}, nil
+}
+
+func cleanDomains(in []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, d := range in {
+		d = strings.ToLower(strings.TrimSpace(d))
+		if d == "" || seen[d] {
+			continue
+		}
+		seen[d] = true
+		out = append(out, d)
+	}
+	return out
+}
+
+// reconStart creates a tenant-recon campaign for a client (one job per selected
+// domain) and launches it; the campaign GUID is the execution id.
+func (a *API) reconStart(p *req) (any, error) {
+	client, err := a.Store.GetClientByGUID(p.GUID)
+	if err != nil {
+		return nil, notFound("client not found")
+	}
+	domains := cleanDomains(p.Domains)
+	if len(domains) == 0 {
+		return nil, badReq("selecione ao menos um domínio")
+	}
+	if hosts, _ := a.Store.ListDockerHosts(true); len(hosts) == 0 {
+		return nil, badReq("nenhum host Docker habilitado — configure um host em Configuração → Docker")
+	}
+	camp := &spraydb.Campaign{
+		ClientID: client.ID, Name: "Recon " + client.Name, Mode: spraydb.ModeTenantRecon,
+		Domain: domains[0], Sprayer: "trevorspray", Profile: spraydb.ProfileDirect,
+		Status: spraydb.CampaignDraft, MaxTries: 3,
+	}
+	if err := a.Store.CreateCampaign(camp); err != nil {
+		return nil, err
+	}
+	jobs := make([]*spraydb.Job, len(domains))
+	for i, d := range domains {
+		jobs[i] = &spraydb.Job{CampaignID: camp.ID, Index: i, TargetFile: "recon_" + d, Content: d}
+	}
+	if err := a.Store.CreateJobs(jobs); err != nil {
+		return nil, err
+	}
+	_ = a.Store.SetCampaignTotalJobs(camp.ID, len(jobs))
+	if a.StartCampaign != nil {
+		a.StartCampaign(camp.ID)
+	}
+	return map[string]any{"run": camp, "jobs": len(jobs)}, nil
 }
 
 func orDefault(v, def string) string {

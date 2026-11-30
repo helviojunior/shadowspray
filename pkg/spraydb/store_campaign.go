@@ -20,11 +20,11 @@ func (s *Store) CreateCampaign(c *Campaign) error {
 		c.CreatedAt = time.Now()
 	}
 	res, err := s.db.Exec(`INSERT INTO campaigns
-		(guid, name, mode, domain, sprayer, method, profile, pool_id, status,
+		(guid, client_id, name, mode, domain, sprayer, method, profile, pool_id, status,
 		 line_fmt, min_lines, max_lines, max_tries, total_jobs, created_by, notes,
 		 created_at, started_at, ended_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		c.GUID, c.Name, c.Mode, c.Domain, c.Sprayer, c.Method, c.Profile, c.PoolID,
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		c.GUID, c.ClientID, c.Name, c.Mode, c.Domain, c.Sprayer, c.Method, c.Profile, c.PoolID,
 		c.Status, c.LineFmt, c.MinLines, c.MaxLines, c.MaxTries, c.TotalJobs,
 		c.CreatedBy, c.Notes, c.CreatedAt.Unix(), nullUnix(c.StartedAt), nullUnix(c.EndedAt))
 	if err != nil {
@@ -39,7 +39,7 @@ func scanCampaign(sc interface{ Scan(...any) error }) (*Campaign, error) {
 	var domain, method, createdBy, notes sql.NullString
 	var created int64
 	var started, ended sql.NullInt64
-	err := sc.Scan(&c.ID, &c.GUID, &c.Name, &c.Mode, &domain, &c.Sprayer, &method,
+	err := sc.Scan(&c.ID, &c.GUID, &c.ClientID, &c.Name, &c.Mode, &domain, &c.Sprayer, &method,
 		&c.Profile, &c.PoolID, &c.Status, &c.LineFmt, &c.MinLines, &c.MaxLines,
 		&c.MaxTries, &c.TotalJobs, &createdBy, &notes, &created, &started, &ended)
 	if err != nil {
@@ -51,7 +51,7 @@ func scanCampaign(sc interface{ Scan(...any) error }) (*Campaign, error) {
 	return &c, nil
 }
 
-const campaignCols = `id, guid, name, mode, domain, sprayer, method, profile,
+const campaignCols = `id, guid, client_id, name, mode, domain, sprayer, method, profile,
 	pool_id, status, line_fmt, min_lines, max_lines, max_tries, total_jobs,
 	created_by, notes, created_at, started_at, ended_at`
 
@@ -78,6 +78,32 @@ func (s *Store) GetCampaignByGUID(guid string) (*Campaign, error) {
 // ListCampaigns returns campaigns, newest first.
 func (s *Store) ListCampaigns() ([]*Campaign, error) {
 	rows, err := s.db.Query(`SELECT ` + campaignCols + ` FROM campaigns ORDER BY created_at DESC, id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*Campaign
+	for rows.Next() {
+		c, err := scanCampaign(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// ListCampaignsByClient returns a client's campaigns, optionally restricted to a
+// mode (e.g. tenant-recon), newest first.
+func (s *Store) ListCampaignsByClient(clientID int64, mode string) ([]*Campaign, error) {
+	q := `SELECT ` + campaignCols + ` FROM campaigns WHERE client_id=?`
+	args := []any{clientID}
+	if mode != "" {
+		q += ` AND mode=?`
+		args = append(args, mode)
+	}
+	q += ` ORDER BY created_at DESC, id DESC`
+	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, err
 	}

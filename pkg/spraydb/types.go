@@ -54,10 +54,21 @@ const (
 	HostUnreachable = "unreachable"
 )
 
+// Client is an engagement target: a name and one or more domains. Campaigns and
+// recon runs belong to a client.
+type Client struct {
+	ID        int64
+	GUID      string
+	Name      string
+	Domains   []string
+	CreatedAt time.Time
+}
+
 // Campaign is one spray/enum/recon run (the o365spray "build").
 type Campaign struct {
 	ID        int64
 	GUID      string
+	ClientID  int64
 	Name      string
 	Mode      string // ModeSpray | ModeUserEnum | ModeTenantRecon
 	Domain    string

@@ -199,10 +199,15 @@ func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool
 		return
 	}
 
+	// Recon jobs carry their own domain in Content (one job per domain).
+	domain := camp.Domain
+	if camp.Mode == spraydb.ModeTenantRecon && job.Content != "" {
+		domain = job.Content
+	}
 	params := sprayer.Params{
 		Mode:       sprayer.Mode(camp.Mode),
 		Profile:    sprayer.Profile(camp.Profile),
-		Domain:     camp.Domain,
+		Domain:     domain,
 		Method:     camp.Method,
 		TargetFile: job.TargetFile,
 		Content:    []byte(job.Content),
