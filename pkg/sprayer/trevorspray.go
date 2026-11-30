@@ -8,9 +8,6 @@ import (
 
 func init() { Register(&TrevorSpray{}) }
 
-// DefaultImage is the TrevorSpray container image (built from docker/trevorspray).
-const DefaultImage = "shadowspray/trevorspray:latest"
-
 // workDir is the in-container working directory (ENTRYPOINT runs trevorspray here).
 const workDir = "/u01"
 
@@ -42,7 +39,7 @@ func (t *TrevorSpray) Name() string { return "trevorspray" }
 // Plan builds the container execution for a job. No bind-mount: the spray file
 // is streamed in via Inputs; results are copied back from Collect.
 func (t *TrevorSpray) Plan(p Params) (*Plan, error) {
-	image := DefaultImage
+	image := ImageName(FuncTrevorSpray, p.Version)
 
 	env := []string{
 		"SHADOWSPRAY_INSTANCE_ID=" + p.InstanceID,

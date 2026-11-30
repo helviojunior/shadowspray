@@ -32,8 +32,24 @@ type Params struct {
 	TargetFile string // logical spray file name, e.g. "spray_000001.txt"
 	Content    []byte // spray file bytes (email:password lines); empty for recon
 	InstanceID string // ephemeral Docker instance UUID, injected into the container
+	Version    string // app version -> versioned image tag (e.g. "1.2.3")
 	UseTor     bool
 	Proxy      string // optional external proxy
+}
+
+// Image repository and per-function image names: shadowspray/<function>:<version>,
+// so a built image is reused across runs of the same version.
+const (
+	ImageRepo       = "shadowspray"
+	FuncTrevorSpray = "trevorspray"
+)
+
+// ImageName builds the versioned image reference for a function.
+func ImageName(fn, version string) string {
+	if version == "" {
+		version = "dev"
+	}
+	return ImageRepo + "/" + fn + ":" + version
 }
 
 // Plan is what the Docker runner must execute. Inputs are streamed into the

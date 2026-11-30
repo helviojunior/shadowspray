@@ -26,14 +26,14 @@ const NAV = [
   { section: "Recursos", items: [
     { to: "/resources/wordlists", label: "Wordlists", icon: FileText },
   ]},
-  { section: "Infraestrutura", items: [
-    { to: "/hosts", label: "Docker Hosts", icon: Server },
+  { section: "Configuração", items: [
+    { to: "/hosts", label: "Docker", icon: Server },
     { to: "/pools", label: "Spray Pools", icon: Network },
-  ]},
-  { section: "Integrações", items: [
-    { to: "/audit", label: "Auditoria", icon: Radio },
     { to: "/webhooks", label: "Webhooks", icon: Webhook },
-    { to: "/settings", label: "Configurações", icon: Settings },
+    { to: "/settings", label: "Geral", icon: Settings },
+  ]},
+  { section: "Auditoria", items: [
+    { to: "/audit", label: "Chamadas externas", icon: Radio },
   ]},
 ];
 

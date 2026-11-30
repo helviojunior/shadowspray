@@ -280,6 +280,13 @@ local sem bind-mount.
       include/exclude de hosts)
 - [x] UI de hosts/pools + health-check **periódico** (ticker a cada 2min no
       `cmd/web`, ping + presença de imagem, sem build)
+- [x] **Config → Docker**: tela de config dos hosts + **build das imagens** no
+      host, nomeadas versionadas `shadowspray/<função>:<versão>` (reaproveitadas
+      por versão); lista imagens `shadowspray/*` e **pergunta p/ remover antigas**
+      (`host_build`/`host_images`/`host_remove_image`)
+- [x] **Dependabot**: bumps Go aplicados (sqlite 1.63, pflag 1.1); frontend
+      validado no Docker; majors do front (Tailwind v4, Vite 8, Vitest 5,
+      plugin-react 6) **adiados** (breaking; exigem migração)
 
 ---
 

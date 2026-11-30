@@ -34,6 +34,12 @@ type API struct {
 	CancelCampaign func(campaignID int64)
 	// CheckHost triggers a host health check (wired to hostmgr).
 	CheckHost func(guid string)
+	// HostImages lists the shadowspray/* images on a host.
+	HostImages func(guid string) (any, error)
+	// HostBuild (re)builds the versioned image on a host (async).
+	HostBuild func(guid string, removeOld bool)
+	// HostRemoveImage removes one image (by tag) from a host.
+	HostRemoveImage func(guid, image string) error
 	// Wordlists manages uploaded/downloaded wordlist files (optional).
 	Wordlists *wordlist.Manager
 	// TestWebhook sends a sample event through a webhook and returns the result
@@ -85,13 +91,15 @@ type req struct {
 	Creds     []string `json:"creds"`
 
 	// host create
-	HostName string `json:"host_name"`
-	Kind     string `json:"kind"`
-	Endpoint string `json:"endpoint"`
-	TLSCA    string `json:"tls_ca"`
-	TLSCert  string `json:"tls_cert"`
-	TLSKey   string `json:"tls_key"`
-	Enabled  bool   `json:"enabled"`
+	HostName  string `json:"host_name"`
+	Kind      string `json:"kind"`
+	Endpoint  string `json:"endpoint"`
+	TLSCA     string `json:"tls_ca"`
+	TLSCert   string `json:"tls_cert"`
+	TLSKey    string `json:"tls_key"`
+	Enabled   bool   `json:"enabled"`
+	RemoveOld bool   `json:"remove_old"`
+	Image     string `json:"image"`
 
 	// pool create
 	PoolName     string `json:"pool_name"`
@@ -222,6 +230,22 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 			go a.CheckHost(p.GUID)
 		}
 		return map[string]any{"ok": true}, nil
+	case "host_images":
+		if a.HostImages == nil {
+			return nil, badReq("docker images not available")
+		}
+		return a.HostImages(p.GUID)
+	case "host_build":
+		if a.HostBuild == nil {
+			return nil, badReq("image build not available")
+		}
+		go a.HostBuild(p.GUID, p.RemoveOld)
+		return map[string]any{"ok": true, "building": true}, nil
+	case "host_remove_image":
+		if a.HostRemoveImage == nil {
+			return nil, badReq("image removal not available")
+		}
+		return map[string]any{"ok": true}, a.HostRemoveImage(p.GUID, p.Image)
 
 	// --- pools ---
 	case "pool_list":

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/helviojunior/shadowspray/internal/ascii"
+	"github.com/helviojunior/shadowspray/internal/version"
 	"github.com/helviojunior/shadowspray/pkg/assets"
 	"github.com/helviojunior/shadowspray/pkg/auth"
 	"github.com/helviojunior/shadowspray/pkg/hostmgr"
@@ -155,7 +156,9 @@ func runWeb(cmd *cobra.Command, args []string) error {
 	// Orchestrator + background campaign manager, wired into the API dispatcher.
 	runner := orchestrator.NewDockerRunner()
 	defer runner.Close()
-	orch := orchestrator.New(sdb, runner, orchestrator.DefaultConfig())
+	orchCfg := orchestrator.DefaultConfig()
+	orchCfg.Version = version.Version // versioned sprayer image tag
+	orch := orchestrator.New(sdb, runner, orchCfg)
 	wh := webhook.New(sdb)
 	orch.SetNotifier(wh) // fire webhooks when a credential is found
 	wordlists, err := wordlist.New(d.WordlistsDir(), sdb)
@@ -177,6 +180,29 @@ func runWeb(cmd *cobra.Command, args []string) error {
 				return
 			}
 			_ = hostmgr.Check(ctx, sdb, h, true)
+		},
+		HostImages: func(guid string) (any, error) {
+			h, err := sdb.GetDockerHostByGUID(guid)
+			if err != nil {
+				return nil, err
+			}
+			return hostmgr.Images(ctx, h)
+		},
+		HostBuild: func(guid string, removeOld bool) {
+			h, err := sdb.GetDockerHostByGUID(guid)
+			if err != nil {
+				return
+			}
+			if _, err := hostmgr.Build(ctx, sdb, h, removeOld); err != nil {
+				log.Warn("host image build failed", "host", h.Name, "err", err)
+			}
+		},
+		HostRemoveImage: func(guid, image string) error {
+			h, err := sdb.GetDockerHostByGUID(guid)
+			if err != nil {
+				return err
+			}
+			return hostmgr.RemoveImage(ctx, h, image)
 		},
 		TestWebhook: func(w *spraydb.Webhook) any {
 			tctx, cancel := context.WithTimeout(ctx, 30*time.Second)

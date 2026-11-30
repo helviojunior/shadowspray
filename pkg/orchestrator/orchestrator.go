@@ -27,6 +27,7 @@ type Config struct {
 	HeartbeatInterval time.Duration // how often a running job refreshes its heartbeat
 	OrphanTimeout     time.Duration // heartbeat age after which a running job is an orphan
 	DefaultMaxTries   int           // used when a campaign sets max_tries <= 0
+	Version           string        // app version -> versioned sprayer image tag
 }
 
 // DefaultConfig returns sensible timings.
@@ -187,6 +188,7 @@ func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool
 		TargetFile: job.TargetFile,
 		Content:    []byte(job.Content),
 		InstanceID: instanceID,
+		Version:    o.cfg.Version,
 		UseTor:     pool.UseTor && camp.Profile == spraydb.ProfileFull,
 		Proxy:      pool.Proxy,
 	}

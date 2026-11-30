@@ -9,8 +9,40 @@ import (
 	"strings"
 
 	"github.com/docker/docker/api/types"
+	"github.com/docker/docker/api/types/filters"
+	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/client"
 )
+
+// ImageInfo describes an image present on a host.
+type ImageInfo struct {
+	ID      string   `json:"id"`
+	Tags    []string `json:"tags"`
+	Created int64    `json:"created"`
+	Size    int64    `json:"size"`
+}
+
+// ListImages returns images whose reference starts with repo+"/" (e.g. all
+// shadowspray/* images), so the UI can show and prune old versions.
+func ListImages(ctx context.Context, cli *client.Client, repo string) ([]ImageInfo, error) {
+	f := filters.NewArgs()
+	f.Add("reference", repo+"/*")
+	imgs, err := cli.ImageList(ctx, image.ListOptions{Filters: f})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ImageInfo, 0, len(imgs))
+	for _, im := range imgs {
+		out = append(out, ImageInfo{ID: im.ID, Tags: im.RepoTags, Created: im.Created, Size: im.Size})
+	}
+	return out, nil
+}
+
+// RemoveImage removes an image by reference or id.
+func RemoveImage(ctx context.Context, cli *client.Client, ref string) error {
+	_, err := cli.ImageRemove(ctx, ref, image.RemoveOptions{Force: true, PruneChildren: true})
+	return err
+}
 
 // TarFromFS packs a build context from an fs.FS subtree into a tar stream whose
 // entry names are relative to root (so the Dockerfile ends up at the context
