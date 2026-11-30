@@ -12,8 +12,8 @@ export default function Attempts() {
   const [search, setSearch] = useState("");
   const { data, loading } = useAsync(() => call("tried_list", { campaign: 0, search, limit: 500 }), [search]);
 
-  const exportXlsx = async () => {
-    const r = await call("export_tried", { campaign: 0, search });
+  const exportAs = async (format) => {
+    const r = await call("export_tried", { campaign: 0, search, format });
     downloadBase64(r.data, r.filename, r.content_type);
   };
 
@@ -22,7 +22,12 @@ export default function Attempts() {
       <PageHeader
         title="Tentativas"
         subtitle="Tracking de cada tentativa de senha"
-        actions={<Button size="sm" variant="outline" onClick={exportXlsx}><Download className="h-4 w-4" /> Exportar XLSX</Button>}
+        actions={
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => exportAs("xlsx")}><Download className="h-4 w-4" /> XLSX</Button>
+            <Button size="sm" variant="outline" onClick={() => exportAs("csv")}><Download className="h-4 w-4" /> CSV</Button>
+          </div>
+        }
       />
       <form
         className="flex max-w-md items-center gap-2"

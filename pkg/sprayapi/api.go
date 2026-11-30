@@ -6,8 +6,10 @@
 package sprayapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/csv"
 	"encoding/json"
 	"strings"
 	"time"
@@ -60,6 +62,7 @@ type req struct {
 	Offset   int    `json:"offset"`
 	Search   string `json:"search"`
 	Status   string `json:"status"`
+	Format   string `json:"format"` // export format: "xlsx" (default) | "csv"
 	Instance string `json:"instance"`
 	Provider string `json:"provider"`
 	Key      string `json:"key"`
@@ -402,7 +405,7 @@ func (a *API) exportValid(p *req) (any, error) {
 			emailOf(c.Domain, c.Username), c.Username, c.Domain, c.Password, c.IP, c.CreatedAt.Format(time.RFC3339),
 		})
 	}
-	return xlsxResult("shadowspray_valid_credentials.xlsx", "Valid",
+	return exportResult(p.Format, "shadowspray_valid_credentials", "Valid",
 		[]string{"Email", "Username", "Domain", "Password", "IP", "Date"}, rows)
 }
 
@@ -418,18 +421,33 @@ func (a *API) exportTried(p *req) (any, error) {
 			emailOf(t.Domain, t.Username), t.Username, t.Domain, t.Password, t.Status, t.IP, t.CreatedAt.Format(time.RFC3339),
 		})
 	}
-	return xlsxResult("shadowspray_tried_logins.xlsx", "Tried",
+	return exportResult(p.Format, "shadowspray_tried_logins", "Tried",
 		[]string{"Email", "Username", "Domain", "Password", "Status", "IP", "Date"}, rows)
 }
 
-func xlsxResult(filename, sheet string, headers []string, rows [][]string) (any, error) {
-	b, err := xlsx.Build(sheet, headers, rows)
-	if err != nil {
-		return nil, err
+// exportResult builds an xlsx (default) or csv download from the rows.
+func exportResult(format, basename, sheet string, headers []string, rows [][]string) (any, error) {
+	var b []byte
+	var ctype, ext string
+	if format == "csv" {
+		var buf bytes.Buffer
+		cw := csv.NewWriter(&buf)
+		_ = cw.Write(headers)
+		for _, r := range rows {
+			_ = cw.Write(r)
+		}
+		cw.Flush()
+		b, ctype, ext = buf.Bytes(), "text/csv", ".csv"
+	} else {
+		x, err := xlsx.Build(sheet, headers, rows)
+		if err != nil {
+			return nil, err
+		}
+		b, ctype, ext = x, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"
 	}
 	return map[string]any{
-		"filename":     filename,
-		"content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+		"filename":     basename + ext,
+		"content_type": ctype,
 		"data":         base64.StdEncoding.EncodeToString(b),
 		"rows":         len(rows),
 	}, nil

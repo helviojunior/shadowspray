@@ -18,7 +18,7 @@ export default function Webhooks() {
   const empty = {
     webhook_name: "", url: "", method: "POST", content_type: "application/json",
     body_template: '{"user":"{username}","pass":"{password}"}', enabled: true,
-    recipients: [], headers: [],
+    event: "credential_found", recipients: [], headers: [],
   };
   const [f, setF] = useState(empty);
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
@@ -85,6 +85,13 @@ export default function Webhooks() {
               <Label>Tipo de POST</Label>
               <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={f.content_type} onChange={(e) => set("content_type", e.target.value)}>
                 {CTYPES.map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Evento</Label>
+              <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={f.event} onChange={(e) => set("event", e.target.value)}>
+                <option value="credential_found">Credencial encontrada</option>
+                <option value="campaign_completed">Campanha concluída</option>
               </select>
             </div>
           </div>

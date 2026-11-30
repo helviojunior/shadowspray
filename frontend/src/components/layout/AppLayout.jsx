@@ -7,7 +7,7 @@ import { Button } from "components/ui/button";
 import {
   LayoutDashboard, Rocket, ListTodo, Terminal, KeyRound, Target, Building2,
   Server, Network, Radio, Webhook, Settings, Moon, Sun, LogOut, ShieldAlert, Menu,
-  FileText,
+  FileText, Activity,
 } from "lucide-react";
 
 const NAV = [
@@ -21,6 +21,7 @@ const NAV = [
     { to: "/credentials", label: "Credenciais", icon: KeyRound },
     { to: "/attempts", label: "Tentativas", icon: Target },
     { to: "/tenants", label: "Tenant O365", icon: Building2 },
+    { to: "/utilization", label: "Utilização", icon: Activity },
   ]},
   { section: "Recursos", items: [
     { to: "/resources/wordlists", label: "Wordlists", icon: FileText },
