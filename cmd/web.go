@@ -185,6 +185,21 @@ func runWeb(cmd *cobra.Command, args []string) error {
 		},
 	}
 
+	// Periodic host health-check (ping + image presence; no image build).
+	go func() {
+		t := time.NewTicker(2 * time.Minute)
+		defer t.Stop()
+		_ = hostmgr.CheckAll(ctx, sdb, false)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				_ = hostmgr.CheckAll(ctx, sdb, false)
+			}
+		}
+	}()
+
 	addr := net.JoinHostPort(webOpts.Bind, strconv.Itoa(webOpts.Port))
 	srv, err := server.New(server.Config{
 		Addr:            addr,

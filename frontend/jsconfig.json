@@ -1,7 +1,15 @@
 {
   "compilerOptions": {
-    "baseUrl": "src",
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "paths": {
+      "components/*": ["./src/components/*"],
+      "contexts/*": ["./src/contexts/*"],
+      "lib/*": ["./src/lib/*"],
+      "pages/*": ["./src/pages/*"],
+      "assets/*": ["./src/assets/*"],
+      "i18n": ["./src/i18n"],
+      "i18n/*": ["./src/i18n/*"]
+    }
   },
   "include": ["src"]
 }

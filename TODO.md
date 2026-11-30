@@ -278,7 +278,8 @@ local sem bind-mount.
       **contexto embarcado** (`docker/embed.go`, sem bind-mount) — `EnsureImage`
 - [x] CRUD de `spray_pools` no store (concorrência, delays, Tor, proxy,
       include/exclude de hosts)
-- [ ] UI de hosts/pools + health-check periódico agendado (Fase 6)
+- [x] UI de hosts/pools + health-check **periódico** (ticker a cada 2min no
+      `cmd/web`, ping + presença de imagem, sem build)
 
 ---
 
