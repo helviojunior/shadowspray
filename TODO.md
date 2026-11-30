@@ -149,9 +149,10 @@ concorrência via transações/`busy_timeout` (WAL ligado).
       identificar credencial: nome, enabled, **destinatários (1+, chips)**, URL,
       método, **tipo/template de POST** (json, form-urlencoded, custom),
       **corpo com variáveis** (`{username}`, `{password}`, `{domain}`, `{ip}`,
-      `{campaign}`, `{instance}`, `{recipient}`), headers (segredos), evento
-      gatilho (default: credencial encontrada); disparado no `persist()` do
-      orquestrador quando uma credencial válida é inserida
+      `{campaign}`, `{instance}`, `{recipient}`), **headers customizados**
+      (lista chave/valor, ex.: `Authorization`/`X-Api-Token`, cada um com **flag
+      `secret`** → valor **mascarado na UI**), evento gatilho (default:
+      credencial encontrada); disparado no `persist()` do orquestrador
 - [ ] `external_calls` — **trilha de auditoria de requisições HTTP** feitas de
       dentro dos containers (método, URL, IP remoto, status, duração, headers/
       payload mascarados, erro) + **`docker_instance_id`**, `host_id`,
@@ -162,6 +163,13 @@ concorrência via transações/`busy_timeout` (WAL ligado).
       streaming); leitura por job e **tail global** (todos os containers em
       execução) estilo console do Jenkins, com `instance_id` por linha
 - [ ] `audit` / `utilization view` — relatório por IP de origem
+- [x] `app_settings` — **Config Geral** (chaves): `spray.max_simultaneous_dockers`
+      (processadores/dockers simultâneos), `spray.creds_per_docker` (credenciais
+      por docker = linhas por job), `spray.pwd_per_user_limit` +
+      `spray.pwd_per_user_window_hours` (**gate anti-lockout**: N senhas distintas
+      por usuário por janela, ex. 3/24h) — `SetGate`/`LoadGateFromSettings`
+- [x] **Gate anti-lockout** aplicado no `ShouldSkipCombo` (regra 4) e recarregado
+      ao salvar settings; testado
 - [ ] Migrations idempotentes no startup (equivalente ao `ensure_schema`)
 
 ---
@@ -320,6 +328,10 @@ Portar o shell e o visual do shadowindex, **trocando a camada de transporte**
   - [ ] **Spray Pools** (CRUD — adaptação do ScanPools)
   - [ ] **Utilização** (tabela por IP de origem / janela de uso)
   - [ ] **Configurações** (gerais, notificações, Tor/proxy) + **Auditoria**
+  - [ ] **Config Geral**: processadores (dockers) simultâneos, credenciais
+        (user/password) por docker, e **gate anti-lockout** (máx. N senhas
+        distintas por usuário por janela, ex. 3 em 24h) — edita as chaves
+        `spray.*` em `app_settings`
   - [ ] **Aparência/branding** (igual ao shadowindex): logo do sistema, favicon,
         **alinhamento da logo** (esquerda/centralizada/direita) e **cor do item
         selecionado** da sidebar. Aceita **URL externa** OU **upload** (upload
@@ -349,7 +361,11 @@ uma credencial válida.
   4. [ ] **Variáveis** interpoladas no corpo/URL/headers: `{username}`,
          `{password}`, `{domain}`, `{ip}`, `{campaign}`, `{instance}`,
          `{recipient}` (um envio por destinatário)
-  5. [ ] **Teste de envio** (botão na UI) com dados de exemplo e retorno do
+  5. [ ] **Headers customizados** (lista chave/valor, estilo chips): ex.
+         `Authorization: Bearer ...`, `X-Api-Token: ...`. Cada header tem flag
+         **`secret`**: quando marcado, o valor é **mascarado na UI** (nunca
+         reexibido) e só é enviado no request
+  6. [ ] **Teste de envio** (botão na UI) com dados de exemplo e retorno do
          status/resposta
 - [ ] Engine de disparo: no `persist()` do orquestrador, ao inserir credencial
       válida, renderiza o template por destinatário e faz a requisição

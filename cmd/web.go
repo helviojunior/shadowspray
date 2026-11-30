@@ -145,6 +145,7 @@ func runWeb(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("spray database: %w", err)
 	}
 	defer sdb.Close()
+	sdb.LoadGateFromSettings() // apply the anti-lockout throttle from settings
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

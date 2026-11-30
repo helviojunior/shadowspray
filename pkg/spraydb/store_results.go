@@ -85,6 +85,32 @@ func (s *Store) ShouldSkipCombo(email, password string) (bool, string, error) {
 		return false, "", err
 	}
 
+	// 4) anti-lockout gate: at most N distinct passwords per user within the
+	//    window. If the user already hit the cap with OTHER passwords in the
+	//    window, skip this new one to avoid triggering a lockout.
+	if limit, window := s.gateSnapshot(); limit > 0 {
+		since := time.Now().Add(-window).Unix()
+		var distinct int
+		if err := s.db.QueryRow(`SELECT COUNT(DISTINCT password) FROM tried_logins
+			WHERE domain=? AND username=? AND created_at>=? AND password IS NOT NULL AND password<>''`,
+			domain, username, since).Scan(&distinct); err != nil {
+			return false, "", err
+		}
+		if distinct >= limit {
+			// Allowed only if this exact password is already within the window
+			// (counted above); a brand-new password is gated.
+			var seen int
+			err := s.db.QueryRow(`SELECT 1 FROM tried_logins
+				WHERE domain=? AND username=? AND password=? AND created_at>=? LIMIT 1`,
+				domain, username, password, since).Scan(&seen)
+			if err == sql.ErrNoRows {
+				return true, "password-per-user gate", nil
+			} else if err != nil {
+				return false, "", err
+			}
+		}
+	}
+
 	return false, "", nil
 }
 

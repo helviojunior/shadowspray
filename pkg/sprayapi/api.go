@@ -193,7 +193,11 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		}
 		return map[string]any{"key": p.Key, "value": v, "present": ok}, nil
 	case "settings_set":
-		return map[string]any{"ok": true}, a.Store.SetSetting(p.Key, p.Value)
+		if err := a.Store.SetSetting(p.Key, p.Value); err != nil {
+			return nil, err
+		}
+		a.Store.LoadGateFromSettings() // apply anti-lockout changes immediately
+		return map[string]any{"ok": true}, nil
 	}
 	return nil, notFound("Unknown action: " + action)
 }

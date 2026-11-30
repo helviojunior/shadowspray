@@ -154,6 +154,32 @@ func TestDedupAndSkipCombo(t *testing.T) {
 	}
 }
 
+func TestAntiLockoutGate(t *testing.T) {
+	s := openTest(t)
+	s.SetGate(3, 24) // max 3 distinct passwords per user in 24h
+
+	// Record 3 distinct passwords for bob within the window.
+	for _, pw := range []string{"P1", "P2", "P3"} {
+		if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "bob", Password: pw, Status: "Invalid password"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A 4th, new password is gated.
+	if skip, reason, _ := s.ShouldSkipCombo("bob@acme.com", "P4"); !skip || reason != "password-per-user gate" {
+		t.Fatalf("expected gate skip, got skip=%v reason=%q", skip, reason)
+	}
+	// Re-trying one already within the window is NOT gated by rule 4 — but it is
+	// caught by rule 3 (already tried). A different user is unaffected.
+	if skip, _, _ := s.ShouldSkipCombo("alice@acme.com", "P9"); skip {
+		t.Fatal("gate should not affect a different user")
+	}
+	// Disabling the gate lets the new password through.
+	s.SetGate(0, 24)
+	if skip, _, _ := s.ShouldSkipCombo("bob@acme.com", "P4"); skip {
+		t.Fatal("gate disabled but still skipping")
+	}
+}
+
 func TestExternalCallIdempotentMerge(t *testing.T) {
 	s := openTest(t)
 	call := &ExternalCall{InstanceID: "inst-1", JobID: 5, Provider: "o365", Method: "POST",

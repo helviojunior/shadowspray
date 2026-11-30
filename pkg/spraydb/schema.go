@@ -3,6 +3,7 @@ package spraydb
 import (
 	"database/sql"
 	"os"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite" // pure-Go SQLite (no cgo: keeps cross-compiling simple)
@@ -190,6 +191,17 @@ CREATE INDEX IF NOT EXISTS idx_extcall_job      ON external_calls(job_id);
 // Store is the SQLite-backed ShadowSpray data store.
 type Store struct {
 	db *sql.DB
+
+	// gate is the anti-lockout throttle: at most Limit distinct passwords per
+	// user within Window (0 = disabled). Loaded from settings; read on every
+	// ShouldSkipCombo.
+	gateMu sync.RWMutex
+	gate   gateConfig
+}
+
+type gateConfig struct {
+	limit  int
+	window time.Duration
 }
 
 // Open opens (or creates) the ShadowSpray database at path (mode 0600) and
