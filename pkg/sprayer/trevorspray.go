@@ -138,27 +138,18 @@ func appendMethod(cmd []string, method string) []string {
 func (t *TrevorSpray) Parse(p Params, collected map[string][]byte) (*Outcome, error) {
 	o := &Outcome{}
 
-	for _, line := range lines(collected[fileValid]) {
-		if c, ok := parseCombo(line); ok {
-			o.Valid = append(o.Valid, Credential{Domain: c.Domain, Username: c.Username, Password: c.Password})
-		}
-	}
-	for _, line := range lines(collected[fileTried]) {
-		if c, ok := parseCombo(line); ok {
-			o.Tried = append(o.Tried, Tried{Domain: c.Domain, Username: c.Username, Password: c.Password, Status: "tried"})
-		}
-	}
-	// Enumerated valid users. TrevorSpray writes valid_usernames.txt; keep the
-	// legacy existent_users.txt as a fallback. Deduplicate across both.
-	seenUser := map[string]bool{}
-	for _, f := range []string{fileValidUsers, fileExistent} {
-		for _, line := range lines(collected[f]) {
-			u := strings.TrimSpace(line)
-			if u == "" || strings.HasPrefix(u, "#") || seenUser[u] {
-				continue
+	if p.Mode == ModeUserEnum {
+		parseUserEnum(p, collected, o)
+	} else {
+		for _, line := range lines(collected[fileValid]) {
+			if c, ok := parseCombo(line); ok {
+				o.Valid = append(o.Valid, Credential{Domain: c.Domain, Username: c.Username, Password: c.Password})
 			}
-			seenUser[u] = true
-			o.Existent = append(o.Existent, u)
+		}
+		for _, line := range lines(collected[fileTried]) {
+			if c, ok := parseCombo(line); ok {
+				o.Tried = append(o.Tried, Tried{Domain: c.Domain, Username: c.Username, Password: c.Password, Status: "tried"})
+			}
 		}
 	}
 
@@ -184,8 +175,56 @@ func (t *TrevorSpray) Parse(p Params, collected map[string][]byte) (*Outcome, er
 	}
 
 	o.AuditDB = collected[fileAuditDB]
-	o.Summary = fmt.Sprintf(`{"valid":%d,"tried":%d,"existent":%d}`, len(o.Valid), len(o.Tried), len(o.Existent))
+	existent := len(o.Existent)
+	if p.Mode == ModeUserEnum {
+		existent = 0
+		for _, tr := range o.Tried {
+			if tr.Status == userExistsStatus {
+				existent++
+			}
+		}
+	}
+	o.Summary = fmt.Sprintf(`{"valid":%d,"tried":%d,"existent":%d}`, len(o.Valid), len(o.Tried), existent)
 	return o, nil
+}
+
+const (
+	userExistsStatus    = "User exists"
+	userNotExistsStatus = "User does not exist"
+)
+
+// parseUserEnum records every enumerated user as a "User exists"/"User does not
+// exist" attempt. The valid set is TrevorSpray's valid_usernames.txt (plus the
+// legacy existent_users.txt); every other user from the job's input list is
+// marked non-existent. This exists/does-not-exist verdict is produced ONLY for
+// the user-enumeration mode.
+func parseUserEnum(p Params, collected map[string][]byte, o *Outcome) {
+	valid := map[string]bool{}
+	for _, f := range []string{fileValidUsers, fileExistent} {
+		for _, line := range lines(collected[f]) {
+			if u := strings.TrimSpace(line); u != "" && !strings.HasPrefix(u, "#") {
+				valid[strings.ToLower(u)] = true
+			}
+		}
+	}
+	seen := map[string]bool{}
+	for _, line := range lines(p.Content) {
+		u := strings.TrimSpace(line)
+		key := strings.ToLower(u)
+		if u == "" || strings.HasPrefix(u, "#") || seen[key] {
+			continue
+		}
+		seen[key] = true
+		status := userNotExistsStatus
+		if valid[key] {
+			status = userExistsStatus
+		}
+		user, dom := u, p.Domain
+		if at := strings.LastIndexByte(u, '@'); at > 0 {
+			user, dom = u[:at], strings.ToLower(u[at+1:])
+		}
+		o.Tried = append(o.Tried, Tried{Domain: dom, Username: user, Status: status})
+	}
 }
 
 // combo is a parsed "user@domain:password" line.

@@ -293,7 +293,11 @@ func (o *Orchestrator) persist(camp *spraydb.Campaign, out *sprayer.Outcome) {
 		}
 	}
 	for _, tr := range out.Tried {
-		_ = o.store.InsertTriedLogin(&spraydb.TriedLogin{CampaignID: camp.ID, Domain: tr.Domain, Username: tr.Username, Password: tr.Password, IP: tr.IP, Status: tr.Status})
+		ip := tr.IP
+		if ip == "" {
+			ip = out.SrcIP // fall back to the job's egress IP (e.g. user-enum)
+		}
+		_ = o.store.InsertTriedLogin(&spraydb.TriedLogin{CampaignID: camp.ID, Domain: tr.Domain, Username: tr.Username, Password: tr.Password, IP: ip, Status: tr.Status})
 	}
 	for _, u := range out.Existent {
 		dom := camp.Domain

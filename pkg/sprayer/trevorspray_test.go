@@ -60,8 +60,10 @@ func TestParseResults(t *testing.T) {
 	if len(o.Tried) != 2 {
 		t.Fatalf("tried parse wrong: %+v", o.Tried)
 	}
-	if len(o.Existent) != 2 {
-		t.Fatalf("existent parse wrong: %+v", o.Existent)
+	// Existent/user-exists is a user-enumeration concept; spray mode does not
+	// produce it.
+	if len(o.Existent) != 0 {
+		t.Fatalf("spray should not produce existent: %+v", o.Existent)
 	}
 	if !o.Locked {
 		t.Fatal("lockout not detected")
@@ -71,6 +73,33 @@ func TestParseResults(t *testing.T) {
 	}
 	if string(o.AuditDB) != "SQLITEbytes" {
 		t.Fatal("audit db not carried")
+	}
+}
+
+func TestParseUserEnum(t *testing.T) {
+	collected := map[string][]byte{
+		fileValidUsers: []byte("alice@acme.com\n"),
+		fileAuditDB:    []byte("db"),
+	}
+	// Job input had three users; only alice is valid.
+	p := Params{Mode: ModeUserEnum, Domain: "acme.com",
+		Content: []byte("alice@acme.com\nbob@acme.com\ncarol@acme.com\n")}
+	o, err := (&TrevorSpray{}).Parse(p, collected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(o.Tried) != 3 {
+		t.Fatalf("want 3 attempts, got %+v", o.Tried)
+	}
+	got := map[string]string{}
+	for _, tr := range o.Tried {
+		got[tr.Username] = tr.Status
+	}
+	if got["alice"] != userExistsStatus {
+		t.Fatalf("alice should exist: %v", got)
+	}
+	if got["bob"] != userNotExistsStatus || got["carol"] != userNotExistsStatus {
+		t.Fatalf("bob/carol should not exist: %v", got)
 	}
 }
 
