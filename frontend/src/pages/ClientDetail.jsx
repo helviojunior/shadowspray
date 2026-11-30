@@ -9,10 +9,31 @@ import { Button } from "components/ui/button";
 import { AnsiOutput } from "lib/ansi";
 import { cn } from "lib/utils";
 
-// parseDomains turns the RelatedDomains JSON-array string into a string[].
+// Microsoft/Azure/Office infrastructure domains (and non-domain tokens) are
+// filtered out of a client's related-domains display. Mirrors the backend
+// filter so recon rows stored before that filter existed also render cleanly.
+const MS_DOMAIN_SUFFIXES = [
+  "microsoft.com", "microsoftonline.com", "microsoftazuread-sso.com", "windows.net",
+  "windows.com", "office.com", "office365.com", "office.net", "outlook.com", "live.com",
+  "sharepoint.com", "onmicrosoft.com", "msauth.net", "msftauth.net", "msauthimages.net",
+  "msftauthimages.net", "msidentity.com", "msecnd.net", "gfx.ms", "azure.com", "azure.net",
+  "azureedge.net", "azure-api.net", "azurefd.net", "azmap.dev", "bing.com", "skype.com",
+  "trafficmanager.net", "cloudapp.net", "aadcdn.com", "measure.office.net",
+];
+function isNoiseDomain(d) {
+  d = (d || "").toLowerCase().replace(/\.$/, "");
+  if ([".json", ".xml", ".txt", ".html", ".htm", ".js", ".css"].some((t) => d.endsWith(t))) return true;
+  if (d.endsWith(".microsoft") || d === "microsoft" || d.startsWith("microsoft.")) return true;
+  return MS_DOMAIN_SUFFIXES.some((s) => d === s || d.endsWith("." + s));
+}
+
+// parseDomains turns the RelatedDomains JSON-array string into a filtered string[].
 function parseDomains(s) {
   if (!s) return [];
-  try { const a = JSON.parse(s); return Array.isArray(a) ? a : []; } catch { return []; }
+  try {
+    const a = JSON.parse(s);
+    return Array.isArray(a) ? a.filter((d) => !isNoiseDomain(d)) : [];
+  } catch { return []; }
 }
 
 function Field({ label, children }) {

@@ -199,6 +199,41 @@ var (
 
 func stripANSI(s string) string { return ansiRe.ReplaceAllString(s, "") }
 
+// Microsoft/Azure/Office infrastructure domains — noise in a tenant's "related
+// domains" (they appear in every tenant's recon), so they are filtered out.
+var msDomainSuffixes = []string{
+	"microsoft.com", "microsoftonline.com", "microsoftazuread-sso.com",
+	"windows.net", "windows.com", "office.com", "office365.com", "office.net",
+	"outlook.com", "live.com", "sharepoint.com", "onmicrosoft.com",
+	"msauth.net", "msftauth.net", "msauthimages.net", "msftauthimages.net",
+	"msidentity.com", "msecnd.net", "gfx.ms", "azure.com", "azure.net",
+	"azureedge.net", "azure-api.net", "azurefd.net", "azmap.dev", "bing.com",
+	"skype.com", "trafficmanager.net", "cloudapp.net", "aadcdn.com",
+	"msecnd.net", "measure.office.net",
+}
+
+// isNoiseDomain reports whether a discovered token is a Microsoft-owned domain
+// or not a real domain at all (e.g. "userrealm.json"), so it should not be shown
+// as a client's related domain.
+func isNoiseDomain(d string) bool {
+	d = strings.ToLower(strings.TrimSuffix(d, "."))
+	for _, t := range []string{".json", ".xml", ".txt", ".html", ".htm", ".js", ".css"} {
+		if strings.HasSuffix(d, t) {
+			return true
+		}
+	}
+	// Truncated/odd tokens where the last label is literally "microsoft".
+	if strings.HasSuffix(d, ".microsoft") || d == "microsoft" || strings.HasPrefix(d, "microsoft.") {
+		return true
+	}
+	for _, s := range msDomainSuffixes {
+		if d == s || strings.HasSuffix(d, "."+s) {
+			return true
+		}
+	}
+	return false
+}
+
 // parseTenant extracts a best-effort tenant summary from the recon log. The raw
 // log is always retained so nothing is lost if the format shifts.
 func parseTenant(domain string, log []byte) *Tenant {
@@ -257,8 +292,7 @@ func parseTenant(domain string, log []byte) *Tenant {
 		if strings.Contains(low, "domain") || strings.Contains(low, "federat") {
 			for _, d := range domainRe.FindAllString(low, -1) {
 				d = strings.TrimSuffix(d, ".")
-				if d != domain && !strings.HasSuffix(d, "sharepoint.com") &&
-					!strings.Contains(d, "windows.net") && !strings.Contains(d, "microsoftonline") {
+				if d != domain && !isNoiseDomain(d) {
 					related[d] = struct{}{}
 				}
 			}
