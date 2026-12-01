@@ -57,6 +57,13 @@ export default function Attempts() {
   // On the enum tab an "invalid email or password" row means the user exists.
   const effectiveStatus = (s) => (tab === "enum" && s === "Invalid email or password" ? "User exists" : s);
 
+  // Friendly label for the user-enumeration technique a verdict was produced with.
+  const methodLabel = (m) => ({
+    onedrive: "OneDrive",
+    teams_photo: "Teams Photo",
+    seamless_sso: "Seamless SSO",
+  }[m] || (m || "—"));
+
   const statusLabel = (s) => ({
     "User exists": t("attempts.statusExists"),
     "User does not exist": t("attempts.statusNotExists"),
@@ -123,6 +130,7 @@ export default function Attempts() {
           columns={[
             { key: "user", header: t("attempts.user"), render: (row) => `${row.Username}${row.Domain ? `@${row.Domain}` : ""}` },
             ...(tab === "spray" ? [{ key: "pass", header: t("attempts.password"), render: (row) => <code className="rounded bg-muted px-1.5 py-0.5 text-xs"><Secret value={row.Password} /></code> }] : []),
+            ...(tab === "enum" ? [{ key: "method", header: t("attempts.method"), render: (row) => methodLabel(row.Method) }] : []),
             { key: "date", header: t("attempts.dateTime"), render: (row) => fmtDate(row.CreatedAt) },
             { key: "status", header: t("common.status"), render: (row) => {
               const s = effectiveStatus(row.Status);

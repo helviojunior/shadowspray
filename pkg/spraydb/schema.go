@@ -95,7 +95,11 @@ CREATE TABLE IF NOT EXISTS tried_logins (
 	username    TEXT,
 	password    TEXT,
 	ip          TEXT,
-	status      TEXT    NOT NULL DEFAULT 'unknown'
+	status      TEXT    NOT NULL DEFAULT 'unknown',
+	-- user-enum technique that produced this verdict (onedrive|teams_photo|
+	-- seamless_sso); empty for password-spray attempts. Lets the "already tested"
+	-- check be per-method, so a user can be re-enumerated with a different method.
+	method      TEXT    NOT NULL DEFAULT ''
 );
 CREATE UNIQUE INDEX IF NOT EXISTS tried_idx
 	ON tried_logins(campaign_id, domain, username, password, ip);
@@ -324,6 +328,7 @@ func migrate(db *sql.DB) {
 		`ALTER TABLE credentials ADD COLUMN log TEXT`,
 		`ALTER TABLE credentials ADD COLUMN is_tor INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE credentials ADD COLUMN instance_id TEXT`,
+		`ALTER TABLE tried_logins ADD COLUMN method TEXT NOT NULL DEFAULT ''`,
 	} {
 		_, _ = db.Exec(stmt)
 	}

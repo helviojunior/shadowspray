@@ -6,6 +6,7 @@
   "user": "Usuário (email)",
   "password": "Senha",
   "dateTime": "Data/hora",
+  "method": "Método",
   "externalIp": "External IP",
   "tabEnum": "Enumeração de usuários",
   "tabSpray": "Password spray",

@@ -19,6 +19,7 @@ import (
 	"github.com/helviojunior/shadowspray/pkg/log"
 	"github.com/helviojunior/shadowspray/pkg/prepare"
 	"github.com/helviojunior/shadowspray/pkg/spraydb"
+	"github.com/helviojunior/shadowspray/pkg/sprayer"
 	"github.com/helviojunior/shadowspray/pkg/wordlist"
 	"github.com/helviojunior/shadowspray/pkg/xlsx"
 )
@@ -741,8 +742,13 @@ func (a *API) createCampaign(p *req) (any, error) {
 		UsersOnly: camp.Mode == spraydb.ModeUserEnum,
 	}
 	if in.UsersOnly {
-		// Skip users already confirmed existent/non-existent by a prior enum.
-		in.SkipUser = a.Store.HasEnumVerdict
+		// Skip users already confirmed existent/non-existent by a prior enum with
+		// the SAME method. A different enumeration method re-tests the user, so the
+		// skip check is scoped to the campaign's normalized method.
+		enumMethod := sprayer.NormalizeEnumMethod(camp.Method)
+		in.SkipUser = func(email string) (bool, error) {
+			return a.Store.HasEnumVerdict(email, enumMethod)
+		}
 	}
 	// Generate BEFORE creating the campaign so a run with nothing to test (every
 	// target already tried/known) is refused instead of creating an empty draft.
@@ -839,11 +845,11 @@ func (a *API) exportTried(p *req) (any, error) {
 	rows := make([][]string, 0, len(tried))
 	for _, t := range tried {
 		rows = append(rows, []string{
-			emailOf(t.Domain, t.Username), t.Username, t.Domain, t.Password, t.Status, t.IP, t.CreatedAt.Format(time.RFC3339),
+			emailOf(t.Domain, t.Username), t.Username, t.Domain, t.Password, t.Status, t.Method, t.IP, t.CreatedAt.Format(time.RFC3339),
 		})
 	}
 	return exportResult(p.Format, "shadowspray_tried_logins", "Tried",
-		[]string{"Email", "Username", "Domain", "Password", "Status", "IP", "Date"}, rows)
+		[]string{"Email", "Username", "Domain", "Password", "Status", "Method", "IP", "Date"}, rows)
 }
 
 // exportUtilization builds an .xlsx/.csv of the per-source-IP usage window.

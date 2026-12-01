@@ -32,6 +32,9 @@ cleanup() {
     kill -9 "${TOR_PID}" 2>/dev/null || true
   fi
   killall trevorspray 2>/dev/null || true
+  # A signal-driven stop (the orchestrator stopping the container) exits now —
+  # the log-flush grace below is only for a normal run completing on its own.
+  exit 143
 }
 trap cleanup INT TERM
 
@@ -63,12 +66,16 @@ fi
 
 # runSprayer runs trevorspray as RUN_USER, inheriting the parent environment
 # (PYTHONPATH so the audit shim loads, the Tor proxy vars, SHADOWSPRAY_*). As
-# root we exec directly (no sudo env-reset); otherwise we pass the env explicitly.
+# root we run it directly (no sudo env-reset); otherwise we pass the env
+# explicitly. It is NOT exec'd so the caller regains control when trevorspray
+# finishes and can run the post-execution log-flush grace before the container
+# exits; the function returns trevorspray's exit code.
 runSprayer() {
   if [ "${RUN_USER}" = "root" ]; then
-    HOME="${RUN_HOME}" exec trevorspray "$@"
+    HOME="${RUN_HOME}" trevorspray "$@"
+    return $?
   fi
-  exec sudo -u "${RUN_USER}" -H env \
+  sudo -u "${RUN_USER}" -H env \
     HOME="${RUN_HOME}" \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH="${PYTHONPATH}" \
@@ -77,6 +84,7 @@ runSprayer() {
     SHADOWSPRAY_AUDIT_DB="${SHADOWSPRAY_AUDIT_DB}" \
     TREVOR_userenum_method="${TREVOR_userenum_method:-}" \
     trevorspray "$@"
+  return $?
 }
 
 if [ "${USE_TOR}" = "1" ]; then
@@ -101,9 +109,20 @@ if [ "${USE_TOR}" = "1" ]; then
   python3 /opt/shadowspray/get_ip.py --tor || true
   cat tor_info.json 2>/dev/null || true
   runSprayer "$@"
+  rc=$?
 else
   echo "[+] Direct mode (no Tor)."
   python3 /opt/shadowspray/get_ip.py || true
   cat tor_info.json 2>/dev/null || true
   runSprayer "$@"
+  rc=$?
 fi
+
+# Log-flush grace: the container's stdout is streamed to the live console and
+# the result files are copied back when it stops. Exiting the instant
+# trevorspray finishes can race that drain, truncating the tail of the output,
+# so wait a few seconds before the container exits. Overridable via
+# SHADOWSPRAY_FLUSH_GRACE (seconds; 0 disables).
+echo "[*] Execution finished (exit ${rc}). Waiting ${SHADOWSPRAY_FLUSH_GRACE:-5}s for logs to flush..."
+sleep "${SHADOWSPRAY_FLUSH_GRACE:-5}"
+exit "${rc}"

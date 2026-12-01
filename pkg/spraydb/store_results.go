@@ -16,9 +16,12 @@ const (
 )
 
 // HasEnumVerdict reports whether an e-mail already has a user-enumeration verdict
-// (exists or does not exist) from a prior run, so it can be skipped when
-// enumerating again. email is "user@domain".
-func (s *Store) HasEnumVerdict(email string) (bool, error) {
+// (exists or does not exist) from a prior run with the SAME method, so it can be
+// skipped when enumerating again. The method scoping lets the same user be
+// re-enumerated with a different technique (onedrive|teams_photo|seamless_sso).
+// email is "user@domain"; method should be the normalized enum method the
+// verdict is being matched against (callers use sprayer.NormalizeEnumMethod).
+func (s *Store) HasEnumVerdict(email, method string) (bool, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	at := strings.LastIndexByte(email, '@')
 	if at <= 0 {
@@ -27,8 +30,8 @@ func (s *Store) HasEnumVerdict(email string) (bool, error) {
 	username, domain := email[:at], email[at+1:]
 	var one int
 	err := s.db.QueryRow(`SELECT 1 FROM tried_logins
-		WHERE domain=? AND username=? AND status IN (?,?) LIMIT 1`,
-		domain, username, StatusUserExist, StatusUserNotExist).Scan(&one)
+		WHERE domain=? AND username=? AND method=? AND status IN (?,?) LIMIT 1`,
+		domain, username, method, StatusUserExist, StatusUserNotExist).Scan(&one)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
@@ -58,9 +61,9 @@ func (s *Store) InsertTriedLogin(t *TriedLogin) error {
 		t.Status = "unknown"
 	}
 	_, err := s.db.Exec(`INSERT OR IGNORE INTO tried_logins
-		(created_at, campaign_id, domain, username, password, ip, status)
-		VALUES (?,?,?,?,?,?,?)`,
-		t.CreatedAt.Unix(), t.CampaignID, t.Domain, t.Username, t.Password, t.IP, t.Status)
+		(created_at, campaign_id, domain, username, password, ip, status, method)
+		VALUES (?,?,?,?,?,?,?,?)`,
+		t.CreatedAt.Unix(), t.CampaignID, t.Domain, t.Username, t.Password, t.IP, t.Status, t.Method)
 	return err
 }
 
@@ -183,7 +186,7 @@ type TriedFilter struct {
 // ListTriedLogins returns password attempts newest first: username (email),
 // password, date/time, status and external IP — for the attempt-tracking UI.
 func (s *Store) ListTriedLogins(f TriedFilter) ([]*TriedLogin, error) {
-	q := `SELECT id, created_at, campaign_id, domain, username, password, ip, status
+	q := `SELECT id, created_at, campaign_id, domain, username, password, ip, status, method
 		FROM tried_logins WHERE 1=1`
 	var args []any
 	if f.CampaignID != 0 {
@@ -232,12 +235,13 @@ func (s *Store) ListTriedLogins(f TriedFilter) ([]*TriedLogin, error) {
 	for rows.Next() {
 		var tl TriedLogin
 		var created int64
-		var dom, usr, pwd, ip, status sql.NullString
-		if err := rows.Scan(&tl.ID, &created, &tl.CampaignID, &dom, &usr, &pwd, &ip, &status); err != nil {
+		var dom, usr, pwd, ip, status, method sql.NullString
+		if err := rows.Scan(&tl.ID, &created, &tl.CampaignID, &dom, &usr, &pwd, &ip, &status, &method); err != nil {
 			return nil, err
 		}
 		tl.CreatedAt = time.Unix(created, 0)
 		tl.Domain, tl.Username, tl.Password, tl.IP, tl.Status = dom.String, usr.String, pwd.String, ip.String, status.String
+		tl.Method = method.String
 		out = append(out, &tl)
 	}
 	return out, rows.Err()

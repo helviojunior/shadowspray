@@ -137,6 +137,7 @@ type TriedLogin struct {
 	Password   string
 	IP         string
 	Status     string
+	Method     string // user-enum technique (onedrive|teams_photo|seamless_sso); empty for spray attempts
 }
 
 // TenantInfo is the result of an O365 tenant recon for a domain.

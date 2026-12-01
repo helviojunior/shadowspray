@@ -97,7 +97,7 @@ func (t *TrevorSpray) Plan(p Params) (*Plan, error) {
 		if len(p.Content) == 0 {
 			return nil, fmt.Errorf("trevorspray: user-enum job has no users")
 		}
-		method := normalizeEnumMethod(p.Method)
+		method := NormalizeEnumMethod(p.Method)
 		pl.Inputs[workDir+"/"+p.TargetFile] = p.Content
 		pl.Env = append(pl.Env, "TREVOR_userenum_method="+method)
 		pl.Cmd = []string{"--recon", p.Domain, "-u", p.TargetFile, "-ue", method}
@@ -119,8 +119,11 @@ func (t *TrevorSpray) Plan(p Params) (*Plan, error) {
 // EnumMethods are the TrevorSpray user-enumeration techniques.
 var EnumMethods = []string{"onedrive", "teams_photo", "seamless_sso"}
 
-// normalizeEnumMethod validates the user-enum method, defaulting to onedrive.
-func normalizeEnumMethod(m string) string {
+// NormalizeEnumMethod validates the user-enum method, defaulting to onedrive.
+// Exported so the orchestrator and API can record/match the method that a
+// user-enum verdict was produced with (same-user re-tests with a different
+// method are allowed).
+func NormalizeEnumMethod(m string) string {
 	m = strings.TrimSpace(strings.ToLower(m))
 	for _, v := range EnumMethods {
 		if m == v {

@@ -156,21 +156,25 @@ func TestDedupAndSkipCombo(t *testing.T) {
 
 func TestHasEnumVerdict(t *testing.T) {
 	s := openTest(t)
-	// Record one existent and one non-existent user from a prior enum.
-	if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "alice", Status: StatusUserExist}); err != nil {
+	// Record one existent and one non-existent user from a prior onedrive enum.
+	if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "alice", Status: StatusUserExist, Method: "onedrive"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "ghost", Status: StatusUserNotExist}); err != nil {
+	if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "ghost", Status: StatusUserNotExist, Method: "onedrive"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, email := range []string{"alice@acme.com", "ghost@acme.com", "ALICE@ACME.COM"} {
-		ok, err := s.HasEnumVerdict(email)
+		ok, err := s.HasEnumVerdict(email, "onedrive")
 		if err != nil || !ok {
 			t.Fatalf("expected verdict for %q: %v %v", email, ok, err)
 		}
 	}
+	// A different method has no verdict yet — the same user may be re-enumerated.
+	if ok, _ := s.HasEnumVerdict("alice@acme.com", "seamless_sso"); ok {
+		t.Fatal("did not expect a verdict for alice under a different method")
+	}
 	// An untested user has no verdict yet.
-	if ok, _ := s.HasEnumVerdict("newguy@acme.com"); ok {
+	if ok, _ := s.HasEnumVerdict("newguy@acme.com", "onedrive"); ok {
 		t.Fatal("did not expect a verdict for an untested user")
 	}
 }

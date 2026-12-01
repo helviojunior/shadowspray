@@ -430,6 +430,13 @@ func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool
 // (used to attach the log lines mentioning each cracked user to the credential),
 // and instanceID is the Docker instance that produced the hit.
 func (o *Orchestrator) persist(camp *spraydb.Campaign, out *sprayer.Outcome, consoleLog, instanceID string) {
+	// Tag user-enum verdicts with the technique that produced them, so the
+	// "already tested" check can be per-method (same user, different method is
+	// allowed). Empty for other modes.
+	enumMethod := ""
+	if camp.Mode == spraydb.ModeUserEnum {
+		enumMethod = sprayer.NormalizeEnumMethod(camp.Method)
+	}
 	for _, c := range out.Valid {
 		ip := c.IP
 		if ip == "" {
@@ -450,7 +457,7 @@ func (o *Orchestrator) persist(camp *spraydb.Campaign, out *sprayer.Outcome, con
 		if ip == "" {
 			ip = out.SrcIP // fall back to the job's egress IP (e.g. user-enum)
 		}
-		_ = o.store.InsertTriedLogin(&spraydb.TriedLogin{CampaignID: camp.ID, Domain: tr.Domain, Username: tr.Username, Password: tr.Password, IP: ip, Status: tr.Status})
+		_ = o.store.InsertTriedLogin(&spraydb.TriedLogin{CampaignID: camp.ID, Domain: tr.Domain, Username: tr.Username, Password: tr.Password, IP: ip, Status: tr.Status, Method: enumMethod})
 	}
 	for _, u := range out.Existent {
 		dom := camp.Domain
@@ -458,7 +465,7 @@ func (o *Orchestrator) persist(camp *spraydb.Campaign, out *sprayer.Outcome, con
 		if at := strings.LastIndexByte(u, '@'); at > 0 {
 			user, dom = u[:at], strings.ToLower(u[at+1:])
 		}
-		_ = o.store.InsertTriedLogin(&spraydb.TriedLogin{CampaignID: camp.ID, Domain: dom, Username: user, IP: out.SrcIP, Status: "User exists"})
+		_ = o.store.InsertTriedLogin(&spraydb.TriedLogin{CampaignID: camp.ID, Domain: dom, Username: user, IP: out.SrcIP, Status: "User exists", Method: enumMethod})
 	}
 	if out.Tenant != nil {
 		_ = o.store.UpsertTenantInfo(&spraydb.TenantInfo{
