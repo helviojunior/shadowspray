@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -67,6 +68,47 @@ func (s *Store) GetClientByGUID(guid string) (*Client, error) {
 		return nil, ErrNotFound
 	}
 	return c, err
+}
+
+// GetClient returns a client by id.
+func (s *Store) GetClient(id int64) (*Client, error) {
+	row := s.db.QueryRow(`SELECT id, guid, name, domains, created_at FROM clients WHERE id=?`, id)
+	c, err := scanClient(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return c, err
+}
+
+// AddClientDomains merges new domains into a client's domain list
+// (case-insensitive dedup) and returns how many were added. Used by recon to
+// register a tenant's related domains on the client automatically.
+func (s *Store) AddClientDomains(id int64, domains []string) (int, error) {
+	if len(domains) == 0 {
+		return 0, nil
+	}
+	c, err := s.GetClient(id)
+	if err != nil {
+		return 0, err
+	}
+	have := map[string]bool{}
+	for _, d := range c.Domains {
+		have[strings.ToLower(strings.TrimSpace(d))] = true
+	}
+	added := 0
+	for _, d := range domains {
+		d = strings.ToLower(strings.TrimSpace(d))
+		if d == "" || have[d] {
+			continue
+		}
+		have[d] = true
+		c.Domains = append(c.Domains, d)
+		added++
+	}
+	if added == 0 {
+		return 0, nil
+	}
+	return added, s.UpdateClient(c)
 }
 
 // UpdateClient updates a client's name/domains (by GUID).

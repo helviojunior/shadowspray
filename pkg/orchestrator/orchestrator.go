@@ -9,6 +9,7 @@ package orchestrator
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -315,6 +316,15 @@ func (o *Orchestrator) persist(camp *spraydb.Campaign, out *sprayer.Outcome) {
 			MDI: out.Tenant.MDI, RelatedDomains: out.Tenant.RelatedDomains,
 			SharepointURL: out.Tenant.SharepointURL, SPF: out.Tenant.SPF, Raw: out.Tenant.Raw,
 		})
+		// Register the tenant's related domains as the client's additional domains.
+		if camp.ClientID != 0 && out.Tenant.RelatedDomains != "" {
+			var rel []string
+			if json.Unmarshal([]byte(out.Tenant.RelatedDomains), &rel) == nil && len(rel) > 0 {
+				if n, err := o.store.AddClientDomains(camp.ClientID, rel); err == nil && n > 0 {
+					o.campaignLog(camp.ID, fmt.Sprintf("[recon] %d domínio(s) relacionado(s) adicionado(s) ao cliente\n", n))
+				}
+			}
+		}
 	}
 }
 
