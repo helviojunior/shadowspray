@@ -76,6 +76,36 @@ func TestParseResults(t *testing.T) {
 	}
 }
 
+func TestParseSprayNonExistent(t *testing.T) {
+	collected := map[string][]byte{
+		fileTried: []byte("bob@acme.com:Winter2025\n"),
+		fileLog: []byte(
+			"[INFO] bob@acme.com:Winter2025 - valid login attempt\n" +
+				"[INFO] guilherme.endo@viveo.com.br:Mafra@2026 - AADSTS50034: User does not exist.\n" +
+				"[INFO] guilherme.endo@viveo.com.br:Outra@2027 - AADSTS50034: User does not exist.\n"),
+	}
+	o, err := (&TrevorSpray{}).Parse(Params{Mode: ModeSpray, Domain: "acme.com"}, collected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var nonExist []Tried
+	for _, tr := range o.Tried {
+		if tr.Status == userNotExistsStatus {
+			nonExist = append(nonExist, tr)
+		}
+	}
+	// One deduped non-existent verdict, with the e-mail (not the password's '@').
+	if len(nonExist) != 1 {
+		t.Fatalf("want 1 non-existent verdict, got %+v", nonExist)
+	}
+	if nonExist[0].Username != "guilherme.endo" || nonExist[0].Domain != "viveo.com.br" {
+		t.Fatalf("wrong user/domain: %+v", nonExist[0])
+	}
+	if nonExist[0].Password != "" {
+		t.Fatalf("non-existent verdict should carry no password: %+v", nonExist[0])
+	}
+}
+
 func TestParseUserEnum(t *testing.T) {
 	collected := map[string][]byte{
 		fileValidUsers: []byte("alice@acme.com\n"),

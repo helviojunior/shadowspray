@@ -156,6 +156,10 @@ func (t *TrevorSpray) Parse(p Params, collected map[string][]byte) (*Outcome, er
 				o.Tried = append(o.Tried, Tried{Domain: c.Domain, Username: c.Username, Password: c.Password, Status: "tried"})
 			}
 		}
+		// A spray/credential run also surfaces "user does not exist" verdicts in
+		// the log (Azure AADSTS50034). Record them so the non-existent users are
+		// excluded from future sprays and enumerations, like the enum mode does.
+		parseSprayNonExistent(p, collected[fileLog], o)
 	}
 
 	// Lockout detection from the log.
@@ -232,6 +236,39 @@ func parseUserEnum(p Params, collected map[string][]byte, o *Outcome) {
 			user, dom = u[:at], strings.ToLower(u[at+1:])
 		}
 		o.Tried = append(o.Tried, Tried{Domain: dom, Username: user, Status: status})
+	}
+}
+
+// emailRE matches an e-mail address anywhere in a line (the first match wins, so
+// the username never picks up a password containing '@', e.g. "Mafra@2026").
+var emailRE = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
+
+// parseSprayNonExistent scans a spray/credential log for Azure's AADSTS50034
+// ("user does not exist") and records each such user as a non-existent verdict
+// (no password), so ShouldSkipCombo / HasEnumVerdict drop them from later
+// sprays and enumerations. Example line:
+//
+//	[INFO] guilherme.endo@viveo.com.br:Mafra@2026 - AADSTS50034: User does not exist.
+func parseSprayNonExistent(p Params, log []byte, o *Outcome) {
+	if len(log) == 0 {
+		return
+	}
+	seen := map[string]bool{}
+	for _, line := range strings.Split(string(log), "\n") {
+		if !strings.Contains(line, "AADSTS50034") &&
+			!strings.Contains(strings.ToLower(line), "user does not exist") {
+			continue
+		}
+		email := strings.ToLower(emailRE.FindString(line))
+		if email == "" || seen[email] {
+			continue
+		}
+		seen[email] = true
+		user, dom := email, p.Domain
+		if at := strings.LastIndexByte(email, '@'); at > 0 {
+			user, dom = email[:at], email[at+1:]
+		}
+		o.Tried = append(o.Tried, Tried{Domain: dom, Username: user, Status: userNotExistsStatus})
 	}
 }
 
