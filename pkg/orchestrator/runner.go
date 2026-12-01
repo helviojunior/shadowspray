@@ -3,11 +3,13 @@ package orchestrator
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/docker/docker/client"
 
 	"github.com/helviojunior/shadowspray/pkg/depsfetch"
 	"github.com/helviojunior/shadowspray/pkg/dockerx"
+	"github.com/helviojunior/shadowspray/pkg/log"
 	"github.com/helviojunior/shadowspray/pkg/spraydb"
 	"github.com/helviojunior/shadowspray/pkg/sprayer"
 )
@@ -45,6 +47,17 @@ func (d *DockerRunner) clientFor(h *spraydb.DockerHost) (*client.Client, error) 
 		return nil, err
 	}
 	d.clients[h.ID] = c
+	// Log the Docker server version on first connect, so the application logs
+	// carry a prior call confirming the daemon (e.g. the nested dind) is
+	// reachable and which version is in use.
+	hctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ver, herr := dockerx.Health(hctx, c)
+	cancel()
+	if herr != nil {
+		log.Warn("docker server unreachable", "host", h.Name, "endpoint", h.Endpoint, "err", herr)
+	} else {
+		log.Info("docker server connected", "host", h.Name, "endpoint", h.Endpoint, "version", ver)
+	}
 	return c, nil
 }
 

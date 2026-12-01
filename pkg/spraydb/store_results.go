@@ -289,11 +289,13 @@ type Utilization struct {
 	SrcIP string
 	First time.Time
 	Last  time.Time
+	IsTor bool // any job via this IP went through Tor
 }
 
-// Utilization reports, per source IP, the first start and last end across jobs.
+// Utilization reports, per source IP, the first start and last end across jobs,
+// and whether the IP was a Tor exit (any job through it flagged is_tor_ip).
 func (s *Store) Utilization(campaignID int64) ([]Utilization, error) {
-	q := `SELECT src_ip, MIN(started_at), COALESCE(MAX(ended_at), MAX(started_at))
+	q := `SELECT src_ip, MIN(started_at), COALESCE(MAX(ended_at), MAX(started_at)), MAX(is_tor_ip)
 		FROM jobs WHERE src_ip IS NOT NULL AND src_ip <> ''`
 	var args []any
 	if campaignID != 0 {
@@ -309,8 +311,8 @@ func (s *Store) Utilization(campaignID int64) ([]Utilization, error) {
 	var out []Utilization
 	for rows.Next() {
 		var u Utilization
-		var first, last sql.NullInt64
-		if err := rows.Scan(&u.SrcIP, &first, &last); err != nil {
+		var first, last, isTor sql.NullInt64
+		if err := rows.Scan(&u.SrcIP, &first, &last, &isTor); err != nil {
 			return nil, err
 		}
 		if first.Valid {
@@ -319,6 +321,7 @@ func (s *Store) Utilization(campaignID int64) ([]Utilization, error) {
 		if last.Valid {
 			u.Last = time.Unix(last.Int64, 0)
 		}
+		u.IsTor = isTor.Valid && isTor.Int64 != 0
 		out = append(out, u)
 	}
 	return out, rows.Err()

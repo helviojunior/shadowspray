@@ -16,6 +16,7 @@ import (
 
 	"github.com/helviojunior/shadowspray/internal/version"
 	"github.com/helviojunior/shadowspray/pkg/api"
+	"github.com/helviojunior/shadowspray/pkg/log"
 	"github.com/helviojunior/shadowspray/pkg/prepare"
 	"github.com/helviojunior/shadowspray/pkg/spraydb"
 	"github.com/helviojunior/shadowspray/pkg/wordlist"
@@ -42,6 +43,8 @@ type API struct {
 	HostBuildStatus func(guid string) any
 	// HostRemoveImage removes one image (by tag) from a host.
 	HostRemoveImage func(guid, image string) error
+	// HostTest runs the smoke-test image on a host and returns the console output.
+	HostTest func(guid string) (any, error)
 	// Wordlists manages uploaded/downloaded wordlist files (optional).
 	Wordlists *wordlist.Manager
 	// TestWebhook sends a sample event through a webhook and returns the result
@@ -70,23 +73,24 @@ func maskWebhook(w *spraydb.Webhook) {
 
 // req is the union of accepted request fields (per-action subset used).
 type req struct {
-	GUID        string   `json:"guid"`
-	ID          int64    `json:"id"`
-	Campaign    int64    `json:"campaign"`
-	Job         int64    `json:"job"`
-	After       int64    `json:"after"`
-	Running     bool     `json:"running"`
-	Limit       int      `json:"limit"`
-	Offset      int      `json:"offset"`
-	Search      string   `json:"search"`
-	Status      string   `json:"status"`
-	Statuses    []string `json:"statuses"`
-	HasPassword bool     `json:"has_password"` // tried_list/export: only rows with a password
-	Format      string   `json:"format"`       // export format: "xlsx" (default) | "csv"
-	Instance    string   `json:"instance"`
-	Provider    string   `json:"provider"`
-	Key         string   `json:"key"`
-	Value       string   `json:"value"`
+	GUID         string   `json:"guid"`
+	ID           int64    `json:"id"`
+	Campaign     int64    `json:"campaign"`
+	Job          int64    `json:"job"`
+	After        int64    `json:"after"`
+	Running      bool     `json:"running"`
+	Limit        int      `json:"limit"`
+	Offset       int      `json:"offset"`
+	Search       string   `json:"search"`
+	Status       string   `json:"status"`
+	Statuses     []string `json:"statuses"`
+	HasPassword  bool     `json:"has_password"`  // tried_list/export: only rows with a password
+	HideFinished bool     `json:"hide_finished"` // job_list: exclude terminal jobs (default active view)
+	Format       string   `json:"format"`        // export format: "xlsx" (default) | "csv"
+	Instance     string   `json:"instance"`
+	Provider     string   `json:"provider"`
+	Key          string   `json:"key"`
+	Value        string   `json:"value"`
 
 	// campaign create
 	Name      string   `json:"name"`
@@ -317,7 +321,19 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		if p.Status != "" {
 			statuses = strings.Split(p.Status, ",")
 		}
+		// Paginated (infinite-scroll) path when a limit is given; otherwise return
+		// every matching job (used by the per-campaign view).
+		if p.Limit > 0 {
+			return a.Store.ListJobsPage(p.Campaign, statuses, p.HideFinished, p.Limit, p.Offset)
+		}
 		return a.Store.ListJobs(p.Campaign, statuses...)
+	case "job_stats":
+		// Real counts by status (for the Jobs cards), independent of what the
+		// paginated table has loaded. Global when campaign is 0.
+		if p.Campaign != 0 {
+			return a.Store.JobStats(p.Campaign)
+		}
+		return a.Store.GlobalJobStats()
 	case "job_get":
 		j, err := a.Store.GetJob(p.ID)
 		if err != nil {
@@ -350,6 +366,8 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		return a.exportValid(&p)
 	case "export_tried":
 		return a.exportTried(&p)
+	case "export_utilization":
+		return a.exportUtilization(&p)
 
 	// --- console (Jenkins-style) ---
 	case "console_tail":
@@ -358,6 +376,17 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		return a.Store.GlobalTail(p.After, p.Running, p.Campaign, p.Limit)
 	case "console_instances":
 		return a.Store.RunningInstances()
+
+	// --- application logs (Auditoria -> Logs) ---
+	case "logs_tail":
+		limit := p.Limit
+		if limit <= 0 {
+			limit = 1000
+		}
+		return map[string]any{"entries": log.Tail(p.After, limit)}, nil
+	case "logs_clear":
+		log.ClearCapture()
+		return map[string]any{"ok": true}, nil
 
 	// --- audit ---
 	case "audit_list":
@@ -419,6 +448,11 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 			return nil, badReq("image removal not available")
 		}
 		return map[string]any{"ok": true}, a.HostRemoveImage(p.GUID, p.Image)
+	case "host_test":
+		if a.HostTest == nil {
+			return nil, badReq("image test not available")
+		}
+		return a.HostTest(p.GUID)
 
 	// --- pools ---
 	case "pool_list":
@@ -476,6 +510,28 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 			return w, nil
 		}
 		w, err := a.Wordlists.CreateFromContent(p.WordlistName, kind, []byte(p.Content))
+		if err != nil {
+			return nil, badReq(err.Error())
+		}
+		return w, nil
+	case "wordlist_get":
+		if a.Wordlists == nil {
+			return nil, badReq("wordlists not available")
+		}
+		content, w, err := a.Wordlists.Content(p.GUID)
+		if err != nil {
+			return nil, notFound("wordlist not found")
+		}
+		return map[string]any{
+			"guid": w.GUID, "name": w.Name, "kind": w.Kind, "source": w.Source,
+			"url": w.URL, "lines": w.Lines, "size": w.Size,
+			"content": string(content),
+		}, nil
+	case "wordlist_update":
+		if a.Wordlists == nil {
+			return nil, badReq("wordlists not available")
+		}
+		w, err := a.Wordlists.UpdateContent(p.GUID, []byte(p.Content))
 		if err != nil {
 			return nil, badReq(err.Error())
 		}
@@ -780,6 +836,24 @@ func (a *API) exportTried(p *req) (any, error) {
 	}
 	return exportResult(p.Format, "shadowspray_tried_logins", "Tried",
 		[]string{"Email", "Username", "Domain", "Password", "Status", "IP", "Date"}, rows)
+}
+
+// exportUtilization builds an .xlsx/.csv of the per-source-IP usage window.
+func (a *API) exportUtilization(p *req) (any, error) {
+	us, err := a.Store.Utilization(p.Campaign)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([][]string, 0, len(us))
+	for _, u := range us {
+		isTor := "No"
+		if u.IsTor {
+			isTor = "Yes"
+		}
+		rows = append(rows, []string{u.SrcIP, u.First.Format(time.RFC3339), u.Last.Format(time.RFC3339), isTor})
+	}
+	return exportResult(p.Format, "shadowspray_ip_utilization", "Utilization",
+		[]string{"Source IP", "First Use", "Last Use", "Is Tor"}, rows)
 }
 
 // exportResult builds an xlsx (default) or csv download from the rows.

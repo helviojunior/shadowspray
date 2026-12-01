@@ -253,6 +253,20 @@ func (o *Orchestrator) worker(ctx context.Context, camp *spraydb.Campaign, pool 
 	}
 }
 
+// tailStr returns the last n characters of s (whole lines where possible),
+// prefixed with an ellipsis when truncated. Used to keep log output bounded.
+func tailStr(s string, n int) string {
+	s = strings.TrimRight(s, "\n")
+	if len(s) <= n {
+		return s
+	}
+	t := s[len(s)-n:]
+	if i := strings.IndexByte(t, '\n'); i >= 0 && i < len(t)-1 {
+		t = t[i+1:]
+	}
+	return "…" + t
+}
+
 // process runs one job: plan -> run (with live logs + heartbeat) -> parse ->
 // persist / retry.
 func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool *spraydb.SprayPool, host *spraydb.DockerHost, job *spraydb.Job, sem chan struct{}) {
@@ -301,12 +315,23 @@ func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool
 		_, _ = o.store.AppendJobLog(job.ID, camp.ID, instanceID, stream, string(chunk))
 	}
 	name := fmt.Sprintf("shadowspray_%d_%d_%d", camp.ID, job.ID, job.Attempt)
+	log.Info("launching job container", "job", job.ID, "campaign", camp.ID, "host", host.Name, "image", plan.Image, "name", name)
 	res, runErr := o.runner.Run(ctx, host, plan, name, sink)
 	stopHB()
 
 	if runErr != nil {
+		// Always log run failures (retryOrFail only logs on the final attempt).
+		log.Warn("job container run failed", "job", job.ID, "image", plan.Image, "err", runErr)
 		o.retryOrFail(job, camp, instanceID, "run: "+runErr.Error())
 		return
+	}
+	if res.ExitCode != 0 {
+		// A non-zero exit means the sprayer container itself failed (e.g. a
+		// Python/arg error). Surface it with a tail of the container output so
+		// the Logs screen shows WHY, instead of a silent "finished".
+		log.Warn("job container exited non-zero", "job", job.ID, "exit", res.ExitCode, "output", tailStr(string(res.Logs), 800))
+	} else {
+		log.Info("job container finished", "job", job.ID, "exit", res.ExitCode)
 	}
 
 	out, err := sp.Parse(params, res.Collected)

@@ -93,8 +93,10 @@ func TarFromFS(fsys fs.FS, root string) (io.Reader, error) {
 
 // BuildImage builds an image on the host from a tar build context. It parses the
 // build stream and returns an error when the daemon reports a build failure
-// (those are delivered IN the stream, not as an API error).
-func BuildImage(ctx context.Context, cli *client.Client, contextTar io.Reader, tag string) error {
+// (those are delivered IN the stream, not as an API error). The full build
+// output is accumulated and returned as buildLog for troubleshooting (and
+// appended to the error on failure).
+func BuildImage(ctx context.Context, cli *client.Client, contextTar io.Reader, tag string) (buildLog string, err error) {
 	resp, err := cli.ImageBuild(ctx, contextTar, types.ImageBuildOptions{
 		Tags:        []string{tag},
 		Dockerfile:  "Dockerfile",
@@ -102,13 +104,16 @@ func BuildImage(ctx context.Context, cli *client.Client, contextTar io.Reader, t
 		ForceRemove: true,
 	})
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer resp.Body.Close()
 
+	var log strings.Builder
 	dec := json.NewDecoder(resp.Body)
 	for {
 		var m struct {
+			Stream      string `json:"stream"`
+			Status      string `json:"status"`
 			Error       string `json:"error"`
 			ErrorDetail struct {
 				Message string `json:"message"`
@@ -118,17 +123,23 @@ func BuildImage(ctx context.Context, cli *client.Client, contextTar io.Reader, t
 			if derr == io.EOF {
 				break
 			}
-			return derr
+			return log.String(), derr
+		}
+		if m.Stream != "" {
+			log.WriteString(m.Stream)
+		} else if m.Status != "" {
+			log.WriteString(m.Status + "\n")
 		}
 		if m.Error != "" || m.ErrorDetail.Message != "" {
 			msg := m.Error
 			if msg == "" {
 				msg = m.ErrorDetail.Message
 			}
-			return fmt.Errorf("build failed: %s", strings.TrimSpace(msg))
+			log.WriteString(msg + "\n")
+			return log.String(), fmt.Errorf("build failed: %s", strings.TrimSpace(msg))
 		}
 	}
-	return nil
+	return log.String(), nil
 }
 
 // EnsureImage builds the image from the embedded context when it is not present
@@ -145,7 +156,7 @@ func EnsureImage(ctx context.Context, cli *client.Client, fsys fs.FS, root, tag 
 	if err != nil {
 		return false, err
 	}
-	if err := BuildImage(ctx, cli, tarball, tag); err != nil {
+	if _, err := BuildImage(ctx, cli, tarball, tag); err != nil {
 		return false, err
 	}
 	return true, nil

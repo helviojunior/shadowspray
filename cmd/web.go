@@ -225,8 +225,9 @@ func runWeb(cmd *cobra.Command, args []string) error {
 			}
 			res, err := hostmgr.Build(ctx, sdb, h, removeOld)
 			if err != nil {
-				log.Warn("host image build failed", "host", h.Name, "err", err)
-				builds.set(guid, &buildState{Status: "error", Error: err.Error(), Ended: time.Now().Unix()})
+				debug := res.Debug()
+				log.Warn("host image build failed", "host", h.Name, "err", err, "debug", debug)
+				builds.set(guid, &buildState{Status: "error", Error: err.Error(), Debug: debug, Ended: time.Now().Unix()})
 				return
 			}
 			builds.set(guid, &buildState{Status: "done", Image: res.Image, Removed: res.Removed, Ended: time.Now().Unix()})
@@ -238,6 +239,25 @@ func runWeb(cmd *cobra.Command, args []string) error {
 				return err
 			}
 			return hostmgr.RemoveImage(ctx, h, image)
+		},
+		HostTest: func(guid string) (any, error) {
+			h, err := sdb.GetDockerHostByGUID(guid)
+			if err != nil {
+				return nil, err
+			}
+			out, terr := hostmgr.RunTest(ctx, h)
+			res := map[string]any{"ok": terr == nil, "output": out}
+			if terr != nil {
+				res["error"] = terr.Error()
+				// Ensure the console shows something even when the container
+				// produced no output (e.g. the image was missing).
+				if strings.TrimSpace(out) == "" {
+					res["output"] = terr.Error()
+				} else {
+					res["output"] = out + "\n" + terr.Error()
+				}
+			}
+			return res, nil
 		},
 		TestWebhook: func(w *spraydb.Webhook) any {
 			tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -318,6 +338,7 @@ type buildState struct {
 	Image   string   `json:"image"`
 	Removed []string `json:"removed"`
 	Error   string   `json:"error"`
+	Debug   string   `json:"debug"` // build + smoke-test output, for troubleshooting a failure
 	Started int64    `json:"started"`
 	Ended   int64    `json:"ended"`
 }

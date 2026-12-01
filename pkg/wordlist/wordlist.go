@@ -114,6 +114,29 @@ func (m *Manager) save(name, kind, source, url string, content []byte) (*spraydb
 	return w, nil
 }
 
+// UpdateContent rewrites a wordlist's file with new content (inline editor),
+// recomputes its line count/size and flips the source to "inline". Returns the
+// refreshed wordlist metadata.
+func (m *Manager) UpdateContent(guid string, content []byte) (*spraydb.Wordlist, error) {
+	w, err := m.store.GetWordlistByGUID(guid)
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(content)) > maxBytes {
+		return nil, fmt.Errorf("content too large")
+	}
+	if err := os.WriteFile(m.Path(w), content, 0o600); err != nil {
+		return nil, err
+	}
+	w.Lines = countLines(content)
+	w.Size = int64(len(content))
+	w.Source = spraydb.WordlistInline
+	if err := m.store.UpdateWordlistContent(guid, w.Lines, w.Size); err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
 // Content returns a wordlist's file bytes.
 func (m *Manager) Content(guid string) ([]byte, *spraydb.Wordlist, error) {
 	w, err := m.store.GetWordlistByGUID(guid)

@@ -97,6 +97,49 @@ func (s *Store) ListJobs(campaignID int64, statuses ...string) ([]*Job, error) {
 	return s.queryJobs(q, args...)
 }
 
+// jobOrder sorts jobs for the global Jobs screen: running first, then pending,
+// then failed/cancelled/completed, and within a status by campaign and index.
+// It mirrors the ordering the UI used to do client-side.
+const jobOrder = `ORDER BY CASE status
+		WHEN 'running' THEN 0 WHEN 'pending' THEN 1
+		WHEN 'failed' THEN 2 WHEN 'cancelled' THEN 3
+		WHEN 'completed' THEN 4 ELSE 9 END,
+	campaign_id ASC, idx ASC`
+
+// ListJobsPage returns one page of jobs for the Jobs screen (infinite scroll),
+// ordered by jobOrder. campaignID 0 spans all campaigns. When statuses is
+// non-empty the page is restricted to those statuses; otherwise, when
+// hideFinished is set, terminal jobs (completed/failed/cancelled) are excluded
+// (the default "active jobs" view). limit<=0 falls back to a single large page.
+func (s *Store) ListJobsPage(campaignID int64, statuses []string, hideFinished bool, limit, offset int) ([]*Job, error) {
+	q := `SELECT ` + jobCols + ` FROM jobs`
+	var args []any
+	var conds []string
+	if campaignID != 0 {
+		conds = append(conds, `campaign_id=?`)
+		args = append(args, campaignID)
+	}
+	if len(statuses) > 0 {
+		conds = append(conds, `status IN (`+placeholders(len(statuses))+`)`)
+		for _, st := range statuses {
+			args = append(args, st)
+		}
+	} else if hideFinished {
+		conds = append(conds, `status NOT IN (?, ?, ?)`)
+		args = append(args, JobCompleted, JobFailed, JobCancelled)
+	}
+	if len(conds) > 0 {
+		q += ` WHERE ` + strings.Join(conds, " AND ")
+	}
+	q += ` ` + jobOrder
+	if limit <= 0 {
+		limit = 100000
+	}
+	q += ` LIMIT ? OFFSET ?`
+	args = append(args, limit, offset)
+	return s.queryJobs(q, args...)
+}
+
 // ClaimNextJob atomically picks the oldest pending job (optionally restricted to
 // a campaign; campaignID 0 = any) and marks it running on hostID. Returns
 // (nil, nil) when the queue is empty. Safe because the store uses a single

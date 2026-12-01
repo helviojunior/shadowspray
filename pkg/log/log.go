@@ -2,6 +2,7 @@ package log
 
 import (
 	"fmt"
+	"io"
 	stdlog "log"
 	"os"
 	"strings"
@@ -21,7 +22,10 @@ func init() {
 	styles.Keys["err"] = lipgloss.NewStyle().Foreground(lipgloss.Color("204"))
 	styles.Values["err"] = lipgloss.NewStyle().Bold(true)
 
-	Logger = log.NewWithOptions(os.Stderr, log.Options{
+	// Tee the formatted output into an in-memory ring buffer so the UI
+	// (Auditoria -> Logs) can show recent lines. Color is disabled on the
+	// combined writer, which keeps both the terminal and the captured text plain.
+	Logger = log.NewWithOptions(io.MultiWriter(os.Stderr, capture), log.Options{
 		ReportTimestamp: false,
 	})
 	Logger.SetStyles(styles)

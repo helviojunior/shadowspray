@@ -12,6 +12,7 @@ import (
 const (
 	WordlistUpload = "upload"
 	WordlistURL    = "url"
+	WordlistInline = "inline" // content edited manually in the inline editor
 )
 
 // Wordlist kinds (what the list contains / which campaign mode it feeds).
@@ -86,6 +87,15 @@ func (s *Store) GetWordlistByGUID(guid string) (*Wordlist, error) {
 		return nil, ErrNotFound
 	}
 	return w, err
+}
+
+// UpdateWordlistContent updates the recorded line count and byte size after a
+// wordlist's file content was rewritten by the inline editor, and flips the
+// source to "inline" (an edited list is no longer the original upload/URL).
+func (s *Store) UpdateWordlistContent(guid string, lines int, size int64) error {
+	_, err := s.db.Exec(`UPDATE wordlists SET lines=?, size=?, source=? WHERE guid=?`,
+		lines, size, WordlistInline, guid)
+	return err
 }
 
 // DeleteWordlist removes a wordlist's metadata by GUID.
