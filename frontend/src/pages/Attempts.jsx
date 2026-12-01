@@ -7,11 +7,27 @@ import { Input } from "components/ui/input";
 import { Button } from "components/ui/button";
 import { cn } from "lib/utils";
 
-// Attempt tracking, split into two tabs by kind. The status set per tab also
-// scopes the export, so XLSX/CSV match what's on screen.
+// Attempt tracking, split into two tabs by kind. Each tab's status filter maps a
+// dropdown option to the set of DB statuses it covers (so one option can span
+// several raw statuses); the same set scopes the export, so XLSX/CSV match the
+// screen. An "invalid email or password" response confirms the account exists,
+// so on the enum tab it counts under "user exists".
 const TABS = {
-  enum: { labelKey: "attempts.tabEnum", statuses: ["User exists", "User does not exist"] },
-  spray: { labelKey: "attempts.tabSpray", statuses: ["Invalid email or password", "User does not exist", "Account appears to be locked."] },
+  enum: {
+    labelKey: "attempts.tabEnum",
+    options: [
+      { key: "exists", labelKey: "attempts.statusExists", statuses: ["User exists", "Invalid email or password"] },
+      { key: "notexists", labelKey: "attempts.statusNotExists", statuses: ["User does not exist"] },
+    ],
+  },
+  spray: {
+    labelKey: "attempts.tabSpray",
+    options: [
+      { key: "invalid", labelKey: "attempts.statusInvalid", statuses: ["Invalid email or password"] },
+      { key: "notexists", labelKey: "attempts.statusNotExists", statuses: ["User does not exist"] },
+      { key: "locked", labelKey: "attempts.statusLocked", statuses: ["Account appears to be locked."] },
+    ],
+  },
 };
 
 export default function Attempts() {
@@ -22,8 +38,9 @@ export default function Attempts() {
   const [tab, setTab] = useState("enum");
   const [statusFilter, setStatusFilter] = useState("all");
 
-  const tabStatuses = TABS[tab].statuses;
-  const statuses = statusFilter === "all" ? tabStatuses : [statusFilter];
+  const options = TABS[tab].options;
+  const allStatuses = options.flatMap((o) => o.statuses);
+  const statuses = statusFilter === "all" ? allStatuses : (options.find((o) => o.key === statusFilter)?.statuses || allStatuses);
   // The password-spray tab only lists actual password attempts (rows with a
   // password); the password-less existence verdicts belong to the enum tab.
   const hasPassword = tab === "spray";
@@ -32,6 +49,9 @@ export default function Attempts() {
     () => call("tried_list", { campaign: 0, statuses, search, has_password: hasPassword, limit: 1000 }),
     [tab, statusFilter, search]
   );
+
+  // On the enum tab an "invalid email or password" row means the user exists.
+  const effectiveStatus = (s) => (tab === "enum" && s === "Invalid email or password" ? "User exists" : s);
 
   const statusLabel = (s) => ({
     "User exists": t("attempts.statusExists"),
@@ -82,7 +102,7 @@ export default function Attempts() {
           onChange={(e) => setStatusFilter(e.target.value)}
         >
           <option value="all">{t("attempts.allStatuses")}</option>
-          {tabStatuses.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
+          {options.map((o) => <option key={o.key} value={o.key}>{t(o.labelKey)}</option>)}
         </select>
       </form>
 
@@ -90,16 +110,17 @@ export default function Attempts() {
         <Table
           rowKey={(row) => row.ID}
           empty={t("attempts.empty")}
-          rowClass={(row) => (row.Status === "User does not exist" ? "text-muted-foreground" : "")}
+          rowClass={(row) => (effectiveStatus(row.Status) === "User does not exist" ? "text-muted-foreground" : "")}
           columns={[
             { key: "user", header: t("attempts.user"), render: (row) => `${row.Username}${row.Domain ? `@${row.Domain}` : ""}` },
             ...(tab === "spray" ? [{ key: "pass", header: t("attempts.password"), render: (row) => <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{row.Password || "—"}</code> }] : []),
             { key: "date", header: t("attempts.dateTime"), render: (row) => fmtDate(row.CreatedAt) },
             { key: "status", header: t("common.status"), render: (row) => {
-              const cls = row.Status === "User exists" ? "text-emerald-400"
-                : row.Status === "Account appears to be locked." ? "text-amber-400"
+              const s = effectiveStatus(row.Status);
+              const cls = s === "User exists" ? "text-emerald-400"
+                : s === "Account appears to be locked." ? "text-amber-400"
                 : undefined;
-              return <span className={cls}>{statusLabel(row.Status)}</span>;
+              return <span className={cls}>{statusLabel(s)}</span>;
             } },
             { key: "ip", header: t("attempts.externalIp"), render: (row) => row.IP || "—" },
           ]}
