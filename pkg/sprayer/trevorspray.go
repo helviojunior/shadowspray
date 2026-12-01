@@ -151,15 +151,32 @@ func (t *TrevorSpray) Parse(p Params, collected map[string][]byte) (*Outcome, er
 				o.Valid = append(o.Valid, Credential{Domain: c.Domain, Username: c.Username, Password: c.Password})
 			}
 		}
+		// Classify every attempt from the log (AADSTS code -> status). A tried
+		// combo with no classification defaults to "invalid email or password"
+		// (it was attempted and did not succeed). Non-existent/locked verdicts let
+		// ShouldSkipCombo drop those users from future sprays and enumerations.
+		statusByCombo := parseSprayStatuses(collected[fileLog])
+		seen := map[string]bool{}
 		for _, line := range lines(collected[fileTried]) {
-			if c, ok := parseCombo(line); ok {
-				o.Tried = append(o.Tried, Tried{Domain: c.Domain, Username: c.Username, Password: c.Password, Status: "tried"})
+			c, ok := parseCombo(line)
+			if !ok {
+				continue
+			}
+			key := comboKey(c.Username+"@"+c.Domain, c.Password)
+			seen[key] = true
+			status := invalidStatus
+			if a, ok := statusByCombo[key]; ok {
+				status = a.Status
+			}
+			o.Tried = append(o.Tried, Tried{Domain: c.Domain, Username: c.Username, Password: c.Password, Status: status})
+		}
+		// Log-classified attempts missing from tried_logins.txt (e.g. non-existent
+		// users TrevorSpray never records as a login) still need their verdict.
+		for key, a := range statusByCombo {
+			if !seen[key] {
+				o.Tried = append(o.Tried, Tried{Domain: a.Domain, Username: a.Username, Password: a.Password, Status: a.Status})
 			}
 		}
-		// A spray/credential run also surfaces "user does not exist" verdicts in
-		// the log (Azure AADSTS50034). Record them so the non-existent users are
-		// excluded from future sprays and enumerations, like the enum mode does.
-		parseSprayNonExistent(p, collected[fileLog], o)
 	}
 
 	// Lockout detection from the log.
@@ -203,6 +220,10 @@ func (t *TrevorSpray) Parse(p Params, collected map[string][]byte) (*Outcome, er
 const (
 	userExistsStatus    = "User exists"
 	userNotExistsStatus = "User does not exist"
+	invalidStatus       = "Invalid email or password"
+	// lockedStatus MUST equal spraydb.StatusLocked so the anti-lockout gate keeps
+	// retrying locked attempts instead of treating them as "already tried".
+	lockedStatus = "Account appears to be locked."
 )
 
 // parseUserEnum records every enumerated user as a "User exists"/"User does not
@@ -239,37 +260,78 @@ func parseUserEnum(p Params, collected map[string][]byte, o *Outcome) {
 	}
 }
 
-// emailRE matches an e-mail address anywhere in a line (the first match wins, so
-// the username never picks up a password containing '@', e.g. "Mafra@2026").
-var emailRE = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
+// attemptRE captures the "email:password" prefix of a TrevorSpray log attempt
+// line, e.g. "guilherme.endo@viveo.com.br:Mafra@2026 - AADSTS50034: ...". The
+// password is taken as the non-space run after the colon, so a password with an
+// '@' (like "Mafra@2026") is captured intact and never confused for the e-mail.
+var attemptRE = regexp.MustCompile(`([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}):(\S+)`)
 
-// parseSprayNonExistent scans a spray/credential log for Azure's AADSTS50034
-// ("user does not exist") and records each such user as a non-existent verdict
-// (no password), so ShouldSkipCombo / HasEnumVerdict drop them from later
-// sprays and enumerations. Example line:
-//
-//	[INFO] guilherme.endo@viveo.com.br:Mafra@2026 - AADSTS50034: User does not exist.
-func parseSprayNonExistent(p Params, log []byte, o *Outcome) {
-	if len(log) == 0 {
-		return
+// comboKey normalises an (email, password) pair for de-duplication.
+func comboKey(email, password string) string {
+	return strings.ToLower(strings.TrimSpace(email)) + "\x00" + password
+}
+
+// sprayAttempt is one classified spray log line.
+type sprayAttempt struct{ Domain, Username, Password, Status string }
+
+// classifyStatus maps an Azure AD error in a spray log line to one of the three
+// spray outcomes. Returns "" when the line is not a classifiable verdict.
+func classifyStatus(line string) string {
+	l := strings.ToLower(line)
+	switch {
+	case strings.Contains(line, "AADSTS50034") || strings.Contains(l, "does not exist"):
+		return userNotExistsStatus
+	case strings.Contains(line, "AADSTS50053") || strings.Contains(l, "locked"):
+		return lockedStatus
+	case strings.Contains(line, "AADSTS50126") || strings.Contains(l, "invalid username or password"):
+		return invalidStatus
 	}
-	seen := map[string]bool{}
+	return ""
+}
+
+// statusSeverity orders statuses so the most significant verdict wins when the
+// same combo is logged more than once (locked > not-exist > invalid).
+func statusSeverity(s string) int {
+	switch s {
+	case lockedStatus:
+		return 3
+	case userNotExistsStatus:
+		return 2
+	case invalidStatus:
+		return 1
+	}
+	return 0
+}
+
+// parseSprayStatuses classifies every attempt line in a spray/credential log,
+// keyed by comboKey(email, password), keeping the most significant verdict per
+// combo.
+func parseSprayStatuses(log []byte) map[string]sprayAttempt {
+	out := map[string]sprayAttempt{}
+	if len(log) == 0 {
+		return out
+	}
 	for _, line := range strings.Split(string(log), "\n") {
-		if !strings.Contains(line, "AADSTS50034") &&
-			!strings.Contains(strings.ToLower(line), "user does not exist") {
+		status := classifyStatus(line)
+		if status == "" {
 			continue
 		}
-		email := strings.ToLower(emailRE.FindString(line))
-		if email == "" || seen[email] {
+		m := attemptRE.FindStringSubmatch(line)
+		if m == nil {
 			continue
 		}
-		seen[email] = true
-		user, dom := email, p.Domain
+		email, password := strings.ToLower(m[1]), m[2]
+		user, dom := email, ""
 		if at := strings.LastIndexByte(email, '@'); at > 0 {
 			user, dom = email[:at], email[at+1:]
 		}
-		o.Tried = append(o.Tried, Tried{Domain: dom, Username: user, Status: userNotExistsStatus})
+		key := comboKey(email, password)
+		if cur, ok := out[key]; ok && statusSeverity(cur.Status) >= statusSeverity(status) {
+			continue
+		}
+		out[key] = sprayAttempt{Domain: dom, Username: user, Password: password, Status: status}
 	}
+	return out
 }
 
 // combo is a parsed login attempt line.

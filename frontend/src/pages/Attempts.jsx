@@ -11,7 +11,7 @@ import { cn } from "lib/utils";
 // scopes the export, so XLSX/CSV match what's on screen.
 const TABS = {
   enum: { labelKey: "attempts.tabEnum", statuses: ["User exists", "User does not exist"] },
-  spray: { labelKey: "attempts.tabSpray", statuses: ["tried"] },
+  spray: { labelKey: "attempts.tabSpray", statuses: ["Invalid email or password", "User does not exist", "Account appears to be locked."] },
 };
 
 export default function Attempts() {
@@ -33,6 +33,8 @@ export default function Attempts() {
   const statusLabel = (s) => ({
     "User exists": t("attempts.statusExists"),
     "User does not exist": t("attempts.statusNotExists"),
+    "Invalid email or password": t("attempts.statusInvalid"),
+    "Account appears to be locked.": t("attempts.statusLocked"),
     tried: t("attempts.statusTried"),
   }[s] || s);
 
@@ -90,7 +92,12 @@ export default function Attempts() {
             { key: "user", header: t("attempts.user"), render: (row) => `${row.Username}${row.Domain ? `@${row.Domain}` : ""}` },
             ...(tab === "spray" ? [{ key: "pass", header: t("attempts.password"), render: (row) => <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{row.Password || "—"}</code> }] : []),
             { key: "date", header: t("attempts.dateTime"), render: (row) => fmtDate(row.CreatedAt) },
-            { key: "status", header: t("common.status"), render: (row) => <span className={row.Status === "User exists" ? "text-emerald-400" : undefined}>{statusLabel(row.Status)}</span> },
+            { key: "status", header: t("common.status"), render: (row) => {
+              const cls = row.Status === "User exists" ? "text-emerald-400"
+                : row.Status === "Account appears to be locked." ? "text-amber-400"
+                : undefined;
+              return <span className={cls}>{statusLabel(row.Status)}</span>;
+            } },
             { key: "ip", header: t("attempts.externalIp"), render: (row) => row.IP || "—" },
           ]}
           rows={data || []}

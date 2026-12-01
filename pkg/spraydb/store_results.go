@@ -10,6 +10,7 @@ import (
 const (
 	StatusUserExist    = "User exists"
 	StatusUserNotExist = "User does not exist"
+	StatusInvalid      = "Invalid email or password"
 	StatusLocked       = "Account appears to be locked."
 )
 

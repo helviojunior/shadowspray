@@ -76,33 +76,53 @@ func TestParseResults(t *testing.T) {
 	}
 }
 
-func TestParseSprayNonExistent(t *testing.T) {
+func TestParseSprayStatuses(t *testing.T) {
 	collected := map[string][]byte{
-		fileTried: []byte("bob@acme.com:Winter2025\n"),
+		// Every attempted combo is in tried_logins; the log carries the verdict.
+		fileTried: []byte(
+			"bob@acme.com:Winter2025\n" +
+				"guilherme.endo@viveo.com.br:Mafra@2026\n" +
+				"carol@acme.com:Spring2025\n"),
 		fileLog: []byte(
-			"[INFO] bob@acme.com:Winter2025 - valid login attempt\n" +
+			"[INFO] bob@acme.com:Winter2025 - AADSTS50126: Error validating credentials due to invalid username or password.\n" +
 				"[INFO] guilherme.endo@viveo.com.br:Mafra@2026 - AADSTS50034: User does not exist.\n" +
-				"[INFO] guilherme.endo@viveo.com.br:Outra@2027 - AADSTS50034: User does not exist.\n"),
+				"[INFO] carol@acme.com:Spring2025 - AADSTS50053: Account appears to be locked.\n"),
 	}
 	o, err := (&TrevorSpray{}).Parse(Params{Mode: ModeSpray, Domain: "acme.com"}, collected)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var nonExist []Tried
+	got := map[string]Tried{}
 	for _, tr := range o.Tried {
-		if tr.Status == userNotExistsStatus {
-			nonExist = append(nonExist, tr)
-		}
+		got[tr.Username] = tr
 	}
-	// One deduped non-existent verdict, with the e-mail (not the password's '@').
-	if len(nonExist) != 1 {
-		t.Fatalf("want 1 non-existent verdict, got %+v", nonExist)
+	if len(o.Tried) != 3 {
+		t.Fatalf("want 3 attempts, got %+v", o.Tried)
 	}
-	if nonExist[0].Username != "guilherme.endo" || nonExist[0].Domain != "viveo.com.br" {
-		t.Fatalf("wrong user/domain: %+v", nonExist[0])
+	if got["bob"].Status != invalidStatus {
+		t.Fatalf("bob should be invalid: %+v", got["bob"])
 	}
-	if nonExist[0].Password != "" {
-		t.Fatalf("non-existent verdict should carry no password: %+v", nonExist[0])
+	// The e-mail (not the '@' inside the password "Mafra@2026") is the username.
+	if g := got["guilherme.endo"]; g.Status != userNotExistsStatus || g.Domain != "viveo.com.br" || g.Password != "Mafra@2026" {
+		t.Fatalf("guilherme should not exist, keep password: %+v", g)
+	}
+	if got["carol"].Status != lockedStatus {
+		t.Fatalf("carol should be locked: %+v", got["carol"])
+	}
+}
+
+func TestParseSprayDefaultsInvalid(t *testing.T) {
+	// A tried combo with no matching log verdict defaults to "invalid".
+	collected := map[string][]byte{
+		fileTried: []byte("dan@acme.com:Autumn2025\n"),
+		fileLog:   []byte("some unrelated log line\n"),
+	}
+	o, err := (&TrevorSpray{}).Parse(Params{Mode: ModeSpray, Domain: "acme.com"}, collected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(o.Tried) != 1 || o.Tried[0].Status != invalidStatus {
+		t.Fatalf("want 1 invalid attempt, got %+v", o.Tried)
 	}
 }
 

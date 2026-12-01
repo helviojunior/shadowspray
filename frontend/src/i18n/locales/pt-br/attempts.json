@@ -12,5 +12,7 @@
   "allStatuses": "Todos os status",
   "statusExists": "Usuário existe",
   "statusNotExists": "Usuário não existe",
+  "statusInvalid": "E-mail ou senha inválidos",
+  "statusLocked": "Conta aparenta estar bloqueada",
   "statusTried": "Tentado"
 }
