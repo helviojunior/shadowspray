@@ -13,24 +13,36 @@ export default function HostNew() {
   const navigate = useNavigate();
   const { guid } = useParams();
   const editing = !!guid;
-  const [f, setF] = useState({ host_name: "", kind: "remote", endpoint: "", tls_ca: "", tls_cert: "", tls_key: "", enabled: true });
+  const [f, setF] = useState({ host_name: "", kind: "remote", ip: "", port: "2376", tls_ca: "", tls_cert: "", tls_key: "", enabled: true });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
+  const pickPem = (k) => async (e) => { const file = e.target.files?.[0]; if (file) set(k, await file.text()); };
 
   useEffect(() => {
     if (!editing) return;
-    call("host_get", { guid }).then((h) => setF({
-      host_name: h.Name, kind: h.Kind, endpoint: h.Endpoint,
-      tls_ca: h.TLSCA || "", tls_cert: h.TLSCert || "", tls_key: h.TLSKey || "", enabled: h.Enabled,
-    })).catch((e) => setErr(e.message));
+    call("host_get", { guid }).then((h) => {
+      // Split a "tcp://ip:port" endpoint back into ip + port for editing.
+      const m = /^\w+:\/\/([^:/]+)(?::(\d+))?/.exec(h.Endpoint || "");
+      setF({
+        host_name: h.Name, kind: h.Kind,
+        ip: m ? m[1] : "", port: m && m[2] ? m[2] : "2376",
+        tls_ca: h.TLSCA || "", tls_cert: h.TLSCert || "", tls_key: h.TLSKey || "", enabled: h.Enabled,
+      });
+    }).catch((e) => setErr(e.message));
   }, [editing, guid, call]);
 
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setErr("");
-    try { await call(editing ? "host_update" : "host_create", { ...f, guid }); navigate("/hosts"); }
-    catch (e2) { setErr(e2.message || t("common.failed")); }
+    try {
+      const endpoint = f.kind === "remote" ? `tcp://${f.ip.trim()}:${(f.port || "2376").toString().trim()}` : "";
+      await call(editing ? "host_update" : "host_create", {
+        guid, host_name: f.host_name, kind: f.kind, endpoint,
+        tls_ca: f.tls_ca, tls_cert: f.tls_cert, tls_key: f.tls_key, enabled: f.enabled,
+      });
+      navigate("/hosts");
+    } catch (e2) { setErr(e2.message || t("common.failed")); }
     finally { setBusy(false); }
   };
 
@@ -46,23 +58,29 @@ export default function HostNew() {
             <select
               className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
               value={f.kind}
-              onChange={(e) => {
-                const kind = e.target.value;
-                // Switching to local clears the endpoint (resolved automatically).
-                setF((p) => ({ ...p, kind, endpoint: kind === "local" ? "" : p.endpoint }));
-              }}
+              onChange={(e) => set("kind", e.target.value)}
             >
               <option value="local">{t("hostNew.kindLocal")}</option>
               <option value="remote">{t("hostNew.kindRemote")}</option>
             </select>
           </div>
-          <div className="space-y-1.5 sm:col-span-2"><Label>Endpoint</Label><Input value={f.endpoint} onChange={(e) => set("endpoint", e.target.value)} placeholder={f.kind === "local" ? t("hostNew.endpointLocalPlaceholder") : "tcp://10.0.0.5:2376"} /></div>
+          {f.kind === "local" ? (
+            <div className="space-y-1.5 sm:col-span-2"><Label>Endpoint</Label><Input value={t("hostNew.endpointLocalPlaceholder")} disabled /></div>
+          ) : (
+            <>
+              <div className="space-y-1.5"><Label>{t("hosts.ip")}</Label><Input value={f.ip} onChange={(e) => set("ip", e.target.value)} placeholder="10.0.0.5" required /></div>
+              <div className="space-y-1.5"><Label>{t("hosts.port")}</Label><Input value={f.port} onChange={(e) => set("port", e.target.value)} placeholder="2376" /></div>
+            </>
+          )}
         </div>
         {f.kind === "remote" && (
-          <div className="grid gap-4 lg:grid-cols-3">
-            <div className="space-y-1.5"><Label>TLS CA (PEM)</Label><textarea className="h-28 w-full rounded-md border border-input bg-background p-2 font-mono text-xs" value={f.tls_ca} onChange={(e) => set("tls_ca", e.target.value)} /></div>
-            <div className="space-y-1.5"><Label>TLS cert (PEM)</Label><textarea className="h-28 w-full rounded-md border border-input bg-background p-2 font-mono text-xs" value={f.tls_cert} onChange={(e) => set("tls_cert", e.target.value)} /></div>
-            <div className="space-y-1.5"><Label>TLS key (PEM)</Label><textarea className="h-28 w-full rounded-md border border-input bg-background p-2 font-mono text-xs" value={f.tls_key} onChange={(e) => set("tls_key", e.target.value)} /></div>
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">{t("hosts.tlsOptional")}</p>
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div className="space-y-1.5"><Label>{t("hosts.tlsCa")}</Label><input type="file" accept=".pem,.crt,.cer,.ca" onChange={pickPem("tls_ca")} className="block w-full text-sm" />{f.tls_ca && <span className="text-xs text-emerald-400">✓</span>}</div>
+              <div className="space-y-1.5"><Label>{t("hosts.tlsCert")}</Label><input type="file" accept=".pem,.crt,.cer" onChange={pickPem("tls_cert")} className="block w-full text-sm" />{f.tls_cert && <span className="text-xs text-emerald-400">✓</span>}</div>
+              <div className="space-y-1.5"><Label>{t("hosts.tlsKey")}</Label><input type="file" accept=".pem,.key" onChange={pickPem("tls_key")} className="block w-full text-sm" />{f.tls_key && <span className="text-xs text-emerald-400">✓</span>}</div>
+            </div>
           </div>
         )}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.enabled} onChange={(e) => set("enabled", e.target.checked)} /> {t("common.enabled")}</label>

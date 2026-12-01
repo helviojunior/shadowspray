@@ -9,7 +9,7 @@ import { Input } from "components/ui/input";
 import { Label } from "components/ui/label";
 import { Card, CardContent } from "components/ui/card";
 
-const EMPTY = { host_name: "", kind: "local", endpoint: "", tls_ca: "", tls_cert: "", tls_key: "", enabled: true };
+const EMPTY = { host_name: "", kind: "local", ip: "", port: "2376", tls_ca: "", tls_cert: "", tls_key: "", enabled: true };
 
 export default function Hosts() {
   const call = useCall();
@@ -22,12 +22,20 @@ export default function Hosts() {
   const [q, setQ] = useState("");
   const [showForm, setShowForm] = useState(false);
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
+  // Load a PEM file's text into the given field.
+  const pickPem = (k) => async (e) => { const file = e.target.files?.[0]; if (file) set(k, await file.text()); };
 
   const create = async (e) => {
     e.preventDefault();
     setBusy(true); setErr("");
-    try { await call("host_create", f); setF(EMPTY); setShowForm(false); reload(); }
-    catch (e2) { setErr(e2.message || t("common.failed")); }
+    try {
+      const endpoint = f.kind === "remote" ? `tcp://${f.ip.trim()}:${(f.port || "2376").toString().trim()}` : "";
+      await call("host_create", {
+        host_name: f.host_name, kind: f.kind, endpoint,
+        tls_ca: f.tls_ca, tls_cert: f.tls_cert, tls_key: f.tls_key, enabled: f.enabled,
+      });
+      setF(EMPTY); setShowForm(false); reload();
+    } catch (e2) { setErr(e2.message || t("common.failed")); }
     finally { setBusy(false); }
   };
   const check = async (guid) => { await call("host_check", { guid }); setTimeout(reload, 1500); };
@@ -53,18 +61,28 @@ export default function Hosts() {
               <div className="space-y-1.5">
                 <Label>{t("common.type")}</Label>
                 <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={f.kind}
-                  onChange={(e) => { const kind = e.target.value; setF((p) => ({ ...p, kind, endpoint: kind === "local" ? "" : p.endpoint })); }}>
+                  onChange={(e) => set("kind", e.target.value)}>
                   <option value="local">{t("hosts.kindLocal")}</option>
                   <option value="remote">{t("hosts.kindRemote")}</option>
                 </select>
               </div>
-              <div className="space-y-1.5"><Label>Endpoint</Label><Input value={f.endpoint} onChange={(e) => set("endpoint", e.target.value)} placeholder={f.kind === "local" ? t("hosts.endpointLocalPlaceholder") : "tcp://10.0.0.5:2376"} /></div>
+              {f.kind === "local" ? (
+                <div className="space-y-1.5"><Label>Endpoint</Label><Input value={t("hosts.endpointLocalPlaceholder")} disabled /></div>
+              ) : (
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="col-span-2 space-y-1.5"><Label>{t("hosts.ip")}</Label><Input value={f.ip} onChange={(e) => set("ip", e.target.value)} placeholder="10.0.0.5" required /></div>
+                  <div className="space-y-1.5"><Label>{t("hosts.port")}</Label><Input value={f.port} onChange={(e) => set("port", e.target.value)} placeholder="2376" /></div>
+                </div>
+              )}
             </div>
             {f.kind === "remote" && (
-              <div className="grid gap-4 lg:grid-cols-3">
-                <div className="space-y-1.5"><Label>TLS CA (PEM)</Label><textarea className="h-24 w-full rounded-md border border-input bg-background p-2 font-mono text-xs" value={f.tls_ca} onChange={(e) => set("tls_ca", e.target.value)} /></div>
-                <div className="space-y-1.5"><Label>TLS cert (PEM)</Label><textarea className="h-24 w-full rounded-md border border-input bg-background p-2 font-mono text-xs" value={f.tls_cert} onChange={(e) => set("tls_cert", e.target.value)} /></div>
-                <div className="space-y-1.5"><Label>TLS key (PEM)</Label><textarea className="h-24 w-full rounded-md border border-input bg-background p-2 font-mono text-xs" value={f.tls_key} onChange={(e) => set("tls_key", e.target.value)} /></div>
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">{t("hosts.tlsOptional")}</p>
+                <div className="grid gap-4 lg:grid-cols-3">
+                  <div className="space-y-1.5"><Label>{t("hosts.tlsCa")}</Label><input type="file" accept=".pem,.crt,.cer,.ca" onChange={pickPem("tls_ca")} className="block w-full text-sm" />{f.tls_ca && <span className="text-xs text-emerald-400">✓</span>}</div>
+                  <div className="space-y-1.5"><Label>{t("hosts.tlsCert")}</Label><input type="file" accept=".pem,.crt,.cer" onChange={pickPem("tls_cert")} className="block w-full text-sm" />{f.tls_cert && <span className="text-xs text-emerald-400">✓</span>}</div>
+                  <div className="space-y-1.5"><Label>{t("hosts.tlsKey")}</Label><input type="file" accept=".pem,.key" onChange={pickPem("tls_key")} className="block w-full text-sm" />{f.tls_key && <span className="text-xs text-emerald-400">✓</span>}</div>
+                </div>
               </div>
             )}
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.enabled} onChange={(e) => set("enabled", e.target.checked)} /> {t("common.enabled")}</label>

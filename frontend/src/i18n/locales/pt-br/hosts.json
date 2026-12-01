@@ -14,5 +14,11 @@
   "image": "Imagem",
   "lastCheck": "Último check",
   "ready": "pronta",
-  "check": "Checar"
+  "check": "Checar",
+  "ip": "Endereço IP",
+  "port": "Porta",
+  "tlsCa": "TLS CA (opcional)",
+  "tlsCert": "TLS cert (opcional)",
+  "tlsKey": "TLS key (opcional)",
+  "tlsOptional": "Certificados TLS são opcionais — deixe vazio para conectar sem mTLS."
 }

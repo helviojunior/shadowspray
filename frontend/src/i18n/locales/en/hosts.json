@@ -14,5 +14,11 @@
   "image": "Image",
   "lastCheck": "Last check",
   "ready": "ready",
-  "check": "Check"
+  "check": "Check",
+  "ip": "IP address",
+  "port": "Port",
+  "tlsCa": "TLS CA (optional)",
+  "tlsCert": "TLS cert (optional)",
+  "tlsKey": "TLS key (optional)",
+  "tlsOptional": "TLS certificates are optional — leave empty to connect without mTLS."
 }
