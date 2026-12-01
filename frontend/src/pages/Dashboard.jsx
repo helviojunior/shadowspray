@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { Rocket, PlayCircle, KeyRound, Server, UserCheck } from "lucide-react";
 import {
-  ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend,
+  ResponsiveContainer, Tooltip,
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
 } from "recharts";
 import { useCall, fmtDate } from "lib/ss";
@@ -9,12 +9,6 @@ import { useI18n } from "i18n";
 import { PageHeader, StatCard, Table, Badge, Spinner, useAsync } from "components/common";
 import { Button } from "components/ui/button";
 import { Card, CardContent, CardHeader } from "components/ui/card";
-
-// Status -> chart hex (consistent with the status badges across the app).
-const STATUS_HEX = {
-  pending: "#eab308", running: "#3b82f6", completed: "#22c55e",
-  failed: "#ef4444", cancelled: "#9ca3af",
-};
 
 function ChartTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
@@ -39,15 +33,6 @@ export default function Dashboard() {
 
   if (loading || !stats) return <Spinner />;
 
-  const STATUS_LABEL = {
-    pending: t("dashboard.status.pending"), running: t("dashboard.status.running"),
-    completed: t("dashboard.status.completed"), failed: t("dashboard.status.failed"),
-    cancelled: t("dashboard.status.cancelled"),
-  };
-
-  const jobData = Object.entries(stats.jobs_by_status || {}).map(([k, v]) => ({
-    name: STATUS_LABEL[k] || k, value: v, key: k,
-  }));
   const credsByDay = (stats.creds_by_day || []).map((d) => ({ date: d.date.slice(5), count: d.count }));
   const existentByDay = (stats.existent_by_day || []).map((d) => ({ date: d.date.slice(5), count: d.count }));
   const list = campaigns || [];
@@ -69,25 +54,6 @@ export default function Dashboard() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader><h2 className="font-semibold">{t("dashboard.jobsByStatus")}</h2></CardHeader>
-          <CardContent>
-            {jobData.length === 0 ? (
-              <p className="py-12 text-center text-sm text-muted-foreground">{t("dashboard.noJobs")}</p>
-            ) : (
-              <ResponsiveContainer width="100%" height={260}>
-                <PieChart>
-                  <Pie data={jobData} dataKey="value" nameKey="name" innerRadius={60} outerRadius={90} paddingAngle={2}>
-                    {jobData.map((d) => <Cell key={d.key} fill={STATUS_HEX[d.key] || "#6b7280"} />)}
-                  </Pie>
-                  <Tooltip content={<ChartTooltip />} />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-
         <Card>
           <CardHeader><h2 className="font-semibold">{t("dashboard.credsByDay")}</h2></CardHeader>
           <CardContent>
