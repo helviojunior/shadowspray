@@ -53,11 +53,56 @@ type Orchestrator struct {
 	runner   Runner
 	cfg      Config
 	notifier Notifier
+
+	mu       sync.Mutex
+	poolSems map[int64]*poolGate // shared per-pool concurrency gates
+}
+
+// poolGate is the concurrency semaphore shared by every campaign running on one
+// pool, so the pool's "simultaneous" cap is an absolute total across campaigns.
+// It is reference-counted: when the last campaign on the pool finishes, the gate
+// is dropped so the next campaign recreates it with the pool's current capacity.
+type poolGate struct {
+	sem  chan struct{}
+	cap  int
+	refs int
 }
 
 // New creates an Orchestrator.
 func New(store *spraydb.Store, runner Runner, cfg Config) *Orchestrator {
-	return &Orchestrator{store: store, runner: runner, cfg: cfg}
+	return &Orchestrator{store: store, runner: runner, cfg: cfg, poolSems: map[int64]*poolGate{}}
+}
+
+func clampSim(n int) int {
+	if n < 1 {
+		return 1
+	}
+	return n
+}
+
+// acquirePoolGate returns the semaphore shared by all campaigns on this pool
+// (creating it on first use), its capacity, and a release function the caller
+// must defer. Capacity is fixed while any campaign holds the gate (first-wins);
+// a change to the pool's "simultaneous" takes effect once the pool goes idle.
+func (o *Orchestrator) acquirePoolGate(pool *spraydb.SprayPool) (chan struct{}, int, func()) {
+	n := clampSim(pool.Simultaneous)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	g := o.poolSems[pool.ID]
+	if g == nil {
+		g = &poolGate{sem: make(chan struct{}, n), cap: n}
+		o.poolSems[pool.ID] = g
+	}
+	g.refs++
+	release := func() {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		g.refs--
+		if g.refs <= 0 && o.poolSems[pool.ID] == g {
+			delete(o.poolSems, pool.ID)
+		}
+	}
+	return g.sem, g.cap, release
 }
 
 // SetNotifier wires a credential notifier (optional).
@@ -111,19 +156,22 @@ func (o *Orchestrator) RunCampaign(ctx context.Context, campaignID int64) error 
 	wg.Add(1)
 	go func() { defer wg.Done(); o.watchdog(wctx, camp) }()
 
-	// Concurrency comes entirely from the pool: `pool.Simultaneous` is the total
-	// number of containers allowed to run at once (across all hosts), enforced by
-	// a shared semaphore. Workers block on it until a slot frees up.
-	maxDockers := pool.Simultaneous
-	if maxDockers < 1 {
-		maxDockers = 1
-	}
+	// Concurrency comes entirely from the pool and is an ABSOLUTE total shared by
+	// every campaign running on the pool: a 10-slot pool runs at most 10
+	// containers even with several campaigns, which round-robin for free slots via
+	// this shared semaphore. Workers block on it until a slot frees up.
+	sem, maxDockers, releaseGate := o.acquirePoolGate(pool)
+	defer releaseGate()
 	slots := maxDockers
-	sem := make(chan struct{}, maxDockers)
 	log.Info("campaign concurrency", "id", campaignID, "pool", pool.Name, "simultaneous", maxDockers, "hosts", len(hosts))
 	o.campaignLog(campaignID, fmt.Sprintf(
-		"[orchestrator] pool %q: %d container(s) simultâneo(s); %d job(s) na fila (cada job = 1 container)\n",
+		"[orchestrator] pool %q: %d container(s) simultâneo(s) no total do pool (compartilhado entre campanhas); %d job(s) na fila (cada job = 1 container)\n",
 		pool.Name, maxDockers, camp.TotalJobs))
+	if want := clampSim(pool.Simultaneous); want != maxDockers {
+		o.campaignLog(campaignID, fmt.Sprintf(
+			"[orchestrator] aviso: o pool %q já está ativo com %d slot(s); a nova configuração (%d) terá efeito quando o pool ficar ocioso\n",
+			pool.Name, maxDockers, want))
+	}
 	for _, h := range hosts {
 		for i := 0; i < slots; i++ {
 			wg.Add(1)

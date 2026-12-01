@@ -178,3 +178,42 @@ func TestRunCampaignNoHostsFails(t *testing.T) {
 		t.Fatalf("expected failed campaign, got %s", got.Status)
 	}
 }
+
+func TestSharedPoolGate(t *testing.T) {
+	o := New(nil, nil, fastCfg())
+	pool := &spraydb.SprayPool{ID: 7, Simultaneous: 10}
+
+	// Two campaigns on the same pool share one semaphore with the same capacity,
+	// so the pool's cap is an absolute total (not per-campaign).
+	semA, capA, relA := o.acquirePoolGate(pool)
+	semB, capB, relB := o.acquirePoolGate(pool)
+	if capA != 10 || capB != 10 {
+		t.Fatalf("capacity: a=%d b=%d", capA, capB)
+	}
+	if semA != semB {
+		t.Fatal("campaigns on the same pool must share the semaphore channel")
+	}
+	if cap(semA) != 10 {
+		t.Fatalf("shared semaphore capacity = %d, want 10", cap(semA))
+	}
+
+	// Capacity is fixed while the pool is active: a mid-flight change is ignored.
+	pool.Simultaneous = 3
+	semC, capC, relC := o.acquirePoolGate(pool)
+	if capC != 10 || semC != semA {
+		t.Fatalf("active pool must keep its capacity: cap=%d sameChan=%v", capC, semC == semA)
+	}
+	relC()
+	relB()
+	relA() // last release drops the gate
+
+	// Once idle, the next campaign picks up the new capacity.
+	semD, capD, relD := o.acquirePoolGate(pool)
+	defer relD()
+	if capD != 3 || cap(semD) != 3 {
+		t.Fatalf("idle pool should adopt new capacity: cap=%d chan=%d", capD, cap(semD))
+	}
+	if semD == semA {
+		t.Fatal("a fresh gate should be a new channel")
+	}
+}
