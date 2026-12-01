@@ -85,11 +85,12 @@ export default function Attempts() {
         <Table
           rowKey={(row) => row.ID}
           empty={t("attempts.empty")}
+          rowClass={(row) => (row.Status === "User does not exist" ? "text-muted-foreground" : "")}
           columns={[
             { key: "user", header: t("attempts.user"), render: (row) => `${row.Username}${row.Domain ? `@${row.Domain}` : ""}` },
             ...(tab === "spray" ? [{ key: "pass", header: t("attempts.password"), render: (row) => <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{row.Password || "—"}</code> }] : []),
             { key: "date", header: t("attempts.dateTime"), render: (row) => fmtDate(row.CreatedAt) },
-            { key: "status", header: t("common.status"), render: (row) => statusLabel(row.Status) },
+            { key: "status", header: t("common.status"), render: (row) => <span className={row.Status === "User exists" ? "text-emerald-400" : undefined}>{statusLabel(row.Status)}</span> },
             { key: "ip", header: t("attempts.externalIp"), render: (row) => row.IP || "—" },
           ]}
           rows={data || []}

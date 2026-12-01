@@ -20,5 +20,7 @@
     "completed": "Concluído",
     "failed": "Falho",
     "cancelled": "Cancelado"
-  }
+  },
+  "confirmedUsers": "Usuários confirmados",
+  "existentByDay": "Usuários confirmados / dia"
 }

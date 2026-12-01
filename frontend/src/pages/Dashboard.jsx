@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Rocket, PlayCircle, KeyRound, Server } from "lucide-react";
+import { Rocket, PlayCircle, KeyRound, Server, UserCheck } from "lucide-react";
 import {
   ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend,
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
@@ -49,6 +49,7 @@ export default function Dashboard() {
     name: STATUS_LABEL[k] || k, value: v, key: k,
   }));
   const credsByDay = (stats.creds_by_day || []).map((d) => ({ date: d.date.slice(5), count: d.count }));
+  const existentByDay = (stats.existent_by_day || []).map((d) => ({ date: d.date.slice(5), count: d.count }));
   const list = campaigns || [];
 
   return (
@@ -59,9 +60,10 @@ export default function Dashboard() {
         actions={<Link to="/campaigns/new"><Button size="sm"><Rocket className="h-4 w-4" /> {t("dashboard.newCampaign")}</Button></Link>}
       />
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <StatCard label={t("dashboard.campaigns")} value={stats.campaigns} color="text-blue-500" border="border-l-blue-500" icon={Rocket} />
         <StatCard label={t("dashboard.running")} value={stats.running} color="text-green-500" border="border-l-green-500" icon={PlayCircle} />
+        <StatCard label={t("dashboard.confirmedUsers")} value={stats.existent_users} color="text-violet-400" border="border-l-violet-400" icon={UserCheck} />
         <StatCard label={t("dashboard.credentials")} value={stats.credentials} color="text-emerald-500" border="border-l-emerald-500" icon={KeyRound} />
         <StatCard label={t("dashboard.hostsActive")} value={`${stats.hosts_healthy}/${stats.hosts_total}`} color="text-cyan-500" border="border-l-cyan-500" icon={Server} />
       </div>
@@ -102,6 +104,27 @@ export default function Dashboard() {
                 <YAxis allowDecimals={false} stroke="hsl(var(--muted-foreground))" fontSize={11} />
                 <Tooltip content={<ChartTooltip />} />
                 <Area type="monotone" dataKey="count" name={t("dashboard.credentials")} stroke="#22c55e" fill="url(#gcreds)" strokeWidth={2} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><h2 className="font-semibold">{t("dashboard.existentByDay")}</h2></CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={260}>
+              <AreaChart data={existentByDay} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="gusers" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#a78bfa" stopOpacity={0.5} />
+                    <stop offset="95%" stopColor="#a78bfa" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <XAxis dataKey="date" stroke="hsl(var(--muted-foreground))" fontSize={11} />
+                <YAxis allowDecimals={false} stroke="hsl(var(--muted-foreground))" fontSize={11} />
+                <Tooltip content={<ChartTooltip />} />
+                <Area type="monotone" dataKey="count" name={t("dashboard.confirmedUsers")} stroke="#a78bfa" fill="url(#gusers)" strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
           </CardContent>

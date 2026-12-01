@@ -77,7 +77,7 @@ export function useAsync(loader, deps = []) {
 
 // Table renders rows; pass onRowClick to make a whole row navigate (action
 // cells should stopPropagation so their buttons still work).
-export function Table({ columns, rows, empty, rowKey, onRowClick }) {
+export function Table({ columns, rows, empty, rowKey, onRowClick, rowClass }) {
   const { t } = useI18n();
   if (!rows || rows.length === 0) return <Empty>{empty || t("common.noResults")}</Empty>;
   return (
@@ -97,7 +97,8 @@ export function Table({ columns, rows, empty, rowKey, onRowClick }) {
               onClick={onRowClick ? () => onRowClick(r) : undefined}
               className={cn(
                 "border-b border-border/60 last:border-0 hover:bg-accent/40",
-                onRowClick && "cursor-pointer"
+                onRowClick && "cursor-pointer",
+                rowClass && rowClass(r)
               )}
             >
               {columns.map((c) => (

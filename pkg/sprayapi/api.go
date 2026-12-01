@@ -198,14 +198,18 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 			}
 		}
 		byDay, _ := a.Store.CredentialsByDay(14)
+		existentByDay, _ := a.Store.ExistentUsersByDay(14)
+		existentTotal, _ := a.Store.ExistentUsersTotal()
 		return map[string]any{
-			"campaigns":      len(camps),
-			"running":        running,
-			"jobs_by_status": jobStats,
-			"credentials":    len(creds),
-			"hosts_healthy":  healthy,
-			"hosts_total":    len(hosts),
-			"creds_by_day":   byDay,
+			"campaigns":       len(camps),
+			"running":         running,
+			"jobs_by_status":  jobStats,
+			"credentials":     len(creds),
+			"existent_users":  existentTotal,
+			"hosts_healthy":   healthy,
+			"hosts_total":     len(hosts),
+			"creds_by_day":    byDay,
+			"existent_by_day": existentByDay,
 		}, nil
 
 	// --- clients ---

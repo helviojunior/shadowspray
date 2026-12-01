@@ -20,5 +20,7 @@
     "completed": "Completed",
     "failed": "Failed",
     "cancelled": "Cancelled"
-  }
+  },
+  "confirmedUsers": "Confirmed users",
+  "existentByDay": "Confirmed users / day"
 }
