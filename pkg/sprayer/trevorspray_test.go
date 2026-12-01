@@ -104,13 +104,27 @@ func TestParseUserEnum(t *testing.T) {
 }
 
 func TestParseTenant(t *testing.T) {
-	log := []byte("Tenant Name: ACME Corp\nTenant ID: 1234-5678\nNamespace: Managed\n")
+	// parseTenant extracts only the cheap, reliable bits from the text log
+	// (brand, SharePoint URL, SPF). The authoritative tenant id/name/namespace
+	// come from the structured azmap/getuserrealm responses in the audit DB.
+	log := []byte("[SUCC] Found tenant names: \"acmecorp\"\n" +
+		"TXT: \"v=spf1 include:spf.protection.outlook.com -all\"\n" +
+		"https://acmecorp-my.sharepoint.com/personal/x\n")
 	o, err := (&TrevorSpray{}).Parse(Params{Mode: ModeTenantRecon, Domain: "acme.com"}, map[string][]byte{fileLog: log})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.Tenant == nil || o.Tenant.TenantName != "ACME Corp" || o.Tenant.TenantID != "1234-5678" || o.Tenant.NamespaceType != "Managed" {
-		t.Fatalf("tenant parse wrong: %+v", o.Tenant)
+	if o.Tenant == nil {
+		t.Fatal("nil tenant")
+	}
+	if o.Tenant.Brand != "acmecorp" {
+		t.Fatalf("brand wrong: %q", o.Tenant.Brand)
+	}
+	if o.Tenant.SharepointURL != "https://acmecorp-my.sharepoint.com" {
+		t.Fatalf("sharepoint wrong: %q", o.Tenant.SharepointURL)
+	}
+	if o.Tenant.SPF != "v=spf1 include:spf.protection.outlook.com -all" {
+		t.Fatalf("spf wrong: %q", o.Tenant.SPF)
 	}
 }
 

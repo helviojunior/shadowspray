@@ -43,56 +43,76 @@ func enrichTenantFromAudit(out *sprayer.Outcome) {
 	}
 	defer db.Close()
 
-	var payload sql.NullString
-	err = db.QueryRow(`SELECT resp_payload FROM calls
-		WHERE url LIKE '%azmap.dev%' AND resp_payload IS NOT NULL AND resp_payload<>''
-		ORDER BY id DESC LIMIT 1`).Scan(&payload)
-	if err != nil || !payload.Valid || payload.String == "" {
-		return
-	}
-
-	var data struct {
-		TenantID       string   `json:"tenant_id"`
-		TenantName     string   `json:"tenant_name"`
-		BrandName      string   `json:"brand_name"`
-		RelatedDomains []string `json:"related_domains"`
-	}
-	if json.Unmarshal([]byte(payload.String), &data) != nil {
-		return
-	}
-
 	t := out.Tenant
-	if t.TenantID == "" {
-		t.TenantID = data.TenantID
-	}
-	if t.TenantName == "" {
-		t.TenantName = data.TenantName
-	}
-	if t.Brand == "" {
-		t.Brand = data.BrandName
-	}
 
-	// Merge azmap related domains with any already parsed, drop MS/noise, dedup.
-	set := map[string]struct{}{}
-	for _, d := range existingDomains(t.RelatedDomains) {
-		set[d] = struct{}{}
-	}
-	for _, d := range data.RelatedDomains {
-		d = strings.ToLower(strings.TrimSpace(strings.TrimSuffix(d, ".")))
-		if d != "" && d != strings.ToLower(t.Domain) && !sprayer.IsNoiseDomain(d) {
-			set[d] = struct{}{}
+	// 1) azmap tenant lookup — authoritative tenant id / name / brand / related.
+	var azPayload sql.NullString
+	if err := db.QueryRow(`SELECT resp_payload FROM calls
+		WHERE url LIKE '%azmap.dev%' AND resp_payload IS NOT NULL AND resp_payload<>''
+		ORDER BY id DESC LIMIT 1`).Scan(&azPayload); err == nil && azPayload.Valid {
+		var data struct {
+			TenantID       string   `json:"tenant_id"`
+			TenantName     string   `json:"tenant_name"`
+			BrandName      string   `json:"brand_name"`
+			RelatedDomains []string `json:"related_domains"`
+		}
+		if json.Unmarshal([]byte(azPayload.String), &data) == nil {
+			if data.TenantID != "" {
+				t.TenantID = data.TenantID
+			}
+			if data.TenantName != "" {
+				t.TenantName = data.TenantName
+			}
+			if data.BrandName != "" {
+				t.Brand = data.BrandName
+			}
+			set := map[string]struct{}{}
+			for _, d := range existingDomains(t.RelatedDomains) {
+				set[d] = struct{}{}
+			}
+			for _, d := range data.RelatedDomains {
+				d = strings.ToLower(strings.TrimSpace(strings.TrimSuffix(d, ".")))
+				if d != "" && d != strings.ToLower(t.Domain) && !sprayer.IsNoiseDomain(d) {
+					set[d] = struct{}{}
+				}
+			}
+			out2 := make([]string, 0, len(set))
+			for d := range set {
+				out2 = append(out2, d)
+			}
+			sort.Strings(out2)
+			if b, err := json.Marshal(out2); err == nil {
+				t.RelatedDomains = string(b)
+			}
 		}
 	}
-	if len(set) == 0 {
-		return
-	}
-	out2 := make([]string, 0, len(set))
-	for d := range set {
-		out2 = append(out2, d)
-	}
-	sort.Strings(out2)
-	if b, err := json.Marshal(out2); err == nil {
-		t.RelatedDomains = string(b)
+
+	// 2) getuserrealm — authoritative namespace type / federation brand / STS
+	//    (AuthURL is present only for Federated tenants; Managed clears it).
+	var realmPayload sql.NullString
+	if err := db.QueryRow(`SELECT resp_payload FROM calls
+		WHERE url LIKE '%getuserrealm%' AND resp_payload IS NOT NULL AND resp_payload<>''
+		ORDER BY id DESC LIMIT 1`).Scan(&realmPayload); err == nil && realmPayload.Valid {
+		var r struct {
+			NameSpaceType       string `json:"NameSpaceType"`
+			FederationBrandName string `json:"FederationBrandName"`
+			AuthURL             string `json:"AuthURL"`
+			STSAuthURL          string `json:"STSAuthURL"`
+		}
+		if json.Unmarshal([]byte(realmPayload.String), &r) == nil {
+			if r.NameSpaceType != "" {
+				t.NamespaceType = r.NameSpaceType
+			}
+			if r.FederationBrandName != "" && t.Brand == "" {
+				t.Brand = r.FederationBrandName
+			}
+			t.AuthURL = r.AuthURL // authoritative: empty for Managed, set for Federated
+			if r.STSAuthURL != "" {
+				t.STS = r.STSAuthURL
+			} else {
+				t.STS = r.AuthURL
+			}
+		}
 	}
 }
 

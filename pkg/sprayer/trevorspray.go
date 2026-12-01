@@ -352,23 +352,15 @@ func parseTenant(domain string, log []byte) *Tenant {
 			continue
 		}
 		low := strings.ToLower(ln)
-		switch {
-		case strings.Contains(low, "namespace") && t.NamespaceType == "":
-			if strings.Contains(low, "federated") {
-				t.NamespaceType = "Federated"
-			} else if strings.Contains(low, "managed") {
-				t.NamespaceType = "Managed"
-			}
-		case strings.Contains(low, "tenant name") && t.TenantName == "":
-			t.TenantName = afterColon(ln)
-		case strings.Contains(low, "found tenant name") && t.Brand == "":
+		// Only a couple of cheap, specific heuristics from the log — the reliable
+		// fields (tenant id/name, brand, namespace, auth url, related domains) are
+		// filled authoritatively from the structured azmap/getuserrealm responses
+		// in the audit DB (orchestrator enrichTenantFromAudit). Loose log matching
+		// here previously captured whole DEBUG dumps / request-id GUIDs.
+		if strings.Contains(low, "found tenant name") && t.Brand == "" {
 			if m := regexp.MustCompile(`"([^"]+)"`).FindStringSubmatch(ln); m != nil {
 				t.Brand = m[1]
 			}
-		case strings.Contains(low, "tenant id") && t.TenantID == "":
-			t.TenantID = afterColon(ln)
-		case (strings.Contains(low, "sts") || strings.Contains(low, "auth url")) && t.AuthURL == "":
-			t.AuthURL = afterColon(ln)
 		}
 
 		// SharePoint URL (explicit in the output if present).
@@ -383,16 +375,10 @@ func parseTenant(domain string, log []byte) *Tenant {
 				t.SPF = strings.Trim(strings.TrimSpace(m), `"'`)
 			}
 		}
-		// Brand fallback and related domains from onmicrosoft references.
+		// Brand fallback from onmicrosoft references.
 		if m := onmsRe.FindStringSubmatch(ln); m != nil {
 			if t.Brand == "" {
 				t.Brand = m[1]
-			}
-		}
-		// Tenant id fallback from a GUID in the openid-configuration URLs.
-		if t.TenantID == "" {
-			if g := tenantGUID.FindString(ln); g != "" {
-				t.TenantID = g
 			}
 		}
 		// Collect FQDNs mentioned on "domain"/"related" lines as related domains.
