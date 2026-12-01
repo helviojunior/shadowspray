@@ -16,8 +16,11 @@ import os
 import re
 import socket
 import sqlite3
+import threading
 import time
 from urllib.parse import urlparse
+
+_LOCK = threading.Lock()
 
 _DB = os.environ.get("SHADOWSPRAY_AUDIT_DB", "/u01/audit.db")
 _INSTANCE = os.environ.get("SHADOWSPRAY_INSTANCE_ID", "")
@@ -30,8 +33,15 @@ _SECRET_URL_RE = re.compile(r"(?i)(api_key|apikey|access_token|token|client_secr
 
 
 def _init_db() -> sqlite3.Connection:
-    conn = sqlite3.connect(_DB, timeout=10)
-    conn.execute("PRAGMA journal_mode=WAL")
+    # check_same_thread=False: TrevorSpray makes HTTP calls from worker threads,
+    # so the shared connection is used across threads (guarded by _LOCK below).
+    conn = sqlite3.connect(_DB, timeout=10, check_same_thread=False)
+    # NOT WAL: the orchestrator copies only the single audit.db file out of the
+    # container (tar stream), so uncheckpointed WAL rows (e.g. the azmap tenant
+    # response) would be lost. A rollback journal keeps every committed row in
+    # the main .db file, so the copy is always complete.
+    conn.execute("PRAGMA journal_mode=TRUNCATE")
+    conn.execute("PRAGMA synchronous=FULL")
     conn.execute(
         """CREATE TABLE IF NOT EXISTS calls (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -99,18 +109,19 @@ def _record(method, url, headers, body, status, resp_text, err, duration_ms, con
     if _CONN is None:
         return
     try:
-        _CONN.execute(
-            """INSERT INTO calls (created_at, instance_id, provider, context, method, url,
-                remote_ip, status_code, duration_ms, req_headers, req_payload, resp_payload, error)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (
-                int(time.time()), _INSTANCE, provider, context, method, _mask_url(url),
-                _remote_ip(url), status, duration_ms,
-                json.dumps(_mask_headers(headers)), _body_repr(body),
-                (resp_text or "")[:_MAX_BODY] if resp_text else None, err,
-            ),
-        )
-        _CONN.commit()
+        with _LOCK:
+            _CONN.execute(
+                """INSERT INTO calls (created_at, instance_id, provider, context, method, url,
+                    remote_ip, status_code, duration_ms, req_headers, req_payload, resp_payload, error)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    int(time.time()), _INSTANCE, provider, context, method, _mask_url(url),
+                    _remote_ip(url), status, duration_ms,
+                    json.dumps(_mask_headers(headers)), _body_repr(body),
+                    (resp_text or "")[:_MAX_BODY] if resp_text else None, err,
+                ),
+            )
+            _CONN.commit()
     except Exception:
         pass
 
