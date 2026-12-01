@@ -3,9 +3,10 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import {
   LayoutDashboard, Rocket, KeyRound, FileText, Settings, Radio, Building2,
-  ChevronDown, ChevronLeft, ChevronRight, Moon, Sun, LogOut, ShieldAlert, Languages,
+  ChevronDown, ChevronLeft, ChevronRight, Moon, Sun, LogOut, Languages,
   AlertTriangle, RefreshCw, X,
 } from "lucide-react";
+import Logo from "components/brand/Logo";
 import { cn } from "lib/utils";
 import { useAuth } from "contexts/AuthContext";
 import { useUiSettings } from "contexts/UiSettingsContext";
@@ -354,10 +355,7 @@ export default function AppLayout({ darkMode, setDarkMode }) {
           {logoUrl ? (
             <img src={logoUrl} alt="Logo" className="h-7 w-auto max-w-full object-contain" />
           ) : (
-            <>
-              <ShieldAlert className="h-6 w-6 text-primary shrink-0" />
-              <span className="text-lg font-bold tracking-tight">ShadowSpray</span>
-            </>
+            <Logo className="h-7 w-auto max-w-full object-contain" />
           )}
         </div>
         <div className="flex items-center gap-3 flex-1 justify-end px-6 py-3">

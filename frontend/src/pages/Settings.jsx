@@ -38,7 +38,7 @@ export default function SettingsPage() {
       );
       setV(Object.fromEntries(entries));
       const br = await call("branding_get");
-      setB({ logoUrl: br.logo_url || "", faviconUrl: br.favicon_url || "", logoAlign: br.logo_align || "left", sidebarColor: br.sidebar_active_color || "#34d399" });
+      setB({ logoUrl: br.logo_url || "", faviconUrl: br.favicon_url || "", logoAlign: br.logo_align || "center", sidebarColor: br.sidebar_active_color || "#34d399" });
     })();
   }, [call]);
 

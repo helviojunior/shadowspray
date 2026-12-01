@@ -578,7 +578,7 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		return map[string]any{
 			"logo_url":             get(keyLogoURL),
 			"favicon_url":          get(keyFaviconURL),
-			"logo_align":           orDefault(get(keyLogoAlign), "left"),
+			"logo_align":           orDefault(get(keyLogoAlign), "center"),
 			"sidebar_active_color": orDefault(get(keySidebarColor), "#34d399"),
 		}, nil
 	case "branding_upload":

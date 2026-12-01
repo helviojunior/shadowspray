@@ -5,7 +5,7 @@ import { useCall } from "lib/ss";
 // Branding/appearance settings (logo, favicon, logo alignment, sidebar active
 // color), loaded from the backend once the user is authenticated.
 const Ctx = createContext(null);
-const DEFAULTS = { logoUrl: "", faviconUrl: "", logoAlign: "left", sidebarActiveColor: "#34d399" };
+const DEFAULTS = { logoUrl: "", faviconUrl: "", logoAlign: "center", sidebarActiveColor: "#34d399" };
 
 export function UiSettingsProvider({ children }) {
   const { user } = useAuth();
@@ -18,7 +18,7 @@ export function UiSettingsProvider({ children }) {
       setUi({
         logoUrl: r.logo_url || "",
         faviconUrl: r.favicon_url || "",
-        logoAlign: r.logo_align || "left",
+        logoAlign: r.logo_align || "center",
         sidebarActiveColor: r.sidebar_active_color || "#34d399",
       });
     } catch {
