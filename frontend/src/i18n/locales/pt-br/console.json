@@ -11,5 +11,9 @@
   "containerFinished": "container finalizado",
   "historyTitle": "Console da campanha",
   "historySubtitle": "Saída completa da campanha #{id}",
-  "noHistory": "Nenhuma saída registrada para esta campanha."
+  "noHistory": "Nenhuma saída registrada para esta campanha.",
+  "mode_spray": "Password Spray",
+  "mode_credential": "Credential stuffing",
+  "mode_user-enum": "Enumeração de usuários",
+  "mode_tenant-recon": "Recon de Tenant O365"
 }

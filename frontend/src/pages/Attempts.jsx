@@ -23,6 +23,7 @@ const TABS = {
   spray: {
     labelKey: "attempts.tabSpray",
     options: [
+      { key: "valid", labelKey: "attempts.statusValid", statuses: ["Valid credential"] },
       { key: "invalid", labelKey: "attempts.statusInvalid", statuses: ["Invalid email or password"] },
       { key: "notexists", labelKey: "attempts.statusNotExists", statuses: ["User does not exist"] },
       { key: "locked", labelKey: "attempts.statusLocked", statuses: ["Account appears to be locked."] },
@@ -37,6 +38,7 @@ export default function Attempts() {
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState("enum");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [onlyValid, setOnlyValid] = useState(false); // only users a credential was obtained for
 
   const options = TABS[tab].options;
   const allStatuses = options.flatMap((o) => o.statuses);
@@ -46,8 +48,8 @@ export default function Attempts() {
   const hasPassword = tab === "spray";
 
   const { data, loading } = useAsync(
-    () => call("tried_list", { campaign: 0, statuses, search, has_password: hasPassword, limit: 1000 }),
-    [tab, statusFilter, search]
+    () => call("tried_list", { campaign: 0, statuses, search, has_password: hasPassword, only_valid: onlyValid, limit: 1000 }),
+    [tab, statusFilter, search, onlyValid]
   );
 
   // On the enum tab an "invalid email or password" row means the user exists.
@@ -58,11 +60,12 @@ export default function Attempts() {
     "User does not exist": t("attempts.statusNotExists"),
     "Invalid email or password": t("attempts.statusInvalid"),
     "Account appears to be locked.": t("attempts.statusLocked"),
+    "Valid credential": t("attempts.statusValid"),
     tried: t("attempts.statusTried"),
   }[s] || s);
 
   const exportAs = async (format) => {
-    const r = await call("export_tried", { campaign: 0, statuses, search, has_password: hasPassword, format });
+    const r = await call("export_tried", { campaign: 0, statuses, search, has_password: hasPassword, only_valid: onlyValid, format });
     downloadBase64(r.data, r.filename, r.content_type);
   };
 
@@ -104,6 +107,10 @@ export default function Attempts() {
           <option value="all">{t("attempts.allStatuses")}</option>
           {options.map((o) => <option key={o.key} value={o.key}>{t(o.labelKey)}</option>)}
         </select>
+        <label className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+          <input type="checkbox" checked={onlyValid} onChange={(e) => setOnlyValid(e.target.checked)} />
+          {t("attempts.onlyValid")}
+        </label>
       </form>
 
       {loading ? <Spinner /> : (
@@ -117,10 +124,10 @@ export default function Attempts() {
             { key: "date", header: t("attempts.dateTime"), render: (row) => fmtDate(row.CreatedAt) },
             { key: "status", header: t("common.status"), render: (row) => {
               const s = effectiveStatus(row.Status);
-              const cls = s === "User exists" ? "text-emerald-400"
+              const cls = s === "User exists" || s === "Valid credential" ? "text-emerald-400"
                 : s === "Account appears to be locked." ? "text-amber-400"
                 : undefined;
-              return <span className={cls}>{statusLabel(s)}</span>;
+              return <span className={s === "Valid credential" ? "font-semibold text-emerald-400" : cls}>{statusLabel(s)}</span>;
             } },
             { key: "ip", header: t("attempts.externalIp"), render: (row) => row.IP || "—" },
           ]}

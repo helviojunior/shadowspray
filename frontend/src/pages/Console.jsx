@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { SprayCan, Users, KeyRound, Radar, Box } from "lucide-react";
 import { useCall } from "lib/ss";
 import { useI18n } from "i18n";
 import { ansiToSpans } from "lib/ansi";
@@ -8,6 +9,16 @@ import { cn } from "lib/utils";
 
 // Sentinel chunk for the synthetic "container finished" line (translated at render).
 const FINISHED_MARK = "\u0000finished";
+
+// Per-campaign-mode icon + color, used to label each instance tab with the kind
+// of job it is running (spray / user-enum / credential / tenant-recon).
+const MODE_META = {
+  spray: { Icon: SprayCan, cls: "text-blue-400" },
+  credential: { Icon: KeyRound, cls: "text-emerald-400" },
+  "user-enum": { Icon: Users, cls: "text-amber-400" },
+  "tenant-recon": { Icon: Radar, cls: "text-fuchsia-400" },
+};
+const modeMeta = (m) => MODE_META[m] || { Icon: Box, cls: "text-muted-foreground" };
 
 // Docker console. Two modes:
 //  - live (default): aggregated output of containers running NOW, with instance
@@ -22,6 +33,7 @@ export default function Console() {
 
   const [lines, setLines] = useState([]);
   const [instances, setInstances] = useState([]);
+  const [modes, setModes] = useState({}); // instanceId -> campaign mode
   const [tab, setTab] = useState("all"); // "all" | instanceId
   const afterRef = useRef(0);
   const boxRef = useRef(null);
@@ -29,7 +41,7 @@ export default function Console() {
   const prevInstances = useRef([]);
 
   // Reset when switching between campaigns/modes.
-  useEffect(() => { setLines([]); setInstances([]); setTab("all"); afterRef.current = 0; prevInstances.current = []; }, [campaignId]);
+  useEffect(() => { setLines([]); setInstances([]); setModes({}); setTab("all"); afterRef.current = 0; prevInstances.current = []; }, [campaignId]);
 
   useEffect(() => {
     let alive = true;
@@ -52,7 +64,16 @@ export default function Console() {
           afterRef.current = chunks[chunks.length - 1].ID;
           setLines((prev) => [...prev, ...chunks].slice(-5000));
         }
-        const now = insts || [];
+        // console_instances now returns [{instance, mode, campaign, name}].
+        const infos = insts || [];
+        const now = infos.map((i) => i.instance);
+        if (infos.length) {
+          setModes((prev) => {
+            const next = { ...prev };
+            for (const i of infos) next[i.instance] = i.mode;
+            return next;
+          });
+        }
         const gone = prevInstances.current.filter((i) => !now.includes(i));
         if (gone.length) {
           setLines((prev) => [
@@ -102,17 +123,23 @@ export default function Console() {
   const color = (stream) =>
     stream === "finished" ? "text-emerald-400" : stream === "stderr" ? "text-red-400" : stream === "system" ? "text-cyan-400" : "text-foreground/80";
 
-  const TabBtn = ({ id, label }) => (
-    <button
-      onClick={() => setTab(id)}
-      className={cn(
-        "whitespace-nowrap border-b-2 -mb-px px-3 py-2 text-sm font-medium transition-colors",
-        tab === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
-      )}
-    >
-      {label}
-    </button>
-  );
+  const TabBtn = ({ id, label, mode }) => {
+    const meta = mode ? modeMeta(mode) : null;
+    const Icon = meta?.Icon;
+    return (
+      <button
+        onClick={() => setTab(id)}
+        title={mode ? `${t(`console.mode_${mode}`) || mode} · ${id}` : undefined}
+        className={cn(
+          "inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 -mb-px px-3 py-2 text-sm font-medium transition-colors",
+          tab === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+        )}
+      >
+        {Icon && <Icon className={cn("h-3.5 w-3.5", meta.cls)} />}
+        {label}
+      </button>
+    );
+  };
 
   return (
     <div className="flex h-[calc(100vh-120px)] flex-col space-y-4">
@@ -124,7 +151,7 @@ export default function Console() {
       <div className="flex flex-wrap items-center gap-x-1 border-b border-border">
         <TabBtn id="all" label={t("console.allContainers")} />
         {tabInstances.map((i) => (
-          <TabBtn key={i} id={i} label={i.slice(0, 8)} />
+          <TabBtn key={i} id={i} label={i.slice(0, 8)} mode={modes[i]} />
         ))}
         {!history && tabInstances.length === 0 && (
           <span className="px-2 text-xs text-muted-foreground">{t("console.noActive")}</span>

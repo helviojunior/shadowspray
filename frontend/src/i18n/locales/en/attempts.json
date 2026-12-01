@@ -14,5 +14,7 @@
   "statusNotExists": "User does not exist",
   "statusInvalid": "Invalid email or password",
   "statusLocked": "Account appears to be locked",
-  "statusTried": "Tried"
+  "statusTried": "Tried",
+  "onlyValid": "Credential obtained",
+  "statusValid": "Valid credential"
 }

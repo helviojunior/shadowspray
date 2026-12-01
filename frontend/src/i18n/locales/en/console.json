@@ -11,5 +11,9 @@
   "containerFinished": "container finished",
   "historyTitle": "Campaign console",
   "historySubtitle": "Full stored output of campaign #{id}",
-  "noHistory": "No output recorded for this campaign."
+  "noHistory": "No output recorded for this campaign.",
+  "mode_spray": "Password Spray",
+  "mode_credential": "Credential stuffing",
+  "mode_user-enum": "User enumeration",
+  "mode_tenant-recon": "O365 Tenant recon"
 }
