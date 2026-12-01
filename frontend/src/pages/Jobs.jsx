@@ -40,6 +40,8 @@ export default function Jobs() {
   const [hasMore, setHasMore] = useState(true);
   const offsetRef = useRef(0);
   const loadingRef = useRef(false);
+  const rowsRef = useRef([]);
+  rowsRef.current = rows;
 
   const loadPage = useCallback(async (reset) => {
     if (loadingRef.current) return;
@@ -68,6 +70,29 @@ export default function Jobs() {
   // (Re)load the first page whenever the filter changes (loadPage identity
   // changes with it).
   useEffect(() => { loadPage(true); }, [loadPage]);
+
+  // Auto-poll every 5s: refresh the stat cards and the currently-loaded rows
+  // IN PLACE (re-fetch as many rows as are loaded, from the top) so the live
+  // view updates without resetting scroll. Skips while a page load is in flight
+  // or the tab is hidden.
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.hidden || loadingRef.current || initial) return;
+      reloadStats();
+      const count = Math.max(PAGE, rowsRef.current.length);
+      loadingRef.current = true;
+      call("job_list", { campaign: 0, limit: count, offset: 0, status: filter || "", hide_finished: !filter })
+        .then((res) => {
+          const arr = res || [];
+          setRows(arr);
+          offsetRef.current = arr.length;
+          setHasMore(arr.length >= count);
+        })
+        .catch(() => {})
+        .finally(() => { loadingRef.current = false; });
+    }, 5000);
+    return () => clearInterval(id);
+  }, [call, filter, initial, reloadStats]);
 
   // Observe a sentinel below the table; fetch the next page as it approaches the
   // viewport. loadMoreRef is refreshed each render so the once-created observer
