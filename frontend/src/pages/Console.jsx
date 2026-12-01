@@ -61,7 +61,14 @@ export default function Console() {
           ]);
         }
         prevInstances.current = now;
-        setInstances(now);
+        // Keep the tab order FIXED: preserve the order instances first appeared
+        // (drop finished ones, append new ones at the end) instead of adopting
+        // the backend's ever-changing order, which made the tabs rotate.
+        setInstances((prev) => {
+          const survivors = prev.filter((i) => now.includes(i));
+          const added = now.filter((i) => !prev.includes(i));
+          return added.length || survivors.length !== prev.length ? [...survivors, ...added] : prev;
+        });
       } catch { /* transient */ }
     };
     tick();
@@ -99,8 +106,8 @@ export default function Console() {
     <button
       onClick={() => setTab(id)}
       className={cn(
-        "whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-        tab === id ? "bg-primary/20 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+        "whitespace-nowrap border-b-2 -mb-px px-3 py-2 text-sm font-medium transition-colors",
+        tab === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
       )}
     >
       {label}
@@ -114,7 +121,7 @@ export default function Console() {
         subtitle={history ? tf("console.historySubtitle", { id: campaignId }) : t("console.subtitleActive")}
       />
 
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-1 border-b border-border">
         <TabBtn id="all" label={t("console.allContainers")} />
         {tabInstances.map((i) => (
           <TabBtn key={i} id={i} label={i.slice(0, 8)} />
