@@ -82,6 +82,7 @@ export default function Wordlists() {
                 <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={kind} onChange={(e) => setKind(e.target.value)}>
                   <option value="users">{t("wordlists.kindUsers")}</option>
                   <option value="passwords">{t("wordlists.kindPasswords")}</option>
+                  <option value="creds">{t("wordlists.kindCreds")}</option>
                 </select>
               </div>
               {source === "url" ? (
@@ -115,7 +116,11 @@ export default function Wordlists() {
               empty={t("wordlists.empty")}
               columns={[
                 { key: "name", header: t("common.name"), render: (w) => <span className="inline-flex items-center gap-2 font-medium"><FileText className="h-4 w-4 text-muted-foreground" />{w.Name}</span> },
-                { key: "kind", header: t("wordlists.kind"), render: (w) => <Badge status={w.Kind === "passwords" ? "running" : "healthy"}>{w.Kind === "passwords" ? t("wordlists.kindPasswords") : t("wordlists.kindUsers")}</Badge> },
+                { key: "kind", header: t("wordlists.kind"), render: (w) => {
+                  const map = { passwords: { s: "running", l: t("wordlists.kindPasswords") }, creds: { s: "completed", l: t("wordlists.kindCreds") } };
+                  const m = map[w.Kind] || { s: "healthy", l: t("wordlists.kindUsers") };
+                  return <Badge status={m.s}>{m.l}</Badge>;
+                } },
                 { key: "source", header: t("wordlists.source"), render: (w) => <Badge status={w.Source === "url" ? "running" : "completed"}>{w.Source}</Badge> },
                 { key: "lines", header: t("wordlists.lines"), render: (w) => w.Lines.toLocaleString() },
                 { key: "size", header: t("wordlists.size"), render: (w) => human(w.Size) },

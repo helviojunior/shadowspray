@@ -18,6 +18,7 @@ const (
 const (
 	WordlistUsers     = "users"     // usernames/emails — user enumeration & spray
 	WordlistPasswords = "passwords" // passwords — spray
+	WordlistCreds     = "creds"     // user:password pairs — spray (tried first)
 )
 
 // CreateWordlist inserts a wordlist's metadata.

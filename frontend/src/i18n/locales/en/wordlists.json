@@ -18,5 +18,6 @@
   "created": "Created",
   "kind": "Type",
   "kindUsers": "User Enumeration",
-  "kindPasswords": "Passwords"
+  "kindPasswords": "Passwords",
+  "kindCreds": "Credentials"
 }

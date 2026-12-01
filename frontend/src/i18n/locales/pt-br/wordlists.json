@@ -18,5 +18,6 @@
   "created": "Criada",
   "kind": "Tipo",
   "kindUsers": "Enumeração de usuários",
-  "kindPasswords": "Senhas"
+  "kindPasswords": "Senhas",
+  "kindCreds": "Credenciais"
 }
