@@ -1,37 +1,72 @@
+# ShadowSpray with Docker-in-Docker.
+#
+#   docker compose up -d --build
+#   open https://localhost:8443   (self-signed cert: accept the warning)
+#
+# The `dind` service runs a nested Docker daemon (privileged). ShadowSpray's
+# "local" Docker host resolves to it via DOCKER_HOST, so every spray container
+# runs inside the nested daemon — no host socket is exposed.
+#
+# After first start: `docker compose logs shadowspray` prints the generated
+# admin password once. Then add a Docker host in the UI (type "local", endpoint
+# blank) — it targets the dind daemon automatically.
 
 services:
-  nullops:
+  dind:
+    image: docker:27-dind
+    container_name: shadowspray-dind
+    privileged: true            # required for Docker-in-Docker
+    restart: unless-stopped
+    environment:
+      - DOCKER_TLS_CERTDIR=      # disable daemon TLS -> plain tcp on 2375
+    command: ["--host=tcp://0.0.0.0:2375", "--host=unix:///var/run/docker.sock"]
+    volumes:
+      - dind-data:/var/lib/docker
+    networks:
+      - shadowspray-net
+
+  shadowspray:
     build:
       context: .
       dockerfile: Dockerfile
       args:
-        # Set NULLOPS_CACHEBUST to a changing value to force a fresh download of
-        # the latest release on rebuild (the download layer is otherwise cached).
-        # e.g.:  NULLOPS_CACHEBUST=$(date +%s) docker compose up --build
-        NULLOPS_CACHEBUST: ${NULLOPS_CACHEBUST:-}
+        VERSION: ${SHADOWSPRAY_VERSION:-dev}
+    container_name: shadowspray
     restart: unless-stopped
+    depends_on:
+      - dind
     environment:
-      - NULLOPS_NO_TLS=${NULLOPS_NO_TLS:-false}
-      - NULLOPS_YES=${NULLOPS_YES:-true}
+      # Point the app's local Docker host at the nested daemon.
+      - DOCKER_HOST=tcp://dind:2375
+      # App flags via `shadowspray web --env` (SHADOWSPRAY_<FLAG>).
+      - SHADOWSPRAY_NO_TLS=${SHADOWSPRAY_NO_TLS:-false}
+      - SHADOWSPRAY_YES=${SHADOWSPRAY_YES:-true}
+      - SHADOWSPRAY_BIND=0.0.0.0
+      - SHADOWSPRAY_PORT=8443
+      - SHADOWSPRAY_TRUSTED_PROXY=${SHADOWSPRAY_TRUSTED_PROXY:-}
     ports:
-      - ${NULLOPS_BIND:-127.0.0.1}:${NULLOPS_PORT:-8181}:8181
+      - "${SHADOWSPRAY_BIND:-127.0.0.1}:${SHADOWSPRAY_PORT:-8443}:8443"
     volumes:
-      - nullops-home:/u01
-      - ${NULLOPS_DATA_MOUNT:-nullops-data}:/data
+      - shadowspray-data:/data             # SQLite, TLS, users (persistent)
+      - shadowspray-home:/root/.shadowspray # downloaded deps cache (reused)
     healthcheck:
-      # The app listens on 8181. It serves https by default and http only with
-      # NULLOPS_NO_TLS=true, so try https (ignoring the self-signed cert) first
-      # and fall back to http.
       test:
         [
           "CMD-SHELL",
-          "wget -q --no-check-certificate -O /dev/null https://localhost:8181/ || wget -q -O /dev/null http://localhost:8181/ || exit 1"
+          "wget -q --no-check-certificate -O /dev/null https://localhost:8443/ || wget -q -O /dev/null http://localhost:8443/ || exit 1",
         ]
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 30s
+      start_period: 40s
+    networks:
+      - shadowspray-net
 
 volumes:
-  nullops-data:
-  nullops-home:
+  dind-data:
+  shadowspray-data:
+  shadowspray-home:
+
+networks:
+  shadowspray-net:
+    driver: bridge

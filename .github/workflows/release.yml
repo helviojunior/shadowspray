@@ -64,11 +64,11 @@ jobs:
       env:
         VER: ${{ steps.vars.outputs.version }}
       run: |
-        ARCHIVE="build/nullops-v${VER}-linux-amd64.tar.gz"
+        ARCHIVE="build/shadowspray-v${VER}-linux-amd64.tar.gz"
         test -f "$ARCHIVE" || { echo "❌ $ARCHIVE not found"; ls -la build; exit 1; }
         TMP=$(mktemp -d)
         tar -xzf "$ARCHIVE" -C "$TMP"
-        "$TMP/nullops" version
+        "$TMP/shadowspray" version
 
     - name: Generate SHA256SUMS
       working-directory: build
@@ -80,7 +80,7 @@ jobs:
     - name: Upload build artifact
       uses: actions/upload-artifact@v7
       with:
-        name: nullops-${{ steps.vars.outputs.version }}
+        name: shadowspray-${{ steps.vars.outputs.version }}
         path: |
           build/*
           !build/.*

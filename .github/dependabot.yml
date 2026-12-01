@@ -1,4 +1,4 @@
-# Dependabot configuration for nullops (NullOps - Web Resource Manager)
+# Dependabot configuration for ShadowSpray (ShadowSpray - Password Spray Manager)
 version: 2
 updates:
   # Go modules
