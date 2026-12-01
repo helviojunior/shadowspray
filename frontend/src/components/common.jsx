@@ -42,9 +42,21 @@ export function Empty({ children }) {
   );
 }
 
-export function StatCard({ label, value, color = "text-foreground", border = "border-l-border", icon: Icon }) {
+export function StatCard({ label, value, color = "text-foreground", border = "border-l-border", icon: Icon, onClick, active = false, ring = "ring-primary" }) {
+  const clickable = typeof onClick === "function";
   return (
-    <div className={cn("flex items-center justify-between rounded-lg border border-l-4 bg-card p-4", border)}>
+    <div
+      onClick={onClick}
+      role={clickable ? "button" : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      onKeyDown={clickable ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } : undefined}
+      className={cn(
+        "flex items-center justify-between rounded-lg border border-l-4 bg-card p-4",
+        border,
+        clickable && "cursor-pointer transition-all hover:shadow-md",
+        active && cn("ring-2 ring-offset-1 ring-offset-background", ring),
+      )}
+    >
       <div>
         <div className={cn("text-2xl font-bold", color)}>{value}</div>
         <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</div>

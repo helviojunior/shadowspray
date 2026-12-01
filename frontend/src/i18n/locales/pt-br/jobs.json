@@ -16,5 +16,9 @@
   "statTotal": "Total",
   "retryFailed": "Refazer falhados",
   "campaign": "Campanha",
-  "console": "Console"
+  "console": "Console",
+  "defaultView": "Exibindo jobs ativos (em execução primeiro); finalizados ocultos.",
+  "filterView": "Filtrando por: {status}",
+  "clearFilter": "Limpar filtro",
+  "emptyDefault": "Nenhum job ativo — clique em um card acima para ver os finalizados."
 }

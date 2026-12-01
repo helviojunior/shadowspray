@@ -16,5 +16,9 @@
   "statTotal": "Total",
   "retryFailed": "Retry failed",
   "campaign": "Campaign",
-  "console": "Console"
+  "console": "Console",
+  "defaultView": "Showing active jobs (running first); finished are hidden.",
+  "filterView": "Filtering by: {status}",
+  "clearFilter": "Clear filter",
+  "emptyDefault": "No active jobs — click a card above to see finished ones."
 }
