@@ -59,8 +59,8 @@
 - [ ] `make assets` (front-end + bundle) executado
 - [ ] `make test` (Go) passando
 - [ ] `make test-frontend` passando
-- [ ] `make local` compila e `./build/nullops --help` executa
-- [ ] Testei a interface web no navegador (`nullops web`), se aplicável
+- [ ] `make local` compila e `./build/shadowspray --help` executa
+- [ ] Testei a interface web no navegador (`shadowspray web`), se aplicável
 - [ ] Testei com e sem `--no-tls`, se aplicável
 
 ## 🔒 Security
@@ -136,4 +136,4 @@
 
 ---
 
-**Thank you for contributing to nullops! 🗂️**
+**Thank you for contributing to ShadowSpray! 💦**
