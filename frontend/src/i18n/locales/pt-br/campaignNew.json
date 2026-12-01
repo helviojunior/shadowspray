@@ -8,6 +8,7 @@
   "profile": "Perfil do container",
   "pool": "Pool",
   "poolDefault": "Padrão",
+  "selectPool": "Selecione um pool…",
   "minLines": "Mín. linhas/docker",
   "maxLines": "Máx. linhas/docker",
   "userWordlist": "Wordlist de usuários",

@@ -84,7 +84,7 @@ export default function CampaignNew() {
   const { data: clients } = useAsync(() => call("client_list"), []);
   const { data: wordlists } = useAsync(() => call("wordlist_list"), []);
   const [f, setF] = useState({
-    name: "", client_guid: "", mode: "spray", domain: "", profile: "full", pool_id: 0,
+    name: "", client_guid: "", mode: "spray", domain: "", profile: "full", pool_id: "",
     method: "onedrive", user_wordlists: [], pass_wordlists: [], creds_wordlists: [],
   });
   const [busy, setBusy] = useState(false);
@@ -172,8 +172,8 @@ export default function CampaignNew() {
           </div>
           <div className="space-y-1.5">
             <Label>{t("campaignNew.pool")}</Label>
-            <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={f.pool_id} onChange={(e) => set("pool_id", e.target.value)}>
-              <option value={0}>{t("campaignNew.poolDefault")}</option>
+            <select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={f.pool_id} onChange={(e) => set("pool_id", e.target.value)} required>
+              <option value="">{t("campaignNew.selectPool")}</option>
               {(pools || []).map((p) => <option key={p.GUID} value={p.ID}>{p.Name}</option>)}
             </select>
           </div>
