@@ -8,5 +8,8 @@
   "subtitleActive": "Live output of the containers running now",
   "allContainers": "All",
   "noActive": "No active containers",
-  "containerFinished": "container finished"
+  "containerFinished": "container finished",
+  "historyTitle": "Campaign console",
+  "historySubtitle": "Full stored output of campaign #{id}",
+  "noHistory": "No output recorded for this campaign."
 }

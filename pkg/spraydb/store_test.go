@@ -257,7 +257,7 @@ func TestJobLogsTailAndGlobal(t *testing.T) {
 		t.Fatalf("tail-after wrong: %+v", rest)
 	}
 	// Global running-only view includes the running job's chunks.
-	g, _ := s.GlobalTail(0, true, 0)
+	g, _ := s.GlobalTail(0, true, 0, 0)
 	if len(g) != 2 || g[0].InstanceID != "inst-1" {
 		t.Fatalf("global tail wrong: %+v", g)
 	}
@@ -265,7 +265,7 @@ func TestJobLogsTailAndGlobal(t *testing.T) {
 	if err := s.FinishJob(j.ID, JobCompleted, "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	g2, _ := s.GlobalTail(0, true, 0)
+	g2, _ := s.GlobalTail(0, true, 0, 0)
 	if len(g2) != 0 {
 		t.Fatalf("expected no running chunks after finish, got %d", len(g2))
 	}

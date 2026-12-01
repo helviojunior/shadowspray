@@ -102,7 +102,7 @@ func TestRunCampaignHappyPath(t *testing.T) {
 		t.Fatalf("expected 1 deduped credential, got %d", len(creds))
 	}
 	// Console output captured.
-	logs, _ := s.GlobalTail(0, false, 0)
+	logs, _ := s.GlobalTail(0, false, 0, 0)
 	if len(logs) == 0 {
 		t.Fatal("no console output captured")
 	}

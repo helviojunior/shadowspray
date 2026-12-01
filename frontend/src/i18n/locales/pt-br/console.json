@@ -8,5 +8,8 @@
   "subtitleActive": "Saída ao vivo dos containers em execução agora",
   "allContainers": "Todos",
   "noActive": "Nenhum container ativo",
-  "containerFinished": "container finalizado"
+  "containerFinished": "container finalizado",
+  "historyTitle": "Console da campanha",
+  "historySubtitle": "Saída completa da campanha #{id}",
+  "noHistory": "Nenhuma saída registrada para esta campanha."
 }

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useCall } from "lib/ss";
 import { useI18n } from "i18n";
 import { ansiToSpans } from "lib/ansi";
@@ -8,13 +9,17 @@ import { cn } from "lib/utils";
 // Sentinel chunk for the synthetic "container finished" line (translated at render).
 const FINISHED_MARK = "\u0000finished";
 
-// Live Docker console: the aggregated output of the containers currently
-// running. A tab bar switches between "Todos" (all active containers) and a
-// single container (instance). Historical per-job output is NOT here — it lives
-// inside each job (Jobs → open a job).
+// Docker console. Two modes:
+//  - live (default): aggregated output of containers running NOW, with instance
+//    tabs and a synthetic "finished" marker when a container leaves.
+//  - history (?campaign=<id>): the full stored output of one campaign.
 export default function Console() {
-  const { t } = useI18n();
+  const { t, tf } = useI18n();
   const call = useCall();
+  const [params] = useSearchParams();
+  const campaignId = Number(params.get("campaign") || 0);
+  const history = campaignId > 0;
+
   const [lines, setLines] = useState([]);
   const [instances, setInstances] = useState([]);
   const [tab, setTab] = useState("all"); // "all" | instanceId
@@ -23,11 +28,21 @@ export default function Console() {
   const atBottomRef = useRef(true);
   const prevInstances = useRef([]);
 
-  // Poll the running-only global tail + the live instance list.
+  // Reset when switching between campaigns/modes.
+  useEffect(() => { setLines([]); setInstances([]); setTab("all"); afterRef.current = 0; prevInstances.current = []; }, [campaignId]);
+
   useEffect(() => {
     let alive = true;
     const tick = async () => {
       try {
+        if (history) {
+          const chunks = await call("console_global", { after: afterRef.current, campaign: campaignId, limit: 1000 });
+          if (alive && chunks && chunks.length) {
+            afterRef.current = chunks[chunks.length - 1].ID;
+            setLines((prev) => [...prev, ...chunks]);
+          }
+          return;
+        }
         const [chunks, insts] = await Promise.all([
           call("console_global", { after: afterRef.current, running: true, limit: 500 }),
           call("console_instances"),
@@ -38,9 +53,6 @@ export default function Console() {
           setLines((prev) => [...prev, ...chunks].slice(-5000));
         }
         const now = insts || [];
-        // A container that was running and is no longer listed has finished:
-        // append a synthetic "finished" marker as its last console line (the
-        // running-only tail drops a completed job's own final line).
         const gone = prevInstances.current.filter((i) => !now.includes(i));
         if (gone.length) {
           setLines((prev) => [
@@ -55,12 +67,18 @@ export default function Console() {
     tick();
     const id = setInterval(tick, 2000);
     return () => { alive = false; clearInterval(id); };
-  }, [call]);
+  }, [call, history, campaignId]);
 
-  // If the selected instance is no longer running, fall back to "all".
+  // Tabs: live uses the running-instance list; history derives them from the lines.
+  const lineInstances = useMemo(
+    () => [...new Set(lines.map((l) => l.InstanceID).filter(Boolean))],
+    [lines]
+  );
+  const tabInstances = history ? lineInstances : instances;
+
   useEffect(() => {
-    if (tab !== "all" && !instances.includes(tab)) setTab("all");
-  }, [instances, tab]);
+    if (tab !== "all" && !tabInstances.includes(tab)) setTab("all");
+  }, [tabInstances, tab]);
 
   const shown = tab === "all" ? lines : lines.filter((l) => l.InstanceID === tab);
 
@@ -91,14 +109,17 @@ export default function Console() {
 
   return (
     <div className="flex h-[calc(100vh-120px)] flex-col space-y-4">
-      <PageHeader title={t("console.title")} subtitle={t("console.subtitleActive")} />
+      <PageHeader
+        title={history ? t("console.historyTitle") : t("console.title")}
+        subtitle={history ? tf("console.historySubtitle", { id: campaignId }) : t("console.subtitleActive")}
+      />
 
       <div className="flex flex-wrap items-center gap-1.5">
         <TabBtn id="all" label={t("console.allContainers")} />
-        {instances.map((i) => (
+        {tabInstances.map((i) => (
           <TabBtn key={i} id={i} label={i.slice(0, 8)} />
         ))}
-        {instances.length === 0 && (
+        {!history && tabInstances.length === 0 && (
           <span className="px-2 text-xs text-muted-foreground">{t("console.noActive")}</span>
         )}
       </div>
@@ -109,7 +130,7 @@ export default function Console() {
         className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-black/90 p-3 font-mono text-xs leading-relaxed"
       >
         {shown.length === 0 ? (
-          <div className="text-muted-foreground">{t("console.waiting")}</div>
+          <div className="text-muted-foreground">{history ? t("console.noHistory") : t("console.waiting")}</div>
         ) : (
           shown.map((l) => (
             <div key={l.ID} className={color(l.Stream)}>

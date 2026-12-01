@@ -350,7 +350,7 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 	case "console_tail":
 		return a.Store.TailJobLog(p.Job, p.After, p.Limit)
 	case "console_global":
-		return a.Store.GlobalTail(p.After, p.Running, p.Limit)
+		return a.Store.GlobalTail(p.After, p.Running, p.Campaign, p.Limit)
 	case "console_instances":
 		return a.Store.RunningInstances()
 

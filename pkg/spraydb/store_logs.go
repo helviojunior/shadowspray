@@ -62,12 +62,16 @@ func (s *Store) TailJobLog(jobID, afterID int64, limit int) ([]*JobLog, error) {
 		WHERE job_id=? AND id>? ORDER BY id ASC LIMIT ?`, jobID, afterID, limit)
 }
 
-// GlobalTail returns output chunks across ALL jobs with id > afterID, oldest
-// first — the aggregated "console of everything running". runningOnly restricts
-// to chunks from jobs currently in the running state.
-func (s *Store) GlobalTail(afterID int64, runningOnly bool, limit int) ([]*JobLog, error) {
+// GlobalTail returns output chunks across jobs with id > afterID, oldest first —
+// the aggregated console. campaignID > 0 scopes to one campaign's FULL history
+// (all statuses). Otherwise runningOnly restricts to jobs currently running.
+func (s *Store) GlobalTail(afterID int64, runningOnly bool, campaignID int64, limit int) ([]*JobLog, error) {
 	if limit <= 0 {
 		limit = 1000
+	}
+	if campaignID > 0 {
+		return s.queryJobLogs(`SELECT `+jobLogCols+` FROM job_logs
+			WHERE id>? AND campaign_id=? ORDER BY id ASC LIMIT ?`, afterID, campaignID, limit)
 	}
 	if runningOnly {
 		return s.queryJobLogs(`SELECT l.id, l.job_id, l.campaign_id, l.instance_id,
