@@ -1,8 +1,8 @@
 // Translation catalogs. EN is the default and the fallback: every key exists in EN.
 export const LOCALES = {
   en: {
-    "app.name": "ShadowSpray - Web Resource Manager",
-    "app.product": "Web Resource Manager",
+    "app.name": "ShadowSpray - Password Spray Manager",
+    "app.product": "Password Spray Manager",
     "app.secure": "ECDH P-256 + AES-256-GCM · one key per session",
     "app.obfuscated": "Obfuscated channel (--no-tls) · XOR keystream, not encryption",
     "app.plain": "Payload encryption DISABLED (--no-tls) · traffic in clear text",
@@ -256,8 +256,8 @@ export const LOCALES = {
   },
 
   "pt-br": {
-    "app.name": "ShadowSpray - Web Resource Manager",
-    "app.product": "Web Resource Manager",
+    "app.name": "ShadowSpray - Password Spray Manager",
+    "app.product": "Password Spray Manager",
     "app.secure": "ECDH P-256 + AES-256-GCM · uma chave por sessão",
     "app.obfuscated": "Canal ofuscado (--no-tls) · keystream XOR, não é criptografia",
     "app.plain": "Criptografia de payload DESATIVADA (--no-tls) · tráfego em texto claro",

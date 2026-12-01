@@ -7,68 +7,35 @@ import (
 	"github.com/helviojunior/shadowspray/internal/version"
 )
 
-// The icon: the terminal prompt of the ShadowSpray logo, a red stepped ">" with a
-// white "_" cursor. Each line is split in segments so the colors never shift
-// the alignment.
-var iconLines = [][2]string{ // {red chevron, white cursor}
-	{`  ______`, ``},
-	{`  \     \`, ``},
-	{`   \     \`, ``},
-	{`    \     \`, ``},
-	{`     \     \`, ``},
-	{`      \     \`, ``},
-	{`      /     /`, ``},
-	{`     /     /`, ``},
-	{`    /     /`, ``},
-	{`   /     /`, ``},
-	{`  /_____/`, `       ______________`},
-	{`         `, `      |______________|`},
-}
+// logoArt is the coloured "ShadowSpray" banner (white SHADOW + red SPRAY). ANSI
+// SGR escapes are written with a
+// bare "[0..." for source legibility; the ESC byte is substituted in by the
+// package-level logo var below.
+const logoArt = ` [0;97m█[0;37m▀▀[0;97m▀▀[0;37m █   [0;97m█[0;37m ▄▀[0;97m▀▀▄[0;37m ▓[0;97m▀▀▄[0;37m  ▄[0;97m▀▀▄[0;37m  ▓  [0;97m▀▄[0m [0;97m█[0;31m▀▀[0;91m▀[0;97m▀[0;37m [0;31m▓[0;91m▀[0;97m▀▄[0;37m  [0;31m█▀[0;91m▀[0;97m▀▄[0;37m [0;31m▄▀[0;91m▀[0;97m▀▄[0;37m [0;31m█[0;37m   [0;97m█[0m
+ [0;97m▀[0;37m▀▀[0;97m▀[0;37m▄ ▓[0;90m▀[0;37m▀[0;97m▀[0;97;47m▀[0;37m ▓[0;90m▄[0;37m▄▄[0;97;47m▀[0;37m ▒   [0;97;47m▀[0;37m ▒   [0;97;47m▀[0;37m ▒ ▄ [0;97;47m▀[0m [0;91m▀[0;31m▀▀[0;91m▀[0;37m▄ [0;31m▒[0;90m▄[0;31m▄[0;90;47m▄[0;91m▀[0;37m [0;31m▓[0;90m▄[0;31m▄▄[0;91m▀[0;37m [0;31m▓[0;90m▄[0;31m▄▄[0;91;41m▀[0;37m  [0;90m▀[0;31m▀[0;91m▀[0;91;41m▀[0m
+ [0;90m▄[0;37m▄▄▄▀ ▒   █ ▒   █ ░▄▄▄▀ ▀▄▄▄▀ [0;90m▀[0;37m▄▀▄▀[0m [0;90m▄[0;31m▄▄▄▀[0;37m [0;31m░[0;37m     [0;31m▒[0;37m   [0;31m█[0;37m [0;31m▒[0;37m   [0;31m█[0;37m [0;31m▓▄▄[0;90m▄▀[0m
+`
 
-// "ShadowSpray" in the slant figlet font: "Null" white, "Ops" red (as in the logo).
-var nameLines = [][2]string{ // {white, red}
-	{`                ____`, ``},
-	{`   ____  __  __/ / /`, `___  ____  _____`},
-	{`  / __ \/ / / / / /`, ` __ \/ __ \/ ___/`},
-	{` / / / / /_/ / / /`, ` /_/ / /_/ (__  ) `},
-	{`/_/ /_/\__,_/_/_/`, `\____/ .___/____/  `},
-	{`                 `, `    /_/`},
-}
+// logo is logoArt with real ESC bytes substituted for the bare "[0" markers.
+var logo = strings.ReplaceAll(logoArt, "[0", "\x1b[0")
 
-const (
-	red   = "\033[91m"
-	white = "\033[97m"
-	gray  = "\033[90m"
-	reset = "\033[0m"
-
-	iconWidth = 28 // visible columns reserved for the icon
-	nameTop   = 2  // icon line where the name starts
-)
-
-// Logo returns the shadowspray ascii logo
+// Logo returns the banner including the current version. The version/author
+// line is right-aligned to the subtitle width.
 func Logo() string {
-	var b strings.Builder
-	b.WriteString("\n")
-	for i, l := range iconLines {
-		pad := iconWidth - len(l[0]) - len(l[1])
-		if pad < 1 {
-			pad = 1
-		}
-		b.WriteString(red + l[0] + white + l[1] + reset + strings.Repeat(" ", pad))
-		switch j := i - nameTop; {
-		case j >= 0 && j < len(nameLines):
-			b.WriteString(white + nameLines[j][0] + red + nameLines[j][1] + reset)
-		case j == len(nameLines)+2:
-			b.WriteString(gray + " Web Resource Manager" + reset)
-		case j == len(nameLines)+3:
-			b.WriteString(gray + fmt.Sprintf("Ver: %s-%s", version.Version, version.GitHash) + reset)
-		}
-		b.WriteString("\n")
+	subtitle := fmt.Sprintf("Password Spray Manager - v%s", version.Version)
+	if pad := 66 - len([]rune(subtitle)); pad > 0 {
+		subtitle = strings.Repeat(" ", pad) + subtitle
 	}
-	return b.String()
+
+	author := "by Helvio Junior (m4v3r1ck)"
+	if pad := 66 - len([]rune(author)); pad > 0 {
+		author = strings.Repeat(" ", pad) + author
+	}
+
+	return "\n" + logo + "\n\033[91m" + subtitle + "\033[0m\n" + author + "\n"
 }
 
-// LogoHelp returns the logo, with help
+// LogoHelp prefixes a help/long text with the banner.
 func LogoHelp(s string) string {
-	return Logo() + "\n\n" + s
+	return Logo() + "\n" + s
 }

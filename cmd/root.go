@@ -20,7 +20,7 @@ var globalOpts = struct {
 
 var rootCmd = &cobra.Command{
 	Use:   "shadowspray",
-	Short: "shadowspray (ShadowSpray - Password Spray Orchestrator) is a stand-alone, encrypted web resource manager",
+	Short: "shadowspray (ShadowSpray - Password Spray Orchestrator) is a stand-alone, encrypted password spray manager",
 	Long:  ascii.Logo(),
 	Example: `
    - shadowspray create-tls
