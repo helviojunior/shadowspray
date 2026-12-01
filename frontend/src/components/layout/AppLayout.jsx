@@ -37,13 +37,14 @@ const menuStructure = [
     { id: "wordlists", path: "/resources/wordlists", labelKey: "nav.wordlists" },
   ]},
   { id: "config", icon: Settings, labelKey: "nav.config", children: [
+    { id: "settings", path: "/settings", labelKey: "nav.settings" },
     { id: "docker", path: "/hosts", labelKey: "nav.docker" },
     { id: "pools", path: "/pools", labelKey: "nav.pools" },
     { id: "webhooks", path: "/webhooks", labelKey: "nav.webhooks" },
-    { id: "settings", path: "/settings", labelKey: "nav.settings" },
   ]},
   { id: "auditoria", icon: Radio, labelKey: "nav.audit", children: [
     { id: "console", path: "/console", labelKey: "nav.console" },
+    { id: "logs", path: "/logs", labelKey: "nav.logs" },
     { id: "utilization", path: "/utilization", labelKey: "nav.utilization" },
     { id: "audit", path: "/audit", labelKey: "nav.externalCalls" },
   ]},

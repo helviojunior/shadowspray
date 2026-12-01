@@ -1,0 +1,9 @@
+{
+  "synced": "All changes saved",
+  "pending": "Pending changes — syncs after 2s idle (Ctrl+S saves now)",
+  "saving": "Saving…",
+  "saveError": "Save failed — retrying on the next change",
+  "copied": "Copied",
+  "chars": "{n} characters",
+  "lines": "{n} lines"
+}

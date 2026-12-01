@@ -1,0 +1,9 @@
+{
+  "synced": "Todas as alterações salvas",
+  "pending": "Alterações pendentes — sincroniza após 2s sem digitar (Ctrl+S envia agora)",
+  "saving": "Salvando…",
+  "saveError": "Falha ao salvar — tentará novamente na próxima alteração",
+  "copied": "Copiado",
+  "chars": "{n} caracteres",
+  "lines": "{n} linhas"
+}

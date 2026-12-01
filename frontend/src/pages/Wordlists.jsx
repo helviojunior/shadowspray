@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Plus, Trash2, FileText, Upload, Link2, Search, ChevronUp } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
 import { useI18n } from "i18n";
@@ -9,6 +10,10 @@ import { Input } from "components/ui/input";
 import { Label } from "components/ui/label";
 import { Card, CardContent } from "components/ui/card";
 
+// Largest file we load into the inline editor; bigger lists would freeze the
+// browser (textarea + line-number gutter), so we refuse and tell the user.
+const MAX_INLINE = 1024 * 1024; // 1 MB
+
 function human(n) {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
@@ -17,8 +22,9 @@ function human(n) {
 
 export default function Wordlists() {
   const call = useCall();
+  const navigate = useNavigate();
   const { t, tf } = useI18n();
-  const { confirm } = useDialog();
+  const { confirm, alert } = useDialog();
   const { data, loading, reload } = useAsync(() => call("wordlist_list"), []);
   const [source, setSource] = useState("upload");
   const [name, setName] = useState("");
@@ -39,6 +45,10 @@ export default function Wordlists() {
   };
   const create = async (e) => {
     e.preventDefault();
+    // Empty wordlist: allowed, but confirm it is intentional.
+    if (source !== "url" && !content.trim()) {
+      if (!(await confirm({ title: t("wordlists.confirmEmptyTitle"), message: t("wordlists.confirmEmpty") }))) return;
+    }
     setBusy(true); setErr("");
     try {
       if (source === "url") await call("wordlist_create", { wordlist_name: name, wordlist_kind: kind, source: "url", url });
@@ -48,6 +58,14 @@ export default function Wordlists() {
       reload();
     } catch (e2) { setErr(e2.message || t("common.failed")); }
     finally { setBusy(false); }
+  };
+  // Open the inline editor, unless the file is too large to edit in the browser.
+  const open = (w) => {
+    if (w.Size > MAX_INLINE) {
+      alert({ title: t("wordlists.tooLargeTitle"), message: tf("wordlists.tooLarge", { size: human(w.Size) }) });
+      return;
+    }
+    navigate(`/resources/wordlists/${w.GUID}`);
   };
   const del = async (w) => {
     if (await confirm({ title: tf("wordlists.confirmDelete", { name: w.Name }), variant: "danger" })) {
@@ -95,7 +113,7 @@ export default function Wordlists() {
                 </div>
               )}
             </div>
-            <Button type="submit" loading={busy} disabled={!name || (source === "url" ? !url : !content)}><Plus className="h-4 w-4" /> {t("common.add")} {t("wordlists.wordlist")}</Button>
+            <Button type="submit" loading={busy} disabled={!name || (source === "url" && !url)}><Plus className="h-4 w-4" /> {t("common.add")} {t("wordlists.wordlist")}</Button>
           </form>
         </div>
       </Card>
@@ -113,6 +131,7 @@ export default function Wordlists() {
           {loading ? <Spinner /> : (
             <Table
               rowKey={(w) => w.GUID}
+              onRowClick={open}
               empty={t("wordlists.empty")}
               columns={[
                 { key: "name", header: t("common.name"), render: (w) => <span className="inline-flex items-center gap-2 font-medium"><FileText className="h-4 w-4 text-muted-foreground" />{w.Name}</span> },
@@ -121,12 +140,12 @@ export default function Wordlists() {
                   const m = map[w.Kind] || { s: "healthy", l: t("wordlists.kindUsers") };
                   return <Badge status={m.s}>{m.l}</Badge>;
                 } },
-                { key: "source", header: t("wordlists.source"), render: (w) => <Badge status={w.Source === "url" ? "running" : "completed"}>{w.Source}</Badge> },
+                { key: "source", header: t("wordlists.source"), render: (w) => <Badge status={w.Source === "url" ? "running" : w.Source === "inline" ? "pending" : "completed"}>{w.Source}</Badge> },
                 { key: "lines", header: t("wordlists.lines"), render: (w) => w.Lines.toLocaleString() },
                 { key: "size", header: t("wordlists.size"), render: (w) => human(w.Size) },
                 { key: "url", header: "URL", render: (w) => (w.URL ? <span className="block max-w-xs truncate font-mono text-xs">{w.URL}</span> : "—") },
                 { key: "date", header: t("wordlists.created"), render: (w) => fmtDate(w.CreatedAt) },
-                { key: "act", header: "", render: (w) => <button className="text-red-500 hover:underline" onClick={() => del(w)} title={t("common.remove")}><Trash2 className="h-4 w-4" /></button> },
+                { key: "act", header: "", render: (w) => <button className="text-red-500 hover:underline" onClick={(e) => { e.stopPropagation(); del(w); }} title={t("common.remove")}><Trash2 className="h-4 w-4" /></button> },
               ]}
               rows={list}
             />

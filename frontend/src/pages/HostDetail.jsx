@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Pencil, Activity, Trash2, RefreshCw, Hammer, Loader2, CheckCircle, XCircle } from "lucide-react";
+import { Pencil, Activity, Trash2, RefreshCw, Hammer, Loader2, CheckCircle, XCircle, Play, TerminalSquare } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
 import { useI18n } from "i18n";
 import { useDialog } from "contexts/DialogContext";
@@ -87,6 +87,19 @@ export default function HostDetail() {
     }
   };
 
+  // Run test: launch the smoke-test container and show its output below the list.
+  const [testing, setTesting] = useState(false);
+  const [testRes, setTestRes] = useState(null); // { ok, output }
+  const runTest = async () => {
+    setTesting(true); setTestRes(null);
+    try {
+      const r = await call("host_test", { guid });
+      setTestRes({ ok: !!r.ok, output: r.output || "" });
+    } catch (e) {
+      setTestRes({ ok: false, output: e.message || t("common.failed") });
+    } finally { setTesting(false); }
+  };
+
   if (loading || !host) return <Spinner />;
 
   return (
@@ -137,6 +150,7 @@ export default function HostDetail() {
           <div className="flex flex-wrap items-center gap-3">
             <Button size="sm" variant="outline" onClick={loadImages}><RefreshCw className={cn("h-4 w-4", imgLoading && "animate-spin")} /> {t("hostDetail.checkImages")}</Button>
             <Button size="sm" onClick={startBuild} disabled={build?.status === "building"}><Hammer className="h-4 w-4" /> {t("hostDetail.buildImage")}</Button>
+            <Button size="sm" variant="outline" onClick={runTest} loading={testing} disabled={testing}><Play className="h-4 w-4" /> {t("hostDetail.runTest")}</Button>
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
               <input type="checkbox" checked={removeOld} onChange={(e) => setRemoveOld(e.target.checked)} /> {t("hostDetail.removeOldAfterBuild")}
             </label>
@@ -155,38 +169,73 @@ export default function HostDetail() {
               <tbody>
                 {/* Inline build row (visible while building / just finished) */}
                 {build && build.status !== "idle" && (
-                  <tr className="border-b border-border/60 bg-amber-500/5">
-                    <td className="px-3 py-2 font-mono text-xs">{build.image || "shadowspray/trevorspray"}</td>
-                    <td className="px-3 py-2">—</td>
-                    <td className="px-3 py-2">
-                      {build.status === "building" && <span className="inline-flex items-center gap-1 text-blue-500"><Loader2 className="h-4 w-4 animate-spin" /> {t("hostDetail.building")}</span>}
-                      {build.status === "done" && <span className="inline-flex items-center gap-1 text-green-500"><CheckCircle className="h-4 w-4" /> {t("hostDetail.done")}{build.removed?.length ? tf("hostDetail.oldRemoved", { n: build.removed.length }) : ""}</span>}
-                      {build.status === "error" && <span className="inline-flex items-center gap-1 text-red-500"><XCircle className="h-4 w-4" /> {t("hostDetail.error")}: {build.error}</span>}
-                    </td>
-                    <td className="px-3 py-2"></td>
-                  </tr>
+                  <>
+                    <tr className="border-b border-border/60 bg-amber-500/5">
+                      <td className="px-3 py-2 font-mono text-xs">{build.image || "shadowspray/trevorspray"}</td>
+                      <td className="px-3 py-2">—</td>
+                      <td className="px-3 py-2">
+                        {build.status === "building" && <span className="inline-flex items-center gap-1 text-blue-500"><Loader2 className="h-4 w-4 animate-spin" /> {t("hostDetail.building")}</span>}
+                        {build.status === "done" && <span className="inline-flex items-center gap-1 text-green-500"><CheckCircle className="h-4 w-4" /> {t("hostDetail.done")}{build.removed?.length ? tf("hostDetail.oldRemoved", { n: build.removed.length }) : ""}</span>}
+                        {build.status === "error" && <span className="inline-flex items-center gap-1 text-red-500"><XCircle className="h-4 w-4" /> {t("hostDetail.error")}: {build.error}</span>}
+                      </td>
+                      <td className="px-3 py-2"></td>
+                    </tr>
+                    {build.status === "error" && build.debug && (
+                      <tr className="border-b border-border/60 bg-red-500/5">
+                        <td colSpan={4} className="px-3 py-2">
+                          <details open className="text-xs">
+                            <summary className="cursor-pointer select-none text-red-400">{t("hostDetail.debugOutput")}</summary>
+                            <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded bg-black/40 p-3 font-mono text-[11px] leading-relaxed text-muted-foreground">{build.debug}</pre>
+                          </details>
+                        </td>
+                      </tr>
+                    )}
+                  </>
                 )}
                 {images === null ? (
                   <tr><td colSpan={4} className="px-3 py-6 text-center"><Spinner className="mx-auto" /></td></tr>
                 ) : images.length === 0 ? (
                   <tr><td colSpan={4} className="px-3 py-6 text-center text-sm text-muted-foreground">{t("hostDetail.noImages")}</td></tr>
                 ) : (
-                  images.map((im) => (
-                    <tr key={im.id} className="border-b border-border/60 last:border-0 hover:bg-accent/40">
-                      <td className="px-3 py-2 font-mono text-xs">{(im.tags || []).join(", ") || im.id.slice(7, 19)}</td>
-                      <td className="px-3 py-2">{human(im.size)}</td>
-                      <td className="px-3 py-2"><span className="text-green-500">{t("hostDetail.present")}</span></td>
-                      <td className="px-3 py-2 text-right">
-                        {(im.tags || []).map((tag) => (
-                          <button key={tag} className="text-red-500 hover:underline" onClick={() => delImage(tag)} title={t("common.remove")}><Trash2 className="h-4 w-4" /></button>
-                        ))}
-                      </td>
-                    </tr>
-                  ))
+                  // One row per tag (a single image can carry several version
+                  // tags, e.g. 0.1.56 and 0.1.57); untagged images show a short id.
+                  images.flatMap((im) => {
+                    const tags = im.tags && im.tags.length ? im.tags : [im.id.slice(7, 19)];
+                    return tags.map((tag) => {
+                      const tagged = !!(im.tags && im.tags.includes(tag));
+                      return (
+                        <tr key={`${im.id}|${tag}`} className="border-b border-border/60 last:border-0 hover:bg-accent/40">
+                          <td className="px-3 py-2 font-mono text-xs">{tag}</td>
+                          <td className="px-3 py-2">{human(im.size)}</td>
+                          <td className="px-3 py-2"><span className="text-green-500">{t("hostDetail.present")}</span></td>
+                          <td className="px-3 py-2 text-right">
+                            {tagged && <button className="text-red-500 hover:underline" onClick={() => delImage(tag)} title={t("common.remove")}><Trash2 className="h-4 w-4" /></button>}
+                          </td>
+                        </tr>
+                      );
+                    });
+                  })
                 )}
               </tbody>
             </table>
           </div>
+
+          {/* Run-test console — output of the smoke-test container. */}
+          {(testing || testRes) && (
+            <div className="rounded-lg border border-border bg-card">
+              <div className="flex items-center justify-between border-b border-border px-3 py-2 text-xs">
+                <span className="inline-flex items-center gap-2 font-medium">
+                  <TerminalSquare className="h-4 w-4" /> {t("hostDetail.testConsole")}
+                  {testing && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
+                  {!testing && testRes && (testRes.ok
+                    ? <span className="inline-flex items-center gap-1 text-emerald-400"><CheckCircle className="h-3.5 w-3.5" /> {t("hostDetail.testOk")}</span>
+                    : <span className="inline-flex items-center gap-1 text-red-400"><XCircle className="h-3.5 w-3.5" /> {t("hostDetail.testFailed")}</span>)}
+                </span>
+                {testRes && <button className="text-muted-foreground hover:text-foreground" onClick={() => setTestRes(null)}>{t("common.close")}</button>}
+              </div>
+              <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all px-3 py-3 font-mono text-[11px] leading-relaxed text-muted-foreground">{testing ? t("hostDetail.testRunning") : testRes?.output}</pre>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -19,5 +19,9 @@
   "kind": "Tipo",
   "kindUsers": "Enumeração de usuários",
   "kindPasswords": "Senhas",
-  "kindCreds": "Credenciais"
+  "kindCreds": "Credenciais",
+  "confirmEmptyTitle": "Criar uma wordlist vazia?",
+  "confirmEmpty": "Nenhum arquivo foi selecionado, então esta wordlist será criada vazia. Você pode preenchê-la depois pelo editor inline. Continuar?",
+  "tooLargeTitle": "Arquivo muito grande para editar",
+  "tooLarge": "Esta wordlist tem {size} — muito grande para editar inline no navegador. A edição inline só está disponível para arquivos de até 1 MB."
 }

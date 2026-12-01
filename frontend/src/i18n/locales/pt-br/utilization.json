@@ -1,8 +1,9 @@
 {
-  "title": "Utilização",
+  "title": "IP Utilization",
   "subtitle": "Janela de uso por IP de origem (egress)",
   "empty": "Sem dados de utilização ainda.",
   "srcIp": "IP de origem",
   "firstUse": "Primeiro uso",
-  "lastUse": "Último uso"
+  "lastUse": "Último uso",
+  "isTor": "É Tor"
 }

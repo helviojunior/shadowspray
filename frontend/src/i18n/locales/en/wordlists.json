@@ -19,5 +19,9 @@
   "kind": "Type",
   "kindUsers": "User Enumeration",
   "kindPasswords": "Passwords",
-  "kindCreds": "Credentials"
+  "kindCreds": "Credentials",
+  "confirmEmptyTitle": "Create an empty wordlist?",
+  "confirmEmpty": "No file was selected, so this wordlist will be created empty. You can fill it in later with the inline editor. Continue?",
+  "tooLargeTitle": "File too large to edit",
+  "tooLarge": "This wordlist is {size} — too large to edit inline in the browser. Inline editing is only available for files up to 1 MB."
 }

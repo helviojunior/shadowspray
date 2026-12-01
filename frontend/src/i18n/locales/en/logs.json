@@ -1,0 +1,12 @@
+{
+  "title": "Logs",
+  "subtitle": "Live application and orchestrator logs (in-memory, recent lines)",
+  "pause": "Pause",
+  "resume": "Resume",
+  "clear": "Clear",
+  "filter": "Filter text…",
+  "count": "{n} lines",
+  "empty": "No log lines match.",
+  "toBottom": "Jump to latest",
+  "confirmClear": "Clear the captured log buffer?"
+}

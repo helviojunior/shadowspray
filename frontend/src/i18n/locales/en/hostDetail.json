@@ -15,6 +15,12 @@
   "done": "Done",
   "oldRemoved": " ({n} old ones removed)",
   "error": "Error",
+  "debugOutput": "Debug output (build + container start)",
+  "runTest": "Run test",
+  "testConsole": "Test console",
+  "testRunning": "Starting a container and running the test…",
+  "testOk": "Container started OK",
+  "testFailed": "Test failed",
   "noImages": "No shadowspray/* image on this host.",
   "present": "present"
 }

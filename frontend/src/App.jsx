@@ -24,7 +24,9 @@ import Credentials from "pages/Credentials";
 import Attempts from "pages/Attempts";
 import Tenants from "pages/Tenants";
 import Utilization from "pages/Utilization";
+import LogsView from "pages/LogsView";
 import Wordlists from "pages/Wordlists";
+import WordlistEdit from "pages/WordlistEdit";
 import Hosts from "pages/Hosts";
 import HostNew from "pages/HostNew";
 import HostDetail from "pages/HostDetail";
@@ -102,11 +104,13 @@ const router = createBrowserRouter([
           { path: "/jobs", element: <Jobs /> },
           { path: "/jobs/:id", element: <JobDetail /> },
           { path: "/console", element: <Console /> },
+          { path: "/logs", element: <LogsView /> },
           { path: "/credentials", element: <Credentials /> },
           { path: "/attempts", element: <Attempts /> },
           { path: "/tenants", element: <Tenants /> },
           { path: "/utilization", element: <Utilization /> },
           { path: "/resources/wordlists", element: <Wordlists /> },
+          { path: "/resources/wordlists/:guid", element: <WordlistEdit /> },
           { path: "/hosts", element: <Hosts /> },
           { path: "/hosts/:guid", element: <HostDetail /> },
           { path: "/hosts/:guid/edit", element: <HostNew /> },

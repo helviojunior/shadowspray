@@ -9,7 +9,7 @@
   "credentials": "Credenciais",
   "attempts": "Tentativas",
   "tenants": "Tenant O365",
-  "utilization": "Utilização",
+  "utilization": "IP Utilization",
   "resources": "Recursos",
   "wordlists": "Wordlists",
   "config": "Configuração",
@@ -19,5 +19,6 @@
   "settings": "Geral",
   "audit": "Auditoria",
   "externalCalls": "Chamadas externas",
-  "signOut": "Sair"
+  "signOut": "Sair",
+  "logs": "Logs"
 }

@@ -9,7 +9,7 @@
   "credentials": "Credentials",
   "attempts": "Attempts",
   "tenants": "O365 Tenant",
-  "utilization": "Utilization",
+  "utilization": "IP Utilization",
   "resources": "Resources",
   "wordlists": "Wordlists",
   "config": "Configuration",
@@ -19,5 +19,6 @@
   "settings": "General",
   "audit": "Auditing",
   "externalCalls": "External calls",
-  "signOut": "Sign out"
+  "signOut": "Sign out",
+  "logs": "Logs"
 }

@@ -20,5 +20,6 @@
   "defaultView": "Exibindo jobs ativos (em execução primeiro); finalizados ocultos.",
   "filterView": "Filtrando por: {status}",
   "clearFilter": "Limpar filtro",
-  "emptyDefault": "Nenhum job ativo — clique em um card acima para ver os finalizados."
+  "emptyDefault": "Nenhum job ativo — clique em um card acima para ver os finalizados.",
+  "loadedCount": "{n} jobs carregados"
 }

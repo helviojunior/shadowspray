@@ -1,0 +1,12 @@
+{
+  "title": "Logs",
+  "subtitle": "Logs da aplicação e do orquestrador ao vivo (em memória, linhas recentes)",
+  "pause": "Pausar",
+  "resume": "Retomar",
+  "clear": "Limpar",
+  "filter": "Filtrar texto…",
+  "count": "{n} linhas",
+  "empty": "Nenhuma linha de log corresponde.",
+  "toBottom": "Ir para o final",
+  "confirmClear": "Limpar o buffer de logs capturados?"
+}
