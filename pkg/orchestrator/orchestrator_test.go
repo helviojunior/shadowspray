@@ -217,3 +217,83 @@ func TestSharedPoolGate(t *testing.T) {
 		t.Fatal("a fresh gate should be a new channel")
 	}
 }
+
+// peakRunner tracks the maximum number of concurrent Run calls.
+type peakRunner struct {
+	mu   sync.Mutex
+	live int
+	peak int
+	hold time.Duration
+}
+
+func (p *peakRunner) EnsureImage(ctx context.Context, host *spraydb.DockerHost, imageRef, version string) (bool, error) {
+	return false, nil
+}
+
+func (p *peakRunner) Run(ctx context.Context, host *spraydb.DockerHost, plan *sprayer.Plan, name string, sink dockerx.LogSink) (*dockerx.RunResult, error) {
+	p.mu.Lock()
+	p.live++
+	if p.live > p.peak {
+		p.peak = p.live
+	}
+	p.mu.Unlock()
+	time.Sleep(p.hold)
+	p.mu.Lock()
+	p.live--
+	p.mu.Unlock()
+	return validResult(), nil
+}
+
+// TestSharedPoolCapsConcurrency verifies that two campaigns on the same pool
+// never run more containers at once than the pool's absolute "simultaneous" cap.
+func TestSharedPoolCapsConcurrency(t *testing.T) {
+	s := openStore(t)
+	host := &spraydb.DockerHost{Name: "h1", Kind: spraydb.HostLocal, Endpoint: "unix:///x", Enabled: true}
+	if err := s.CreateDockerHost(host); err != nil {
+		t.Fatal(err)
+	}
+	const cap = 3
+	pool := &spraydb.SprayPool{Name: "shared", Simultaneous: cap}
+	if err := s.CreateSprayPool(pool); err != nil {
+		t.Fatal(err)
+	}
+	mkCamp := func(name string, nJobs int) *spraydb.Campaign {
+		c := &spraydb.Campaign{Name: name, Mode: spraydb.ModeSpray, Domain: "acme.com",
+			Sprayer: "trevorspray", Profile: spraydb.ProfileDirect, PoolID: pool.ID, MaxTries: 3}
+		if err := s.CreateCampaign(c); err != nil {
+			t.Fatal(err)
+		}
+		jobs := make([]*spraydb.Job, nJobs)
+		for i := 0; i < nJobs; i++ {
+			jobs[i] = &spraydb.Job{CampaignID: c.ID, Index: i, TargetFile: "spray.txt", Content: "bob@acme.com:Winter2025"}
+		}
+		if err := s.CreateJobs(jobs); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	c1 := mkCamp("c1", 8)
+	c2 := mkCamp("c2", 8)
+
+	pr := &peakRunner{hold: 15 * time.Millisecond}
+	o := New(s, pr, fastCfg())
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); _ = o.RunCampaign(context.Background(), c1.ID) }()
+	go func() { defer wg.Done(); _ = o.RunCampaign(context.Background(), c2.ID) }()
+	wg.Wait()
+
+	if pr.peak > cap {
+		t.Fatalf("peak concurrency %d exceeded pool cap %d", pr.peak, cap)
+	}
+	if pr.peak == 0 {
+		t.Fatal("no containers ran")
+	}
+	for _, c := range []*spraydb.Campaign{c1, c2} {
+		stats, _ := s.JobStats(c.ID)
+		if stats[spraydb.JobCompleted] != 8 {
+			t.Fatalf("%s: expected 8 completed, got %+v", c.Name, stats)
+		}
+	}
+}

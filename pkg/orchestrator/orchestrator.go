@@ -223,12 +223,22 @@ func (o *Orchestrator) worker(ctx context.Context, camp *spraydb.Campaign, pool 
 		if ctx.Err() != nil || o.paused(camp.ID) {
 			return
 		}
+		// Acquire a pool slot BEFORE claiming a job, so a job is only claimed and
+		// marked "running" when it can actually execute. With no free slot the job
+		// stays pending and the worker waits here — never a fake "running".
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			return
+		}
 		job, err := o.store.ClaimNextJob(camp.ID, host.ID)
 		if err != nil {
+			<-sem
 			log.Error("claim job failed", "err", err)
 			return
 		}
 		if job == nil {
+			<-sem // release the slot; nothing to run right now
 			if !o.hasUnfinished(camp.ID) {
 				return
 			}
@@ -239,13 +249,17 @@ func (o *Orchestrator) worker(ctx context.Context, camp *spraydb.Campaign, pool 
 			}
 			continue
 		}
-		o.process(ctx, camp, pool, host, job, sem)
+		o.process(ctx, camp, pool, host, job, sem) // releases the slot when done
 	}
 }
 
 // process runs one job: plan -> run (with live logs + heartbeat) -> parse ->
 // persist / retry.
 func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool *spraydb.SprayPool, host *spraydb.DockerHost, job *spraydb.Job, sem chan struct{}) {
+	// The worker already holds a pool slot for this job; release it when done.
+	if sem != nil {
+		defer func() { <-sem }()
+	}
 	instanceID := uuid.NewString()
 	_ = o.store.SetJobInstance(job.ID, instanceID)
 	o.sys(job, camp.ID, instanceID, fmt.Sprintf("[job %d] starting on host %q (instance %s, attempt %d)\n", job.ID, host.Name, instanceID, job.Attempt))
@@ -277,18 +291,6 @@ func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool
 	if err != nil {
 		o.fail(job, camp, instanceID, "plan: "+err.Error())
 		return
-	}
-
-	// Global concurrency gate: never run more containers at once than the
-	// configured "simultaneous processors". Blocks here when all slots are busy.
-	if sem != nil {
-		select {
-		case sem <- struct{}{}:
-			defer func() { <-sem }()
-		case <-ctx.Done():
-			o.retryOrFail(job, camp, instanceID, "cancelled while waiting for a run slot")
-			return
-		}
 	}
 
 	// Heartbeat while running.
