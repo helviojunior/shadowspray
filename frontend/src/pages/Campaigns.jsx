@@ -5,7 +5,7 @@ import { PageHeader, Table, Badge, Spinner, useAsync } from "components/common";
 import { Button } from "components/ui/button";
 import { useI18n } from "i18n";
 
-const MODE_LABEL = { spray: "campaigns.modeSpray", "user-enum": "campaigns.modeUserEnum", "tenant-recon": "campaigns.modeRecon" };
+const MODE_LABEL = { spray: "campaigns.modeSpray", credential: "campaigns.modeCredential", "user-enum": "campaigns.modeUserEnum", "tenant-recon": "campaigns.modeRecon" };
 const PROFILE_LABEL = { full: "campaigns.profileFull", "python-direto": "campaigns.profileDirect" };
 
 export default function Campaigns() {

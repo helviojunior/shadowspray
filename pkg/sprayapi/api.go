@@ -462,7 +462,7 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 			return nil, badReq("wordlists not available")
 		}
 		kind := p.WordlistKind
-		if kind != spraydb.WordlistPasswords {
+		if kind != spraydb.WordlistPasswords && kind != spraydb.WordlistCreds {
 			kind = spraydb.WordlistUsers
 		}
 		if p.Source == spraydb.WordlistURL {
@@ -669,6 +669,11 @@ func (a *API) createCampaign(p *req) (any, error) {
 		}
 	}
 
+	// Credential stuffing sprays the exact user:password pairs only — the
+	// separate user/password dimensions do not apply.
+	if camp.Mode == spraydb.ModeCredential {
+		users, passwords = nil, nil
+	}
 	in := prepare.Input{
 		Users: users, Passwords: passwords, Creds: creds, Domain: p.Domain,
 		MinLines: camp.MinLines, MaxLines: camp.MaxLines, LineFmt: camp.LineFmt,

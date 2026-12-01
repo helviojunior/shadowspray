@@ -10,7 +10,8 @@ package sprayer
 type Mode string
 
 const (
-	ModeSpray       Mode = "spray"        // password spraying
+	ModeSpray       Mode = "spray"        // password spraying (users × passwords)
+	ModeCredential  Mode = "credential"   // credential stuffing (user:password pairs)
 	ModeUserEnum    Mode = "user-enum"    // valid-user enumeration
 	ModeTenantRecon Mode = "tenant-recon" // O365 tenant enumeration
 )

@@ -8,6 +8,7 @@
   "colJobs": "Jobs",
   "colCreated": "Criada",
   "modeSpray": "Password spray",
+  "modeCredential": "Credential stuffing",
   "modeUserEnum": "Enumeração de usuários",
   "modeRecon": "Recon de tenant O365",
   "profileFull": "Full (Tor)",

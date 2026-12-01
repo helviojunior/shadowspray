@@ -12,6 +12,7 @@ import { useI18n } from "i18n";
 // mode, so it is intentionally not offered here.
 const MODES = [
   { v: "spray", label: "modeSpray" },
+  { v: "credential", label: "modeCredential" },
   { v: "user-enum", label: "modeUserEnum" },
 ];
 const PROFILES = [
@@ -84,7 +85,7 @@ export default function CampaignNew() {
   const { data: wordlists } = useAsync(() => call("wordlist_list"), []);
   const [f, setF] = useState({
     name: "", client_guid: "", mode: "spray", domain: "", profile: "full", pool_id: 0,
-    method: "onedrive", user_wordlists: [], pass_wordlists: [],
+    method: "onedrive", user_wordlists: [], pass_wordlists: [], creds_wordlists: [],
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -98,8 +99,9 @@ export default function CampaignNew() {
         name: f.name, client_guid: f.client_guid, mode: f.mode, domain: f.domain, profile: f.profile,
         pool_id: Number(f.pool_id) || 0,
         method: f.mode === "user-enum" ? f.method : "",
-        user_wordlists: f.user_wordlists,
+        user_wordlists: f.mode === "credential" ? [] : f.user_wordlists,
         pass_wordlists: f.mode === "spray" ? f.pass_wordlists : [],
+        creds_wordlists: f.mode === "credential" ? f.creds_wordlists : [],
       });
       navigate(`/campaigns/${res.campaign.GUID}`);
     } catch (e2) {
@@ -111,8 +113,9 @@ export default function CampaignNew() {
 
   // Wordlist filter is conditioned on the campaign mode: user enumeration uses
   // only user wordlists; password spray uses user + password wordlists.
-  const userLists = (wordlists || []).filter((w) => w.Kind !== "passwords");
+  const userLists = (wordlists || []).filter((w) => !w.Kind || w.Kind === "users");
   const passLists = (wordlists || []).filter((w) => w.Kind === "passwords");
+  const credsLists = (wordlists || []).filter((w) => w.Kind === "creds");
   const noWordlists = !(wordlists || []).length;
   const clientDomains = ((clients || []).find((c) => c.GUID === f.client_guid)?.Domains) || [];
 
@@ -185,10 +188,17 @@ export default function CampaignNew() {
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label>{t("campaignNew.usersWordlists")}</Label>
-            <MultiWordlistSelect lists={userLists} value={f.user_wordlists} onChange={(v) => set("user_wordlists", v)} placeholder={t("campaignNew.wordlistPlaceholder")} />
-          </div>
+          {f.mode === "credential" ? (
+            <div className="space-y-1.5">
+              <Label>{t("campaignNew.credsWordlists")}</Label>
+              <MultiWordlistSelect lists={credsLists} value={f.creds_wordlists} onChange={(v) => set("creds_wordlists", v)} placeholder={t("campaignNew.wordlistPlaceholder")} />
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <Label>{t("campaignNew.usersWordlists")}</Label>
+              <MultiWordlistSelect lists={userLists} value={f.user_wordlists} onChange={(v) => set("user_wordlists", v)} placeholder={t("campaignNew.wordlistPlaceholder")} />
+            </div>
+          )}
           {f.mode === "spray" && (
             <div className="space-y-1.5">
               <Label>{t("campaignNew.passwordsWordlists")}</Label>

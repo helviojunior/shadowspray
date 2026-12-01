@@ -10,7 +10,8 @@ import "time"
 
 // Campaign mode.
 const (
-	ModeSpray       = "spray"        // password spraying
+	ModeSpray       = "spray"        // password spraying (users × passwords)
+	ModeCredential  = "credential"   // credential stuffing (user:password pairs)
 	ModeUserEnum    = "user-enum"    // valid-user enumeration
 	ModeTenantRecon = "tenant-recon" // O365 tenant enumeration
 )

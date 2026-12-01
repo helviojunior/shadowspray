@@ -50,7 +50,7 @@ export default function CampaignDetail() {
     <div className="space-y-6">
       <PageHeader
         title={c.Name}
-        subtitle={`${t(`campaigns.mode${{ spray: "Spray", "user-enum": "UserEnum", "tenant-recon": "Recon" }[c.Mode] || ""}`, c.Mode)} · ${t(`campaigns.profile${{ full: "Full", "python-direto": "Direct" }[c.Profile] || ""}`, c.Profile)} · ${c.Domain || t("campaignDetail.noDomain")}`}
+        subtitle={`${t(`campaigns.mode${{ spray: "Spray", credential: "Credential", "user-enum": "UserEnum", "tenant-recon": "Recon" }[c.Mode] || ""}`, c.Mode)} · ${t(`campaigns.profile${{ full: "Full", "python-direto": "Direct" }[c.Profile] || ""}`, c.Profile)} · ${c.Domain || t("campaignDetail.noDomain")}`}
         actions={
           <div className="flex gap-2">
             <Link to={`/console?campaign=${c.ID}`}><Button size="sm" variant="outline"><Terminal className="h-4 w-4" /> {t("campaignDetail.console")}</Button></Link>

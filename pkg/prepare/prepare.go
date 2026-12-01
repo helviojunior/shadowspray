@@ -235,7 +235,18 @@ func Generate(in Input, skip SkipFunc, rnd *rand.Rand) ([]Block, Stats, error) {
 			if !ok {
 				continue
 			}
-			email = stripWinDomain(email)
+			email = stripWinDomain(strings.TrimSpace(email))
+			if email == "" {
+				continue
+			}
+			// Append the campaign domain to a bare username (e.g. "jdoe:Pass1"),
+			// leaving an already-qualified e-mail untouched.
+			if !isEmail(email) {
+				if in.Domain == "" {
+					continue
+				}
+				email = email + "@" + in.Domain
+			}
 			if err := add(email, password); err != nil {
 				return nil, st, err
 			}

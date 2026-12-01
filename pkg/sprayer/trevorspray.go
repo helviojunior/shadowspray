@@ -77,7 +77,10 @@ func (t *TrevorSpray) Plan(p Params) (*Plan, error) {
 	}
 
 	switch p.Mode {
-	case ModeSpray:
+	case ModeSpray, ModeCredential:
+		// Both modes feed TrevorSpray a file of user:password lines (-up). The
+		// difference is only how the lines are generated: spray sprays every
+		// password across all users, while credential tries the exact pairs.
 		if len(p.Content) == 0 {
 			return nil, fmt.Errorf("trevorspray: spray job has no target content")
 		}
