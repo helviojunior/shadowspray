@@ -49,7 +49,12 @@ function Field({ label, children }) {
 
 function TenantCard({ ten }) {
   const { t } = useI18n();
+  const toast = useToast();
   const [showRaw, setShowRaw] = useState(false);
+  const copy = async (text) => {
+    try { await navigator.clipboard.writeText(text); toast.success(t("common.copied")); } catch { /* */ }
+  };
+  const related = parseDomains(ten.RelatedDomains);
   return (
     <div className="rounded-lg border border-border bg-card p-5">
       <div className="mb-3 flex items-center justify-between">
@@ -63,7 +68,19 @@ function TenantCard({ ten }) {
         <Field label={t("clientDetail.sts")}>{ten.STS}</Field>
         <Field label={t("clientDetail.brand")}>{ten.Brand}</Field>
         <Field label={t("clientDetail.collected")}>{fmtDate(ten.CreatedAt)}</Field>
-        <Field label={t("clientDetail.relatedDomains")}>{ten.RelatedDomains}</Field>
+      </div>
+      <div className="mt-4 space-y-1">
+        <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("clientDetail.relatedDomains")}</div>
+        {related.length ? (
+          <div className="flex flex-wrap gap-2">
+            {related.map((d) => (
+              <button key={d} type="button" onClick={() => copy(d)} title={t("common.copy")}
+                className="rounded-full bg-muted px-2 py-0.5 text-xs transition-colors hover:bg-primary/20 hover:text-primary">
+                {d}
+              </button>
+            ))}
+          </div>
+        ) : <div className="text-sm">—</div>}
       </div>
       {ten.Raw && (
         <div className="mt-3">
@@ -165,7 +182,12 @@ export default function ClientDetail() {
             <div className="sm:col-span-2 space-y-1">
               <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t("common.domains")}</div>
               <div className="flex flex-wrap gap-2">
-                {(client.Domains || []).map((d) => <span key={d} className="rounded-full bg-muted px-2 py-0.5 text-xs">{d}</span>)}
+                {(client.Domains || []).map((d) => (
+                  <button key={d} type="button" onClick={() => copy(d)} title={t("common.copy")}
+                    className="rounded-full bg-muted px-2 py-0.5 text-xs transition-colors hover:bg-primary/20 hover:text-primary">
+                    {d}
+                  </button>
+                ))}
               </div>
             </div>
           </div>
@@ -195,7 +217,12 @@ export default function ClientDetail() {
                       <Field label={t("clientDetail.otherDomains")}>
                         {others.length ? (
                           <div className="flex flex-wrap gap-2">
-                            {others.map((d) => <span key={d} className="rounded-full bg-muted px-2 py-0.5 text-xs">{d}</span>)}
+                            {others.map((d) => (
+                              <button key={d} type="button" onClick={() => copy(d)} title={t("common.copy")}
+                                className="rounded-full bg-muted px-2 py-0.5 text-xs transition-colors hover:bg-primary/20 hover:text-primary">
+                                {d}
+                              </button>
+                            ))}
                           </div>
                         ) : "—"}
                       </Field>
