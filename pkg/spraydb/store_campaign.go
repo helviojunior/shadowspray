@@ -93,6 +93,27 @@ func (s *Store) ListCampaigns() ([]*Campaign, error) {
 	return out, rows.Err()
 }
 
+// ResumableCampaignIDs returns the IDs of campaigns left in the running state by
+// a previous process, so a restart can resume them automatically. Paused, draft
+// and finished campaigns are not resumed.
+func (s *Store) ResumableCampaignIDs() ([]int64, error) {
+	rows, err := s.db.Query(`SELECT id FROM campaigns
+		WHERE status=? AND deleted_at IS NULL ORDER BY id ASC`, CampaignRunning)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // ListCampaignsByClient returns a client's campaigns, optionally restricted to a
 // mode (e.g. tenant-recon), newest first.
 func (s *Store) ListCampaignsByClient(clientID int64, mode string) ([]*Campaign, error) {

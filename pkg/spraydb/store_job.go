@@ -158,10 +158,11 @@ func (s *Store) FinishJob(jobID int64, status, srcIP string, isTor bool, errMsg,
 }
 
 // RequeueJob bumps the attempt counter and returns a job to the pending queue
-// (used by retries and the watchdog).
+// (used by retries and the watchdog). The instance ID is cleared so a pending
+// job never carries the dead container's instance.
 func (s *Store) RequeueJob(jobID int64) error {
 	_, err := s.db.Exec(`UPDATE jobs SET status=?, attempt=attempt+1, host_id=0,
-		started_at=NULL, ended_at=NULL, heartbeat_at=NULL WHERE id=?`, JobPending, jobID)
+		instance_id=NULL, started_at=NULL, ended_at=NULL, heartbeat_at=NULL WHERE id=?`, JobPending, jobID)
 	return err
 }
 
@@ -177,6 +178,39 @@ func (s *Store) RequeueCampaignJobs(campaignID int64) (int64, error) {
 		return 0, err
 	}
 	return res.RowsAffected()
+}
+
+// RecoverJobsOnStartup cleans up after a crashed or restarted process whose
+// containers are gone: every job left running is reset to pending (attempt kept —
+// a restart is not the job's own failure), and every pending job's stale instance
+// ID is cleared so no pending job shows a dead container. Returns how many jobs
+// were requeued from running, and how many pending instance IDs were cleared.
+func (s *Store) RecoverJobsOnStartup() (requeued, cleared int64, err error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+
+	rq, err := tx.Exec(`UPDATE jobs SET status=?, host_id=0, instance_id=NULL,
+		started_at=NULL, ended_at=NULL, heartbeat_at=NULL
+		WHERE status=?`, JobPending, JobRunning)
+	if err != nil {
+		return 0, 0, err
+	}
+	// Clear any remaining pending instance IDs (e.g. jobs requeued by an older
+	// build that did not clear them).
+	cl, err := tx.Exec(`UPDATE jobs SET instance_id=NULL
+		WHERE status=? AND instance_id IS NOT NULL AND instance_id<>''`, JobPending)
+	if err != nil {
+		return 0, 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, 0, err
+	}
+	requeued, _ = rq.RowsAffected()
+	cleared, _ = cl.RowsAffected()
+	return requeued, cleared, nil
 }
 
 // ReconcileOrphans returns running jobs whose heartbeat is older than the

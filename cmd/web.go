@@ -177,6 +177,24 @@ func runWeb(cmd *cobra.Command, args []string) error {
 	mgr := newCampaignManager(ctx, orch)
 	builds := newBuildTracker()
 
+	// Startup recovery: a previous process may have died leaving jobs marked
+	// running (their containers are gone) and campaigns in the running state.
+	// Reset stale running jobs to pending (clearing instance IDs), then resume
+	// every campaign that was running so it continues automatically.
+	if requeued, cleared, rerr := sdb.RecoverJobsOnStartup(); rerr != nil {
+		log.Warn("startup job recovery failed", "err", rerr)
+	} else if requeued > 0 || cleared > 0 {
+		log.Info("startup job recovery", "requeued_running", requeued, "cleared_instances", cleared)
+	}
+	if ids, rerr := sdb.ResumableCampaignIDs(); rerr != nil {
+		log.Warn("startup campaign resume lookup failed", "err", rerr)
+	} else {
+		for _, id := range ids {
+			log.Info("resuming running campaign after startup", "id", id)
+			mgr.start(id)
+		}
+	}
+
 	dispatcher := &sprayapi.API{
 		Store:          sdb,
 		Title:          webOpts.Title,

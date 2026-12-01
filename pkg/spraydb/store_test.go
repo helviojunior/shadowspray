@@ -287,3 +287,80 @@ func TestTenantUpsert(t *testing.T) {
 		t.Fatalf("upsert did not update: ns=%s tid=%s", ns, tid)
 	}
 }
+
+func TestRecoverJobsOnStartup(t *testing.T) {
+	s := openTest(t)
+	c := &Campaign{Name: "acme", Mode: ModeSpray, Domain: "acme.com", Sprayer: "trevorspray",
+		Profile: ProfileFull, Status: CampaignRunning, MaxTries: 5}
+	if err := s.CreateCampaign(c); err != nil {
+		t.Fatal(err)
+	}
+	jobs := []*Job{
+		{CampaignID: c.ID, Index: 0, TargetFile: "f0"},
+		{CampaignID: c.ID, Index: 1, TargetFile: "f1"},
+		{CampaignID: c.ID, Index: 2, TargetFile: "f2"},
+	}
+	if err := s.CreateJobs(jobs); err != nil {
+		t.Fatal(err)
+	}
+	// Job 0: running with an instance (a dead container). Job 1: pending but still
+	// carrying a stale instance. Job 2: pending, clean.
+	j0, _ := s.ClaimNextJob(c.ID, 7) // -> running
+	_ = s.SetJobInstance(j0.ID, "inst-running")
+	_ = s.SetJobInstance(jobs[1].ID, "inst-stale") // job 1 stays pending
+
+	requeued, cleared, err := s.RecoverJobsOnStartup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if requeued != 1 {
+		t.Fatalf("requeued = %d, want 1", requeued)
+	}
+	if cleared != 1 {
+		t.Fatalf("cleared = %d, want 1", cleared)
+	}
+	// No job should be running, and none should carry an instance ID.
+	all, _ := s.ListJobs(c.ID)
+	for _, j := range all {
+		if j.Status == JobRunning {
+			t.Fatalf("job %d still running", j.ID)
+		}
+		if j.InstanceID != "" {
+			t.Fatalf("job %d still has instance %q", j.ID, j.InstanceID)
+		}
+	}
+}
+
+func TestResumableCampaignIDs(t *testing.T) {
+	s := openTest(t)
+	mk := func(name, status string) *Campaign {
+		c := &Campaign{Name: name, Mode: ModeSpray, Domain: "x.com", Sprayer: "trevorspray",
+			Profile: ProfileFull, Status: status, MaxTries: 5}
+		if err := s.CreateCampaign(c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	run1 := mk("run1", CampaignRunning)
+	mk("paused", CampaignPaused)
+	mk("draft", CampaignDraft)
+	run2 := mk("run2", CampaignRunning)
+	gone := mk("gone", CampaignRunning)
+	if err := s.SoftDeleteCampaign(gone.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	ids, err := s.ResumableCampaignIDs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[int64]bool{run1.ID: true, run2.ID: true}
+	if len(ids) != 2 {
+		t.Fatalf("got %v, want running non-deleted only", ids)
+	}
+	for _, id := range ids {
+		if !want[id] {
+			t.Fatalf("unexpected id %d in %v", id, ids)
+		}
+	}
+}
