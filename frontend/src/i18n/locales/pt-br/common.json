@@ -31,5 +31,7 @@
   "domains": "Domínios",
   "progress": "Progresso",
   "summary": "Resumo",
-  "inSystem": "{n} no sistema"
+  "inSystem": "{n} no sistema",
+  "showPasswords": "Exibir senhas",
+  "hidePasswords": "Ocultar senhas"
 }

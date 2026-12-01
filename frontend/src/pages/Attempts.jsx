@@ -3,6 +3,7 @@ import { Search, Download } from "lucide-react";
 import { useCall, fmtDate, downloadBase64 } from "lib/ss";
 import { useI18n } from "i18n";
 import { PageHeader, Table, Spinner, useAsync } from "components/common";
+import { Secret } from "contexts/SecretsContext";
 import { Input } from "components/ui/input";
 import { Button } from "components/ui/button";
 import { cn } from "lib/utils";
@@ -120,7 +121,7 @@ export default function Attempts() {
           rowClass={(row) => (effectiveStatus(row.Status) === "User does not exist" ? "text-muted-foreground" : "")}
           columns={[
             { key: "user", header: t("attempts.user"), render: (row) => `${row.Username}${row.Domain ? `@${row.Domain}` : ""}` },
-            ...(tab === "spray" ? [{ key: "pass", header: t("attempts.password"), render: (row) => <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{row.Password || "—"}</code> }] : []),
+            ...(tab === "spray" ? [{ key: "pass", header: t("attempts.password"), render: (row) => <code className="rounded bg-muted px-1.5 py-0.5 text-xs"><Secret value={row.Password} /></code> }] : []),
             { key: "date", header: t("attempts.dateTime"), render: (row) => fmtDate(row.CreatedAt) },
             { key: "status", header: t("common.status"), render: (row) => {
               const s = effectiveStatus(row.Status);

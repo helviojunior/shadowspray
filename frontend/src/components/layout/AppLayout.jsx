@@ -4,9 +4,10 @@ import { createPortal } from "react-dom";
 import {
   LayoutDashboard, Rocket, KeyRound, FileText, Settings, Radio, Building2,
   ChevronDown, ChevronLeft, ChevronRight, Moon, Sun, LogOut, Languages,
-  AlertTriangle, RefreshCw, X,
+  AlertTriangle, RefreshCw, X, Eye, EyeOff,
 } from "lucide-react";
 import Logo from "components/brand/Logo";
+import { useSecrets } from "contexts/SecretsContext";
 import { cn } from "lib/utils";
 import { useAuth } from "contexts/AuthContext";
 import { useUiSettings } from "contexts/UiSettingsContext";
@@ -79,6 +80,19 @@ export function ThemeToggle({ darkMode, setDarkMode }) {
   return (
     <Button variant="ghost" size="icon" onClick={() => setDarkMode(!darkMode)} className="rounded-full" aria-label="Tema">
       {darkMode ? <Sun size={20} /> : <Moon size={20} />}
+    </Button>
+  );
+}
+
+// SecretsToggle flips the global show/hide-passwords preference (persisted,
+// applied on-the-fly everywhere). Eye = passwords visible, EyeOff = hidden.
+export function SecretsToggle() {
+  const { show, toggle } = useSecrets();
+  const { t } = useI18n();
+  const label = show ? t("common.hidePasswords") : t("common.showPasswords");
+  return (
+    <Button variant="ghost" size="icon" onClick={toggle} className="rounded-full" aria-label={label} title={label}>
+      {show ? <Eye size={20} /> : <EyeOff size={20} />}
     </Button>
   );
 }
@@ -362,8 +376,12 @@ export default function AppLayout({ darkMode, setDarkMode }) {
         <div className="flex items-center gap-3 flex-1 justify-end px-6 py-3">
           <div className="h-6 w-px bg-border" />
           <LanguageSelect />
+          <div className="h-6 w-px bg-border" />
+          <SecretsToggle />
+          <div className="h-6 w-px bg-border" />
           <ThemeToggle darkMode={darkMode} setDarkMode={setDarkMode} />
-          {user && <span className="hidden text-sm text-muted-foreground sm:inline">{user.username}</span>}
+          <div className="h-6 w-px bg-border" />
+          {user && <><span className="hidden text-sm text-muted-foreground sm:inline">{user.username}</span><div className="hidden h-6 w-px bg-border sm:block" /></>}
           <Button size="sm" variant="ghost" onClick={doLogout}><LogOut className="h-4 w-4" /> {t("nav.signOut")}</Button>
         </div>
       </header>

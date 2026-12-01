@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "contexts/AuthContext";
 import { DialogProvider } from "contexts/DialogContext";
 import { ToastProvider } from "contexts/ToastContext";
 import { UiSettingsProvider } from "contexts/UiSettingsContext";
+import { SecretsProvider } from "contexts/SecretsContext";
 import { ConnectionStatusProvider } from "contexts/ConnectionStatusContext";
 import { I18nProvider } from "i18n";
 import AppLayout from "components/layout/AppLayout";
@@ -55,9 +56,11 @@ function Root() {
         <AuthProvider>
           <DialogProvider>
             <UiSettingsProvider>
-              <ConnectionStatusProvider>
-                <Outlet />
-              </ConnectionStatusProvider>
+              <SecretsProvider>
+                <ConnectionStatusProvider>
+                  <Outlet />
+                </ConnectionStatusProvider>
+              </SecretsProvider>
             </UiSettingsProvider>
           </DialogProvider>
         </AuthProvider>

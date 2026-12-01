@@ -31,5 +31,7 @@
   "domains": "Domains",
   "progress": "Progress",
   "summary": "Summary",
-  "inSystem": "{n} in the system"
+  "inSystem": "{n} in the system",
+  "showPasswords": "Show passwords",
+  "hidePasswords": "Hide passwords"
 }

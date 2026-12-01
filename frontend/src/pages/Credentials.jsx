@@ -4,6 +4,7 @@ import { useCall, fmtDate, downloadBase64 } from "lib/ss";
 import { useI18n } from "i18n";
 import { ansiToSpans } from "lib/ansi";
 import { PageHeader, Spinner, Badge, Empty, useAsync } from "components/common";
+import { Secret, useSecrets, maskSecretsIn } from "contexts/SecretsContext";
 import { Button } from "components/ui/button";
 
 export default function Credentials() {
@@ -55,10 +56,11 @@ export default function Credentials() {
 }
 
 function CredRow({ c, expanded, onToggle, t }) {
+  const { show } = useSecrets();
   const email = `${c.Username}${c.Domain ? `@${c.Domain}` : ""}`;
   const details = [
     [t("credentials.user"), email],
-    [t("credentials.password"), c.Password],
+    [t("credentials.password"), <Secret value={c.Password} />],
     [t("credentials.externalIp"), c.IP || "—"],
     ["Tor", c.IsTor ? <Badge status="running">Tor</Badge> : t("common.no")],
     [t("credentials.instance"), c.InstanceID || "—"],
@@ -70,7 +72,7 @@ function CredRow({ c, expanded, onToggle, t }) {
       <tr className="cursor-pointer border-b border-border/60 last:border-0 hover:bg-accent/40" onClick={onToggle}>
         <td className="px-3 py-2 text-muted-foreground">{expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</td>
         <td className="px-3 py-2 font-medium">{email}</td>
-        <td className="px-3 py-2"><code className="rounded bg-muted px-1.5 py-0.5 text-xs">{c.Password}</code></td>
+        <td className="px-3 py-2"><code className="rounded bg-muted px-1.5 py-0.5 text-xs"><Secret value={c.Password} /></code></td>
         <td className="px-3 py-2 font-mono text-xs">{c.IP || "—"}</td>
         <td className="px-3 py-2">{fmtDate(c.CreatedAt)}</td>
       </tr>
@@ -97,7 +99,7 @@ function CredRow({ c, expanded, onToggle, t }) {
                 <div className="mb-2 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Terminal className="h-3.5 w-3.5" /> {t("credentials.logTitle")}</div>
                 {c.Log && c.Log.trim() ? (
                   <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-[#0b0e14] p-3 font-mono text-[12px] leading-relaxed">
-                    {c.Log.split("\n").map((ln, i) => <div key={i}>{ansiToSpans(ln)}</div>)}
+                    {maskSecretsIn(c.Log, c.Password, show).split("\n").map((ln, i) => <div key={i}>{ansiToSpans(ln)}</div>)}
                   </pre>
                 ) : (
                   <div className="rounded-md border border-border bg-[#0b0e14] p-3 text-xs text-muted-foreground">{t("credentials.noLog")}</div>
