@@ -24,9 +24,12 @@ export default function Attempts() {
 
   const tabStatuses = TABS[tab].statuses;
   const statuses = statusFilter === "all" ? tabStatuses : [statusFilter];
+  // The password-spray tab only lists actual password attempts (rows with a
+  // password); the password-less existence verdicts belong to the enum tab.
+  const hasPassword = tab === "spray";
 
   const { data, loading } = useAsync(
-    () => call("tried_list", { campaign: 0, statuses, search, limit: 1000 }),
+    () => call("tried_list", { campaign: 0, statuses, search, has_password: hasPassword, limit: 1000 }),
     [tab, statusFilter, search]
   );
 
@@ -39,7 +42,7 @@ export default function Attempts() {
   }[s] || s);
 
   const exportAs = async (format) => {
-    const r = await call("export_tried", { campaign: 0, statuses, search, format });
+    const r = await call("export_tried", { campaign: 0, statuses, search, has_password: hasPassword, format });
     downloadBase64(r.data, r.filename, r.content_type);
   };
 

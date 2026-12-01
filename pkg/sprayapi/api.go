@@ -70,22 +70,23 @@ func maskWebhook(w *spraydb.Webhook) {
 
 // req is the union of accepted request fields (per-action subset used).
 type req struct {
-	GUID     string   `json:"guid"`
-	ID       int64    `json:"id"`
-	Campaign int64    `json:"campaign"`
-	Job      int64    `json:"job"`
-	After    int64    `json:"after"`
-	Running  bool     `json:"running"`
-	Limit    int      `json:"limit"`
-	Offset   int      `json:"offset"`
-	Search   string   `json:"search"`
-	Status   string   `json:"status"`
-	Statuses []string `json:"statuses"`
-	Format   string   `json:"format"` // export format: "xlsx" (default) | "csv"
-	Instance string   `json:"instance"`
-	Provider string   `json:"provider"`
-	Key      string   `json:"key"`
-	Value    string   `json:"value"`
+	GUID        string   `json:"guid"`
+	ID          int64    `json:"id"`
+	Campaign    int64    `json:"campaign"`
+	Job         int64    `json:"job"`
+	After       int64    `json:"after"`
+	Running     bool     `json:"running"`
+	Limit       int      `json:"limit"`
+	Offset      int      `json:"offset"`
+	Search      string   `json:"search"`
+	Status      string   `json:"status"`
+	Statuses    []string `json:"statuses"`
+	HasPassword bool     `json:"has_password"` // tried_list/export: only rows with a password
+	Format      string   `json:"format"`       // export format: "xlsx" (default) | "csv"
+	Instance    string   `json:"instance"`
+	Provider    string   `json:"provider"`
+	Key         string   `json:"key"`
+	Value       string   `json:"value"`
 
 	// campaign create
 	Name      string   `json:"name"`
@@ -340,7 +341,7 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 	case "cred_list":
 		return a.Store.ListCredentials(p.Campaign)
 	case "tried_list":
-		return a.Store.ListTriedLogins(spraydb.TriedFilter{CampaignID: p.Campaign, Status: p.Status, Statuses: p.Statuses, Search: p.Search, Limit: p.Limit, Offset: p.Offset})
+		return a.Store.ListTriedLogins(spraydb.TriedFilter{CampaignID: p.Campaign, Status: p.Status, Statuses: p.Statuses, Search: p.Search, HasPassword: p.HasPassword, Limit: p.Limit, Offset: p.Offset})
 	case "tenant_list":
 		return a.Store.ListTenantInfo()
 	case "utilization":
@@ -767,7 +768,7 @@ func (a *API) exportValid(p *req) (any, error) {
 
 // exportTried builds an .xlsx of every password attempt (status/date/ip).
 func (a *API) exportTried(p *req) (any, error) {
-	tried, err := a.Store.ListTriedLogins(spraydb.TriedFilter{CampaignID: p.Campaign, Status: p.Status, Statuses: p.Statuses, Search: p.Search})
+	tried, err := a.Store.ListTriedLogins(spraydb.TriedFilter{CampaignID: p.Campaign, Status: p.Status, Statuses: p.Statuses, Search: p.Search, HasPassword: p.HasPassword})
 	if err != nil {
 		return nil, err
 	}
