@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS campaigns (
 	notes       TEXT,
 	created_at  INTEGER NOT NULL,
 	started_at  INTEGER,
-	ended_at    INTEGER
+	ended_at    INTEGER,
+	deleted_at  INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_campaigns_status ON campaigns(status);
 
@@ -284,6 +285,7 @@ func migrate(db *sql.DB) {
 		`ALTER TABLE spray_pools ADD COLUMN spray_max_lines INTEGER NOT NULL DEFAULT 50`,
 		`ALTER TABLE spray_pools ADD COLUMN enum_min_lines INTEGER NOT NULL DEFAULT 50`,
 		`ALTER TABLE spray_pools ADD COLUMN enum_max_lines INTEGER NOT NULL DEFAULT 50`,
+		`ALTER TABLE campaigns ADD COLUMN deleted_at INTEGER`,
 	} {
 		_, _ = db.Exec(stmt)
 	}

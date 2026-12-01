@@ -77,7 +77,7 @@ func (s *Store) GetCampaignByGUID(guid string) (*Campaign, error) {
 
 // ListCampaigns returns campaigns, newest first.
 func (s *Store) ListCampaigns() ([]*Campaign, error) {
-	rows, err := s.db.Query(`SELECT ` + campaignCols + ` FROM campaigns ORDER BY created_at DESC, id DESC`)
+	rows, err := s.db.Query(`SELECT ` + campaignCols + ` FROM campaigns WHERE deleted_at IS NULL ORDER BY created_at DESC, id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +96,7 @@ func (s *Store) ListCampaigns() ([]*Campaign, error) {
 // ListCampaignsByClient returns a client's campaigns, optionally restricted to a
 // mode (e.g. tenant-recon), newest first.
 func (s *Store) ListCampaignsByClient(clientID int64, mode string) ([]*Campaign, error) {
-	q := `SELECT ` + campaignCols + ` FROM campaigns WHERE client_id=?`
+	q := `SELECT ` + campaignCols + ` FROM campaigns WHERE deleted_at IS NULL AND client_id=?`
 	args := []any{clientID}
 	if mode != "" {
 		q += ` AND mode=?`
@@ -151,6 +151,14 @@ func (s *Store) DeleteCampaign(id int64) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// SoftDeleteCampaign hides a campaign from listings while keeping its data
+// (used for campaigns that have already executed, so their results/history stay
+// available). Idempotent.
+func (s *Store) SoftDeleteCampaign(id int64) error {
+	_, err := s.db.Exec(`UPDATE campaigns SET deleted_at=? WHERE id=?`, time.Now().Unix(), id)
+	return err
 }
 
 // CampaignStatus returns just the status (cheap, polled by the orchestrator).

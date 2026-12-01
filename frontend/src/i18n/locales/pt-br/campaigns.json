@@ -6,5 +6,10 @@
   "colMode": "Modo",
   "colProfile": "Perfil",
   "colJobs": "Jobs",
-  "colCreated": "Criada"
+  "colCreated": "Criada",
+  "modeSpray": "Password spray",
+  "modeUserEnum": "Enumeração de usuários",
+  "modeRecon": "Recon de tenant O365",
+  "profileFull": "Full (Tor)",
+  "profileDirect": "Direto (sem Tor)"
 }

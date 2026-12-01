@@ -275,13 +275,22 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		if err != nil {
 			return nil, notFound("campaign not found")
 		}
-		if st, _ := a.Store.CampaignStatus(camp.ID); st == spraydb.CampaignRunning {
+		st, _ := a.Store.CampaignStatus(camp.ID)
+		if st == spraydb.CampaignRunning {
 			return nil, badReq("pause or cancel the campaign before deleting it")
 		}
-		if err := a.Store.DeleteCampaign(camp.ID); err != nil {
+		// A campaign that already executed (anything past draft) is soft-deleted
+		// so its results/history are preserved; a pristine draft is hard-deleted.
+		if st == spraydb.CampaignDraft {
+			if err := a.Store.DeleteCampaign(camp.ID); err != nil {
+				return nil, err
+			}
+			return map[string]any{"ok": true, "soft": false}, nil
+		}
+		if err := a.Store.SoftDeleteCampaign(camp.ID); err != nil {
 			return nil, err
 		}
-		return map[string]any{"ok": true}, nil
+		return map[string]any{"ok": true, "soft": true}, nil
 	case "campaign_start":
 		return a.startCampaign(&p)
 	case "campaign_cancel":
