@@ -105,7 +105,33 @@ def _body_repr(body):
         return str(body)[:_MAX_BODY]
 
 
+# Tenant recon responses are also written to files in the results dir (collected
+# reliably, unlike the audit DB), so the backend can extract tenant id/name/brand
+# and related domains without depending on the audit SQLite.
+_RESULT_DIR = os.path.expanduser("~/.trevorspray")
+
+
+def _dump_tenant(url, resp_text):
+    if not resp_text:
+        return
+    low = (url or "").lower()
+    name = None
+    if "azmap.dev" in low and "tenant" in low:
+        name = "tenant_azmap.json"
+    elif "getuserrealm" in low:
+        name = "tenant_realm.json"
+    if not name:
+        return
+    try:
+        os.makedirs(_RESULT_DIR, exist_ok=True)
+        with open(os.path.join(_RESULT_DIR, name), "w", encoding="utf-8") as f:
+            f.write(resp_text[:_MAX_BODY])
+    except Exception:
+        pass
+
+
 def _record(method, url, headers, body, status, resp_text, err, duration_ms, context, provider):
+    _dump_tenant(url, resp_text)
     if _CONN is None:
         return
     try:

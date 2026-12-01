@@ -23,6 +23,8 @@ const (
 	fileLog        = "trevorspray.log"
 	fileTorInfo    = "tor_info.json"
 	fileAuditDB    = "audit.db"
+	fileTenantAz   = "tenant_azmap.json" // azmap tenant response (shim-dumped)
+	fileTenantRL   = "tenant_realm.json" // getuserrealm response (shim-dumped)
 )
 
 // lockoutMarker in the log means too many accounts looked locked; retry later.
@@ -169,9 +171,12 @@ func (t *TrevorSpray) Parse(p Params, collected map[string][]byte) (*Outcome, er
 		}
 	}
 
-	// Tenant recon: parse the structured recon output when present.
+	// Tenant recon: parse the text log (brand/SharePoint/SPF) then enrich
+	// authoritatively from the structured azmap + getuserrealm responses the
+	// shim dumped to the results dir (reliably collected, unlike the audit DB).
 	if p.Mode == ModeTenantRecon {
 		o.Tenant = parseTenant(p.Domain, collected[fileLog])
+		enrichTenant(o.Tenant, collected[fileTenantAz], collected[fileTenantRL])
 	}
 
 	o.AuditDB = collected[fileAuditDB]
@@ -339,6 +344,73 @@ func IsNoiseDomain(d string) bool {
 		}
 	}
 	return false
+}
+
+// enrichTenant fills the tenant's authoritative fields from the structured
+// azmap (tenant id/name/brand/related domains) and getuserrealm (namespace type,
+// federation brand, auth URL/STS) JSON responses dumped by the audit shim.
+func enrichTenant(t *Tenant, azJSON, realmJSON []byte) {
+	if t == nil {
+		return
+	}
+	if len(azJSON) > 0 {
+		var a struct {
+			TenantID       string   `json:"tenant_id"`
+			TenantName     string   `json:"tenant_name"`
+			BrandName      string   `json:"brand_name"`
+			RelatedDomains []string `json:"related_domains"`
+		}
+		if json.Unmarshal(azJSON, &a) == nil {
+			if a.TenantID != "" {
+				t.TenantID = a.TenantID
+			}
+			if a.TenantName != "" {
+				t.TenantName = a.TenantName
+			}
+			if a.BrandName != "" {
+				t.Brand = a.BrandName
+			}
+			set := map[string]struct{}{}
+			for _, d := range a.RelatedDomains {
+				d = strings.ToLower(strings.TrimSpace(strings.TrimSuffix(d, ".")))
+				if d != "" && d != strings.ToLower(t.Domain) && !IsNoiseDomain(d) {
+					set[d] = struct{}{}
+				}
+			}
+			if len(set) > 0 {
+				out := make([]string, 0, len(set))
+				for d := range set {
+					out = append(out, d)
+				}
+				sort.Strings(out)
+				if b, err := json.Marshal(out); err == nil {
+					t.RelatedDomains = string(b)
+				}
+			}
+		}
+	}
+	if len(realmJSON) > 0 {
+		var r struct {
+			NameSpaceType       string `json:"NameSpaceType"`
+			FederationBrandName string `json:"FederationBrandName"`
+			AuthURL             string `json:"AuthURL"`
+			STSAuthURL          string `json:"STSAuthURL"`
+		}
+		if json.Unmarshal(realmJSON, &r) == nil {
+			if r.NameSpaceType != "" {
+				t.NamespaceType = r.NameSpaceType
+			}
+			if r.FederationBrandName != "" && t.Brand == "" {
+				t.Brand = r.FederationBrandName
+			}
+			t.AuthURL = r.AuthURL
+			if r.STSAuthURL != "" {
+				t.STS = r.STSAuthURL
+			} else {
+				t.STS = r.AuthURL
+			}
+		}
+	}
 }
 
 // parseTenant extracts a best-effort tenant summary from the recon log. The raw

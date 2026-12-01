@@ -128,6 +128,24 @@ func TestParseTenant(t *testing.T) {
 	}
 }
 
+func TestEnrichTenant(t *testing.T) {
+	ten := &Tenant{Domain: "viveo.com.br", Brand: "cmhospitalar"}
+	az := []byte(`{"tenant_id":"c97b6507","tenant_name":"cmhospitalar","brand_name":"VIVEO",
+		"related_domains":["alminhana.com.br","microsoftonline-p.com","viveo.com.br","azimute.med.br"]}`)
+	realm := []byte(`{"NameSpaceType":"Managed","FederationBrandName":"VIVEO"}`)
+	enrichTenant(ten, az, realm)
+	if ten.TenantID != "c97b6507" || ten.TenantName != "cmhospitalar" || ten.Brand != "VIVEO" {
+		t.Fatalf("ids/brand wrong: %+v", ten)
+	}
+	if ten.NamespaceType != "Managed" || ten.AuthURL != "" {
+		t.Fatalf("namespace/auth wrong: %+v", ten)
+	}
+	// microsoftonline-p.com (MS noise) and the own domain are filtered out.
+	if ten.RelatedDomains != `["alminhana.com.br","azimute.med.br"]` {
+		t.Fatalf("related domains wrong: %q", ten.RelatedDomains)
+	}
+}
+
 func TestRegistry(t *testing.T) {
 	if Get("trevorspray") == nil {
 		t.Fatal("trevorspray not registered")
