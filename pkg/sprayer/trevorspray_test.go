@@ -111,6 +111,29 @@ func TestParseSprayStatuses(t *testing.T) {
 	}
 }
 
+func TestParseSprayValidMFASetup(t *testing.T) {
+	// AADSTS53004 ("cannot configure MFA due to suspicious activity") is a valid
+	// credential: the password worked, only MFA setup is blocked. TrevorSpray logs
+	// it as an unhandled HTTP 400 and writes nothing to valid_logins.txt, so it
+	// must be classified valid AND promoted to a found credential.
+	collected := map[string][]byte{
+		fileTried: []byte("helvio.teste@sec4us.com.br:Sec4us@2026\n"),
+		fileLog: []byte("[INFO] helvio.teste@sec4us.com.br:Sec4us@2026 - HTTP 400: Got an error we haven't seen yet: " +
+			"{'error': 'interaction_required', 'error_description': 'AADSTS53004: Cannot configure multi-factor " +
+			"authentication methods due to suspicious activity.', 'error_codes': [53004], 'suberror': 'message_only'}\n"),
+	}
+	o, err := (&TrevorSpray{}).Parse(Params{Mode: ModeSpray, Domain: "sec4us.com.br"}, collected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(o.Tried) != 1 || o.Tried[0].Status != validStatus {
+		t.Fatalf("want 1 valid attempt, got %+v", o.Tried)
+	}
+	if len(o.Valid) != 1 || o.Valid[0].Username != "helvio.teste" || o.Valid[0].Password != "Sec4us@2026" || o.Valid[0].Domain != "sec4us.com.br" {
+		t.Fatalf("want promoted credential helvio.teste:Sec4us@2026, got %+v", o.Valid)
+	}
+}
+
 func TestParseSprayDefaultsInvalid(t *testing.T) {
 	// A tried combo with no matching log verdict defaults to "invalid".
 	collected := map[string][]byte{

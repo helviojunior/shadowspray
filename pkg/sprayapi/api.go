@@ -281,6 +281,8 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		return map[string]any{"campaign": camp, "stats": stats}, nil
 	case "campaign_create":
 		return a.createCampaign(&p)
+	case "campaign_verify":
+		return a.verifyCampaign(&p)
 	case "campaign_delete":
 		camp, err := a.Store.GetCampaignByGUID(p.GUID)
 		if err != nil {
@@ -664,13 +666,14 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 	return nil, notFound("Unknown action: " + action)
 }
 
-func (a *API) createCampaign(p *req) (any, error) {
-	if p.Name == "" {
-		return nil, badReq("name is required")
-	}
+// buildCampaignPrep assembles the (unpersisted) campaign record and the
+// prepare.Input (dedup wired) from a create/verify request. needsPrep is false
+// for tenant-recon, which produces no spray files. Shared by campaign_create and
+// campaign_verify so both see identical targets and dedup.
+func (a *API) buildCampaignPrep(p *req) (*spraydb.Campaign, prepare.Input, bool, error) {
 	client, err := a.Store.GetClientByGUID(p.ClientGUID)
 	if err != nil {
-		return nil, badReq("selecione um cliente")
+		return nil, prepare.Input{}, false, badReq("selecione um cliente")
 	}
 	// Lines-per-container come from the campaign's worker pool, split by mode
 	// (user enumeration vs password spray). With no explicit pool, the default
@@ -681,7 +684,7 @@ func (a *API) createCampaign(p *req) (any, error) {
 	if err != nil || p.PoolID == 0 {
 		pool, err = a.Store.EnsureDefaultPool()
 		if err != nil {
-			return nil, err
+			return nil, prepare.Input{}, false, err
 		}
 	}
 	defMin, defMax := pool.SprayMinLines, pool.SprayMaxLines
@@ -702,17 +705,8 @@ func (a *API) createCampaign(p *req) (any, error) {
 		Status: spraydb.CampaignDraft, LineFmt: orDefault(p.LineFmt, prepare.DefaultLineFmt),
 		MinLines: defMin, MaxLines: defMax, MaxTries: orInt(p.MaxTries, 5),
 	}
-	// Recon campaigns need no spray files: one job per domain.
 	if camp.Mode == spraydb.ModeTenantRecon {
-		if err := a.Store.CreateCampaign(camp); err != nil {
-			return nil, err
-		}
-		job := &spraydb.Job{CampaignID: camp.ID, Index: 0, TargetFile: "recon_" + camp.Domain}
-		if err := a.Store.CreateJobs([]*spraydb.Job{job}); err != nil {
-			return nil, err
-		}
-		_ = a.Store.SetCampaignTotalJobs(camp.ID, 1)
-		return map[string]any{"campaign": camp, "jobs": 1}, nil
+		return camp, prepare.Input{}, false, nil
 	}
 
 	// Targets come from uploaded wordlists (the inline arrays remain as fallback).
@@ -749,6 +743,63 @@ func (a *API) createCampaign(p *req) (any, error) {
 		in.SkipUser = func(email string) (bool, error) {
 			return a.Store.HasEnumVerdict(email, enumMethod)
 		}
+	}
+	return camp, in, true, nil
+}
+
+// verifyCampaign is a dry run of the preparation: it reports how many targets
+// would be tested and how many are dropped by dedup (and why), WITHOUT creating
+// a campaign. It backs the "Verificar" button on the new-campaign screen.
+func (a *API) verifyCampaign(p *req) (any, error) {
+	camp, in, needsPrep, err := a.buildCampaignPrep(p)
+	if err != nil {
+		return nil, err
+	}
+	res := map[string]any{"mode": camp.Mode}
+	if !needsPrep {
+		// Tenant recon: a single target (the domain), no dedup.
+		res["total"], res["will_test"] = 1, 1
+		return res, nil
+	}
+	_, st, err := prepare.Generate(in, a.Store.ShouldSkipCombo, nil)
+	if err != nil {
+		return nil, badReq(err.Error())
+	}
+	res["will_test"] = st.Written
+	if in.UsersOnly {
+		// User enumeration: how many users enter the list and how many the dedup
+		// removed (already enumerated with this method).
+		res["total"] = st.Emails
+		res["removed_dedup"] = st.Skipped
+	} else {
+		// Spray / credential stuffing: break the dropped combos down by reason.
+		res["total"] = st.Combos
+		res["removed_gate"] = st.SkippedReasons[spraydb.SkipReasonGate]
+		res["already_found"] = st.SkippedReasons[spraydb.SkipReasonFound]
+		res["already_tested"] = st.SkippedReasons[spraydb.SkipReasonTried]
+	}
+	return res, nil
+}
+
+func (a *API) createCampaign(p *req) (any, error) {
+	if p.Name == "" {
+		return nil, badReq("name is required")
+	}
+	camp, in, needsPrep, err := a.buildCampaignPrep(p)
+	if err != nil {
+		return nil, err
+	}
+	// Recon campaigns need no spray files: one job per domain.
+	if !needsPrep {
+		if err := a.Store.CreateCampaign(camp); err != nil {
+			return nil, err
+		}
+		job := &spraydb.Job{CampaignID: camp.ID, Index: 0, TargetFile: "recon_" + camp.Domain}
+		if err := a.Store.CreateJobs([]*spraydb.Job{job}); err != nil {
+			return nil, err
+		}
+		_ = a.Store.SetCampaignTotalJobs(camp.ID, 1)
+		return map[string]any{"campaign": camp, "jobs": 1}, nil
 	}
 	// Generate BEFORE creating the campaign so a run with nothing to test (every
 	// target already tried/known) is refused instead of creating an empty draft.

@@ -30,5 +30,18 @@
   "credsWordlists": "Wordlists de credenciais",
   "wordlistPlaceholder": "Buscar wordlists…",
   "enumMethod": "Método de enumeração",
-  "selectClientFirst": "Selecione um cliente primeiro"
+  "selectClientFirst": "Selecione um cliente primeiro",
+  "verify": "Verificar",
+  "verifying": "Verificando…",
+  "verifyResult": "Resultado da verificação",
+  "verifyError": "Falha na verificação",
+  "verifyHint": "Verifique os alvos antes de criar a campanha.",
+  "verifyEmpty": "Nada para executar: todos os alvos foram filtrados.",
+  "statTotal": "Usuários na lista",
+  "statTotalCombos": "Total de combinações",
+  "statWillTest": "Serão testados",
+  "statRemovedDedup": "Removidos (já enumerados)",
+  "statRemovedGate": "Removidos (trava anti-lockout)",
+  "statAlreadyFound": "Já encontrados",
+  "statAlreadyTested": "Já testados"
 }

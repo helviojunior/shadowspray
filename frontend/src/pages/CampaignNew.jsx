@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { X } from "lucide-react";
+import { X, Loader2, ClipboardCheck } from "lucide-react";
 import { useCall } from "lib/ss";
 import { PageHeader, useAsync } from "components/common";
 import { Button } from "components/ui/button";
@@ -89,20 +89,46 @@ export default function CampaignNew() {
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // "Verificar": a backend dry run of the dedup, shown in a card below. The
+  // "Criar campanha" button stays disabled until a verify confirms there is
+  // something to run; any form edit invalidates it (see the effect below).
+  const [verifying, setVerifying] = useState(false);
+  const [verifyRes, setVerifyRes] = useState(null);
+  const [verifyErr, setVerifyErr] = useState("");
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
+
+  // Any change to the form invalidates a prior verification.
+  useEffect(() => { setVerifyRes(null); setVerifyErr(""); }, [f]);
+
+  // The payload shared by verify and create (name is only required to create).
+  const payload = () => ({
+    name: f.name, client_guid: f.client_guid, mode: f.mode, domain: f.domain, profile: f.profile,
+    pool_id: Number(f.pool_id) || 0,
+    method: f.mode === "user-enum" ? f.method : "",
+    user_wordlists: f.mode === "credential" ? [] : f.user_wordlists,
+    pass_wordlists: f.mode === "spray" ? f.pass_wordlists : [],
+    creds_wordlists: f.mode === "credential" ? f.creds_wordlists : [],
+  });
+
+  const verify = async () => {
+    setVerifying(true); setVerifyErr(""); setVerifyRes(null);
+    try {
+      setVerifyRes(await call("campaign_verify", payload()));
+    } catch (e2) {
+      setVerifyErr(e2.message || t("campaignNew.verifyError"));
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const canCreate = !!verifyRes && (verifyRes.will_test || 0) > 0;
 
   const submit = async (e) => {
     e.preventDefault();
+    if (!canCreate) return;
     setBusy(true); setErr("");
     try {
-      const res = await call("campaign_create", {
-        name: f.name, client_guid: f.client_guid, mode: f.mode, domain: f.domain, profile: f.profile,
-        pool_id: Number(f.pool_id) || 0,
-        method: f.mode === "user-enum" ? f.method : "",
-        user_wordlists: f.mode === "credential" ? [] : f.user_wordlists,
-        pass_wordlists: f.mode === "spray" ? f.pass_wordlists : [],
-        creds_wordlists: f.mode === "credential" ? f.creds_wordlists : [],
-      });
+      const res = await call("campaign_create", payload());
       navigate(`/campaigns/${res.campaign.GUID}`);
     } catch (e2) {
       setErr(e2.message || t("campaignNew.createError"));
@@ -212,7 +238,68 @@ export default function CampaignNew() {
           </p>
         )}
 
-        <Button type="submit" loading={busy}>{t("campaignNew.submit")}</Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" variant="outline" onClick={verify} loading={verifying} disabled={verifying}>
+            {t("campaignNew.verify")}
+          </Button>
+          <Button type="submit" loading={busy} disabled={busy || !canCreate}>{t("campaignNew.submit")}</Button>
+          {!canCreate && !verifyRes && !verifying && (
+            <span className="text-sm text-muted-foreground">{t("campaignNew.verifyHint")}</span>
+          )}
+        </div>
+
+        {/* Verification result — mirrors the Docker test console card. */}
+        {(verifying || verifyRes || verifyErr) && (
+          <div className="rounded-lg border border-border bg-card">
+            <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <ClipboardCheck className="h-4 w-4" />
+                {t("campaignNew.verifyResult")}
+                {verifying && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
+              </div>
+              {(verifyRes || verifyErr) && !verifying && (
+                <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => { setVerifyRes(null); setVerifyErr(""); }}>
+                  {t("common.close")}
+                </button>
+              )}
+            </div>
+            <div className="p-4">
+              {verifyErr ? (
+                <p className="text-sm text-red-400">{verifyErr}</p>
+              ) : verifying ? (
+                <p className="text-sm text-muted-foreground">{t("campaignNew.verifying")}</p>
+              ) : verifyRes ? (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div className="rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
+                      <div className="text-2xl font-semibold text-emerald-400">{verifyRes.will_test || 0}</div>
+                      <div className="text-xs text-muted-foreground">{t("campaignNew.statWillTest")}</div>
+                    </div>
+                    {(verifyRes.mode === "user-enum"
+                      ? [
+                          { label: t("campaignNew.statTotal"), value: verifyRes.total || 0 },
+                          { label: t("campaignNew.statRemovedDedup"), value: verifyRes.removed_dedup || 0 },
+                        ]
+                      : [
+                          { label: t("campaignNew.statRemovedGate"), value: verifyRes.removed_gate || 0 },
+                          { label: t("campaignNew.statAlreadyFound"), value: verifyRes.already_found || 0 },
+                          { label: t("campaignNew.statAlreadyTested"), value: verifyRes.already_tested || 0 },
+                        ]
+                    ).map((s) => (
+                      <div key={s.label} className="rounded-md border border-border bg-background px-3 py-2">
+                        <div className="text-2xl font-semibold">{s.value}</div>
+                        <div className="text-xs text-muted-foreground">{s.label}</div>
+                      </div>
+                    ))}
+                  </div>
+                  {(verifyRes.will_test || 0) === 0 && (
+                    <p className="text-sm text-amber-400">{t("campaignNew.verifyEmpty")}</p>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        )}
       </form>
     </div>
   );

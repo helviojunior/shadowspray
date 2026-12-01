@@ -15,6 +15,15 @@ const (
 	StatusValid        = "Valid credential"
 )
 
+// Skip-reason strings returned by ShouldSkipCombo, so callers (e.g. the campaign
+// verify handler) can tally skips per reason without re-deriving the strings.
+const (
+	SkipReasonInvalidEmail = "invalid email"
+	SkipReasonFound        = "credential already found"
+	SkipReasonTried        = "already tried"
+	SkipReasonGate         = "password-per-user gate"
+)
+
 // HasEnumVerdict reports whether an e-mail already has a user-enumeration verdict
 // (exists or does not exist) from a prior run with the SAME method, so it can be
 // skipped when enumerating again. The method scoping lets the same user be
@@ -67,51 +76,45 @@ func (s *Store) InsertTriedLogin(t *TriedLogin) error {
 	return err
 }
 
-// ShouldSkipCombo ports o365spray's should_skip_combo: a (email, password) is
-// skipped when the user already has a recent credential, is known not to exist,
-// or the exact combo was already tried (unless that attempt was a lockout).
+// ShouldSkipCombo decides whether a (email, password) spray/credential-stuffing
+// attempt should be skipped. It skips when the user already has a credential (we
+// own them — no point spraying more passwords) or when this exact (user, password)
+// combo was already tried (a lockout does not count — those get retried). It does
+// NOT consult user-enumeration verdicts, which are password-less and per-method
+// and must never gate a spray. The anti-lockout gate below is a separate safety
+// throttle, not a dedup, and only applies when explicitly configured.
 func (s *Store) ShouldSkipCombo(email, password string) (bool, string, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	at := strings.IndexByte(email, '@')
 	if at <= 0 {
-		return true, "invalid email", nil
+		return true, SkipReasonInvalidEmail, nil
 	}
 	username, domain := email[:at], email[at+1:]
+
+	// 1) credential already found for this user in the last 30 days — skip the
+	//    whole user (we already own the account).
 	cutoff := time.Now().Add(-30 * 24 * time.Hour).Unix()
-
-	// 1) credential already found for this user in the last 30 days.
 	var pw sql.NullString
-	err := s.db.QueryRow(`SELECT password FROM credentials
+	if err := s.db.QueryRow(`SELECT password FROM credentials
 		WHERE domain=? AND username=? AND created_at>=? LIMIT 1`,
-		domain, username, cutoff).Scan(&pw)
-	if err == nil {
-		return true, "credential already found", nil
+		domain, username, cutoff).Scan(&pw); err == nil {
+		return true, SkipReasonFound, nil
 	} else if err != sql.ErrNoRows {
 		return false, "", err
 	}
 
-	// 2) user known not to exist.
+	// 2) exact combo already tried (lockouts don't count — they get retried).
 	var one int
-	err = s.db.QueryRow(`SELECT 1 FROM tried_logins
-		WHERE domain=? AND username=? AND status=? LIMIT 1`,
-		domain, username, StatusUserNotExist).Scan(&one)
-	if err == nil {
-		return true, "user does not exist", nil
-	} else if err != sql.ErrNoRows {
-		return false, "", err
-	}
-
-	// 3) exact combo already tried (lockouts don't count — they get retried).
-	err = s.db.QueryRow(`SELECT 1 FROM tried_logins
+	err := s.db.QueryRow(`SELECT 1 FROM tried_logins
 		WHERE domain=? AND username=? AND password=? AND status<>? LIMIT 1`,
 		domain, username, password, StatusLocked).Scan(&one)
 	if err == nil {
-		return true, "already tried", nil
+		return true, SkipReasonTried, nil
 	} else if err != sql.ErrNoRows {
 		return false, "", err
 	}
 
-	// 4) anti-lockout gate: at most N distinct passwords per user within the
+	// anti-lockout gate: at most N distinct passwords per user within the
 	//    window. If the user already hit the cap with OTHER passwords in the
 	//    window, skip this new one to avoid triggering a lockout.
 	if limit, window := s.gateSnapshot(); limit > 0 {
@@ -130,7 +133,7 @@ func (s *Store) ShouldSkipCombo(email, password string) (bool, string, error) {
 				WHERE domain=? AND username=? AND password=? AND created_at>=? LIMIT 1`,
 				domain, username, password, since).Scan(&seen)
 			if err == sql.ErrNoRows {
-				return true, "password-per-user gate", nil
+				return true, SkipReasonGate, nil
 			} else if err != nil {
 				return false, "", err
 			}

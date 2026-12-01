@@ -149,9 +149,11 @@ func (t *TrevorSpray) Parse(p Params, collected map[string][]byte) (*Outcome, er
 	if p.Mode == ModeUserEnum {
 		parseUserEnum(p, collected, o)
 	} else {
+		validSet := map[string]bool{}
 		for _, line := range lines(collected[fileValid]) {
 			if c, ok := parseCombo(line); ok {
 				o.Valid = append(o.Valid, Credential{Domain: c.Domain, Username: c.Username, Password: c.Password})
+				validSet[comboKey(c.Username+"@"+c.Domain, c.Password)] = true
 			}
 		}
 		// Classify every attempt from the log (AADSTS code -> status). A tried
@@ -159,6 +161,16 @@ func (t *TrevorSpray) Parse(p Params, collected map[string][]byte) (*Outcome, er
 		// (it was attempted and did not succeed). Non-existent/locked verdicts let
 		// ShouldSkipCombo drop those users from future sprays and enumerations.
 		statusByCombo := parseSprayStatuses(collected[fileLog])
+		// Promote log-classified valid credentials (e.g. AADSTS53003/53004 — the
+		// password is correct, only MFA/Conditional-Access interaction is required)
+		// that TrevorSpray did not write to valid_logins.txt, so they surface as
+		// found credentials and not merely as a "Valid credential" attempt.
+		for key, a := range statusByCombo {
+			if a.Status == validStatus && !validSet[key] {
+				o.Valid = append(o.Valid, Credential{Domain: a.Domain, Username: a.Username, Password: a.Password})
+				validSet[key] = true
+			}
+		}
 		seen := map[string]bool{}
 		for _, line := range lines(collected[fileTried]) {
 			c, ok := parseCombo(line)
@@ -285,11 +297,14 @@ type sprayAttempt struct{ Domain, Username, Password, Status string }
 func classifyStatus(line string) string {
 	l := strings.ToLower(line)
 	switch {
-	// Valid first: AADSTS53003 ("valid credential, but blocked by Conditional
-	// Access") and TrevorSpray's [SUCC] credential lines are genuine hits. This
-	// must precede the locked case because that message contains "blocked",
-	// which includes the substring "locked".
-	case strings.Contains(line, "AADSTS53003") || strings.Contains(l, "valid credential") || strings.Contains(line, "[SUCC]"):
+	// Valid first: these are genuine hits (correct password) that TrevorSpray may
+	// not record as a success. AADSTS53003 ("valid credential, but blocked by
+	// Conditional Access") and AADSTS53004 ("cannot configure MFA due to
+	// suspicious activity" — the password worked, only MFA setup is blocked) both
+	// confirm the credential, as do TrevorSpray's [SUCC] lines. This must precede
+	// the locked case because the 53003 message contains "blocked", which includes
+	// the substring "locked".
+	case strings.Contains(line, "AADSTS53003") || strings.Contains(line, "AADSTS53004") || strings.Contains(l, "valid credential") || strings.Contains(line, "[SUCC]"):
 		return validStatus
 	case strings.Contains(line, "AADSTS50034") || strings.Contains(l, "does not exist"):
 		return userNotExistsStatus

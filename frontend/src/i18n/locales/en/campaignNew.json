@@ -30,5 +30,18 @@
   "credsWordlists": "Credentials wordlists",
   "wordlistPlaceholder": "Search wordlists…",
   "enumMethod": "Enumeration method",
-  "selectClientFirst": "Select a client first"
+  "selectClientFirst": "Select a client first",
+  "verify": "Verify",
+  "verifying": "Checking…",
+  "verifyResult": "Verification result",
+  "verifyError": "Verification failed",
+  "verifyHint": "Verify the targets before creating the campaign.",
+  "verifyEmpty": "Nothing to run: every target was filtered out.",
+  "statTotal": "Users in list",
+  "statTotalCombos": "Total combinations",
+  "statWillTest": "Will be tested",
+  "statRemovedDedup": "Removed (already enumerated)",
+  "statRemovedGate": "Removed (anti-lockout gate)",
+  "statAlreadyFound": "Already found",
+  "statAlreadyTested": "Already tested"
 }

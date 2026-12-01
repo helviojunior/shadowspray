@@ -53,6 +53,10 @@ type Stats struct {
 	Skipped   int
 	Written   int
 	Blocks    int
+	// SkippedReasons breaks Skipped down by the reason the dedup returned
+	// (e.g. "credential already found", "already tried", "password-per-user
+	// gate"). Enum dedup has a single reason and is counted under Skipped only.
+	SkippedReasons map[string]int
 }
 
 func isEmail(s string) bool { return emailRE.MatchString(s) }
@@ -152,7 +156,7 @@ func Generate(in Input, skip SkipFunc, rnd *rand.Rand) ([]Block, Stats, error) {
 		return nil, Stats{}, err
 	}
 
-	st := Stats{Users: len(usersRaw), Emails: len(emails), Passwords: len(passwords)}
+	st := Stats{Users: len(usersRaw), Emails: len(emails), Passwords: len(passwords), SkippedReasons: map[string]int{}}
 	if in.UsersOnly {
 		st.Combos = len(emails)
 		if st.Combos == 0 {
@@ -190,12 +194,13 @@ func Generate(in Input, skip SkipFunc, rnd *rand.Rand) ([]Block, Stats, error) {
 		// The anti-lockout gate only applies to password attempts, not to
 		// user enumeration (which sends no passwords).
 		if skip != nil && !in.UsersOnly {
-			s, _, err := skip(email, password)
+			s, reason, err := skip(email, password)
 			if err != nil {
 				return err
 			}
 			if s {
 				st.Skipped++
+				st.SkippedReasons[reason]++
 				return nil
 			}
 		}

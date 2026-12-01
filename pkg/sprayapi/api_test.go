@@ -85,6 +85,61 @@ func TestReconCampaignOneJob(t *testing.T) {
 	}
 }
 
+func TestCampaignVerifySpray(t *testing.T) {
+	a, s := newAPI(t)
+	client := call(t, a, "client_create", map[string]any{"name": "ACME", "domains": []string{"acme.com"}}).(*spraydb.Client)
+
+	// Pre-seed: alice:P1 already tried, and a credential already found for carol.
+	_ = s.InsertTriedLogin(&spraydb.TriedLogin{Domain: "acme.com", Username: "alice", Password: "P1", Status: "Invalid password"})
+	_ = s.InsertCredential(&spraydb.Credential{Domain: "acme.com", Username: "carol", Password: "pw", IP: "1.1.1.1"})
+
+	// Spray alice/bob/carol × P1 = 3 combos. alice:P1 already tried, carol owned,
+	// so only bob:P1 is left to test.
+	res := call(t, a, "campaign_verify", map[string]any{
+		"mode": "spray", "domain": "acme.com", "client_guid": client.GUID,
+		"users": []string{"alice", "bob", "carol"}, "passwords": []string{"P1"},
+	}).(map[string]any)
+
+	if res["total"].(int) != 3 {
+		t.Fatalf("total = %v, want 3", res["total"])
+	}
+	if res["will_test"].(int) != 1 {
+		t.Fatalf("will_test = %v, want 1 (bob:P1)", res["will_test"])
+	}
+	if res["already_tested"].(int) != 1 {
+		t.Fatalf("already_tested = %v, want 1 (alice:P1)", res["already_tested"])
+	}
+	if res["already_found"].(int) != 1 {
+		t.Fatalf("already_found = %v, want 1 (carol)", res["already_found"])
+	}
+}
+
+func TestCampaignVerifyEnum(t *testing.T) {
+	a, s := newAPI(t)
+	client := call(t, a, "client_create", map[string]any{"name": "ACME", "domains": []string{"acme.com"}}).(*spraydb.Client)
+
+	// alice already enumerated via onedrive.
+	_ = s.InsertTriedLogin(&spraydb.TriedLogin{Domain: "acme.com", Username: "alice", Status: spraydb.StatusUserNotExist, Method: "onedrive"})
+
+	// Same method onedrive: alice is deduped, only bob is left.
+	res := call(t, a, "campaign_verify", map[string]any{
+		"mode": "user-enum", "domain": "acme.com", "client_guid": client.GUID, "method": "onedrive",
+		"users": []string{"alice", "bob"},
+	}).(map[string]any)
+	if res["total"].(int) != 2 || res["removed_dedup"].(int) != 1 || res["will_test"].(int) != 1 {
+		t.Fatalf("onedrive verify wrong: %+v", res)
+	}
+
+	// A different method re-tests alice: nothing deduped.
+	res2 := call(t, a, "campaign_verify", map[string]any{
+		"mode": "user-enum", "domain": "acme.com", "client_guid": client.GUID, "method": "seamless_sso",
+		"users": []string{"alice", "bob"},
+	}).(map[string]any)
+	if res2["removed_dedup"].(int) != 0 || res2["will_test"].(int) != 2 {
+		t.Fatalf("seamless_sso verify should dedup nothing: %+v", res2)
+	}
+}
+
 func TestTriedSearchAndHostsPools(t *testing.T) {
 	a, s := newAPI(t)
 	_ = s.InsertTriedLogin(&spraydb.TriedLogin{Domain: "acme.com", Username: "bob", Password: "P1", IP: "9.9.9.9", Status: "Invalid password"})

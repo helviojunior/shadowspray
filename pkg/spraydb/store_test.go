@@ -128,27 +128,28 @@ func TestDedupAndSkipCombo(t *testing.T) {
 		t.Fatalf("expected 1 credential after dedup, got %d", len(creds))
 	}
 
-	skip, reason, err := s.ShouldSkipCombo("found@acme.com", "whatever")
-	if err != nil || !skip {
+	// A user with a found credential is skipped (we already own the account).
+	if skip, reason, err := s.ShouldSkipCombo("found@acme.com", "whatever"); err != nil || !skip {
 		t.Fatalf("expected skip for found user: %v %q", err, reason)
 	}
 
-	// Non-existent user.
-	if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "ghost", Status: StatusUserNotExist}); err != nil {
+	// A user-enum "does not exist" verdict (password-less, per-method) must NOT
+	// gate spraying — spray is deduped on user+password, independent of enum.
+	if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "ghost", Status: StatusUserNotExist, Method: "onedrive"}); err != nil {
 		t.Fatal(err)
 	}
-	if skip, _, _ := s.ShouldSkipCombo("ghost@acme.com", "x"); !skip {
-		t.Fatal("expected skip for non-existent user")
+	if skip, _, _ := s.ShouldSkipCombo("ghost@acme.com", "x"); skip {
+		t.Fatal("did not expect a user-enum verdict to skip a spray combo")
 	}
 
-	// Already-tried combo.
+	// Already-tried combo is skipped.
 	if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "bob", Password: "P1", Status: "Invalid password"}); err != nil {
 		t.Fatal(err)
 	}
 	if skip, _, _ := s.ShouldSkipCombo("bob@acme.com", "P1"); !skip {
 		t.Fatal("expected skip for already-tried combo")
 	}
-	// Fresh combo for bob is not skipped.
+	// A fresh password for the same user is not skipped.
 	if skip, _, _ := s.ShouldSkipCombo("bob@acme.com", "P2"); skip {
 		t.Fatal("did not expect skip for fresh combo")
 	}
