@@ -7,6 +7,7 @@ import { useDialog } from "contexts/DialogContext";
 import { PageHeader, Badge, Spinner, useAsync } from "components/common";
 import { Button } from "components/ui/button";
 import { cn } from "lib/utils";
+import { Switch } from "components/ui/switch";
 
 function human(n) {
   if (!n) return "—";
@@ -152,7 +153,7 @@ export default function HostDetail() {
             <Button size="sm" onClick={startBuild} disabled={build?.status === "building"}><Hammer className="h-4 w-4" /> {t("hostDetail.buildImage")}</Button>
             <Button size="sm" variant="outline" onClick={runTest} loading={testing} disabled={testing}><Play className="h-4 w-4" /> {t("hostDetail.runTest")}</Button>
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <input type="checkbox" checked={removeOld} onChange={(e) => setRemoveOld(e.target.checked)} /> {t("hostDetail.removeOldAfterBuild")}
+              <Switch checked={removeOld} onChange={(v) => setRemoveOld(v)} /> {t("hostDetail.removeOldAfterBuild")}
             </label>
           </div>
 

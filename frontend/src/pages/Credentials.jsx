@@ -104,6 +104,17 @@ function CredRow({ c, expanded, onToggle, t }) {
                 ) : (
                   <div className="rounded-md border border-border bg-[#0b0e14] p-3 text-xs text-muted-foreground">{t("credentials.noLog")}</div>
                 )}
+                {c.InstanceID && (
+                  <a
+                    href={`/console/instance/${encodeURIComponent(c.InstanceID)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1.5 inline-block text-xs text-muted-foreground/60 transition-colors hover:text-primary hover:underline"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {t("credentials.viewFullLog")}
+                  </a>
+                )}
               </div>
             </div>
           </td>

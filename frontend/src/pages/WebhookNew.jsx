@@ -7,6 +7,7 @@ import { PageHeader } from "components/common";
 import { Button } from "components/ui/button";
 import { Input } from "components/ui/input";
 import { Label } from "components/ui/label";
+import { Switch } from "components/ui/switch";
 
 const CTYPES = ["application/json", "application/x-www-form-urlencoded", "custom"];
 
@@ -74,7 +75,7 @@ export default function WebhookNew() {
               <option value="campaign_completed">{t("webhookNew.eventCampaignCompleted")}</option>
             </select>
           </div>
-          <label className="flex items-end gap-2 text-sm pb-2"><input type="checkbox" checked={f.enabled} onChange={(e) => set("enabled", e.target.checked)} /> {t("common.enabled")}</label>
+          <label className="flex items-end gap-2 text-sm pb-2"><Switch checked={f.enabled} onChange={(v) => set("enabled", v)} /> {t("common.enabled")}</label>
         </div>
 
         <div className="space-y-1.5">
@@ -106,7 +107,7 @@ export default function WebhookNew() {
             <div key={i} className="flex items-center gap-2 max-w-2xl">
               <Input className="flex-1" placeholder={t("webhookNew.headerKeyPlaceholder")} value={h.key} onChange={(e) => setHeader(i, "key", e.target.value)} />
               <Input className="flex-1" placeholder={t("webhookNew.headerValuePlaceholder")} value={h.value} onChange={(e) => setHeader(i, "value", e.target.value)} />
-              <label className="flex items-center gap-1 text-xs text-muted-foreground"><input type="checkbox" checked={h.secret} onChange={(e) => setHeader(i, "secret", e.target.checked)} /> {t("webhookNew.secret")}</label>
+              <label className="flex items-center gap-1 text-xs text-muted-foreground"><Switch checked={h.secret} onChange={(v) => setHeader(i, "secret", v)} /> {t("webhookNew.secret")}</label>
               <button type="button" onClick={() => set("headers", f.headers.filter((_, j) => j !== i))}><X className="h-4 w-4 text-red-500" /></button>
             </div>
           ))}

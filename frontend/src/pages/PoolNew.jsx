@@ -6,6 +6,7 @@ import { PageHeader } from "components/common";
 import { Button } from "components/ui/button";
 import { Input } from "components/ui/input";
 import { Label } from "components/ui/label";
+import { Switch } from "components/ui/switch";
 
 export default function PoolNew() {
   const call = useCall();
@@ -63,7 +64,7 @@ export default function PoolNew() {
           <div className="space-y-1.5"><Label>{t("pools.enumMin")}</Label><Input type="number" value={f.enum_min_lines} onChange={(e) => set("enum_min_lines", e.target.value)} /></div>
           <div className="space-y-1.5"><Label>{t("pools.enumMax")}</Label><Input type="number" value={f.enum_max_lines} onChange={(e) => set("enum_max_lines", e.target.value)} /></div>
         </div>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.use_tor} onChange={(e) => set("use_tor", e.target.checked)} /> {t("poolNew.useTor")}</label>
+        <label className="flex items-center gap-2 text-sm"><Switch checked={f.use_tor} onChange={(v) => set("use_tor", v)} /> {t("poolNew.useTor")}</label>
         <div className="flex gap-2">
           <Button type="submit" loading={busy}>{editing ? t("common.save") : t("poolNew.createPool")}</Button>
           <Button type="button" variant="outline" onClick={() => navigate("/pools")}>{t("common.cancel")}</Button>

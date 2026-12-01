@@ -6,6 +6,7 @@ import { PageHeader } from "components/common";
 import { Button } from "components/ui/button";
 import { Input } from "components/ui/input";
 import { Label } from "components/ui/label";
+import { Switch } from "components/ui/switch";
 
 export default function HostNew() {
   const call = useCall();
@@ -83,7 +84,7 @@ export default function HostNew() {
             </div>
           </div>
         )}
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.enabled} onChange={(e) => set("enabled", e.target.checked)} /> {t("common.enabled")}</label>
+        <label className="flex items-center gap-2 text-sm"><Switch checked={f.enabled} onChange={(v) => set("enabled", v)} /> {t("common.enabled")}</label>
         <div className="flex gap-2">
           <Button type="submit" loading={busy}>{editing ? t("common.save") : `${t("common.add")} ${t("hostNew.host")}`}</Button>
           <Button type="button" variant="outline" onClick={() => navigate("/hosts")}>{t("common.cancel")}</Button>

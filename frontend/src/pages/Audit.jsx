@@ -5,6 +5,7 @@ import { useI18n } from "i18n";
 import { PageHeader, Spinner, useAsync } from "components/common";
 import { Button } from "components/ui/button";
 import { Input } from "components/ui/input";
+import { Switch } from "components/ui/switch";
 
 const methodColor = (m) => ({
   GET: "text-blue-400", POST: "text-green-400", PUT: "text-amber-400",
@@ -76,7 +77,7 @@ export default function Audit() {
           <Input className="pl-8" placeholder={t("audit.searchPlaceholder")} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <label className="flex cursor-pointer items-center gap-2 text-sm">
-          <input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} /> {t("audit.errorsOnly")}
+          <Switch checked={errorsOnly} onChange={(v) => setErrorsOnly(v)} /> {t("audit.errorsOnly")}
         </label>
       </div>
 

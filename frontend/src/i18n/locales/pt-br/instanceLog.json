@@ -1,0 +1,5 @@
+{
+  "title": "Log da instância",
+  "subtitle": "Saída completa da console da instância {id}",
+  "empty": "Nenhuma saída registrada para esta instância."
+}

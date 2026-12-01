@@ -26,6 +26,7 @@ import Attempts from "pages/Attempts";
 import Tenants from "pages/Tenants";
 import Utilization from "pages/Utilization";
 import LogsView from "pages/LogsView";
+import InstanceLog from "pages/InstanceLog";
 import Wordlists from "pages/Wordlists";
 import WordlistEdit from "pages/WordlistEdit";
 import Hosts from "pages/Hosts";
@@ -107,6 +108,7 @@ const router = createBrowserRouter([
           { path: "/jobs", element: <Jobs /> },
           { path: "/jobs/:id", element: <JobDetail /> },
           { path: "/console", element: <Console /> },
+          { path: "/console/instance/:instance", element: <InstanceLog /> },
           { path: "/logs", element: <LogsView /> },
           { path: "/credentials", element: <Credentials /> },
           { path: "/attempts", element: <Attempts /> },

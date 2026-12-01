@@ -8,6 +8,7 @@ import { Button } from "components/ui/button";
 import { Input } from "components/ui/input";
 import { Label } from "components/ui/label";
 import { Card, CardContent } from "components/ui/card";
+import { Switch } from "components/ui/switch";
 
 const EMPTY = { host_name: "", kind: "local", ip: "", port: "2376", tls_ca: "", tls_cert: "", tls_key: "", enabled: true };
 
@@ -85,7 +86,7 @@ export default function Hosts() {
                 </div>
               </div>
             )}
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.enabled} onChange={(e) => set("enabled", e.target.checked)} /> {t("common.enabled")}</label>
+            <label className="flex items-center gap-2 text-sm"><Switch checked={f.enabled} onChange={(v) => set("enabled", v)} /> {t("common.enabled")}</label>
             <Button type="submit" loading={busy}><Plus className="h-4 w-4" /> {t("common.add")} {t("hosts.host")}</Button>
           </form>
         </div>

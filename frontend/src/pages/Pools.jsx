@@ -9,6 +9,7 @@ import { Button } from "components/ui/button";
 import { Input } from "components/ui/input";
 import { Label } from "components/ui/label";
 import { Card, CardContent } from "components/ui/card";
+import { Switch } from "components/ui/switch";
 
 const EMPTY = {
   pool_name: "", simultaneous: 1, delay_min_ms: 100, delay_max_ms: 500, use_tor: true, proxy: "",
@@ -68,7 +69,7 @@ export default function Pools() {
               <div className="space-y-1.5"><Label>{t("pools.delayMin")}</Label><Input type="number" value={f.delay_min_ms} onChange={(e) => set("delay_min_ms", e.target.value)} /></div>
               <div className="space-y-1.5"><Label>{t("pools.delayMax")}</Label><Input type="number" value={f.delay_max_ms} onChange={(e) => set("delay_max_ms", e.target.value)} /></div>
               <div className="space-y-1.5 lg:col-span-3"><Label>{t("pools.externalProxy")}</Label><Input value={f.proxy} onChange={(e) => set("proxy", e.target.value)} /></div>
-              <label className="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" checked={f.use_tor} onChange={(e) => set("use_tor", e.target.checked)} /> {t("pools.useTor")}</label>
+              <label className="flex items-end gap-2 pb-2 text-sm"><Switch checked={f.use_tor} onChange={(v) => set("use_tor", v)} /> {t("pools.useTor")}</label>
             </div>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="space-y-1.5 sm:col-span-2 lg:col-span-4 text-sm font-medium text-muted-foreground">{t("pools.linesSpray")}</div>

@@ -108,6 +108,17 @@ func (s *Store) RunningInstances() ([]string, error) {
 	return out, rows.Err()
 }
 
+// InstanceTail returns the full console output of one Docker instance (all
+// chunks for instance_id), oldest first, after afterID — the complete log of a
+// single container run, used by the "view full log" link.
+func (s *Store) InstanceTail(instanceID string, afterID int64, limit int) ([]*JobLog, error) {
+	if limit <= 0 {
+		limit = 20000
+	}
+	return s.queryJobLogs(`SELECT `+jobLogCols+` FROM job_logs
+		WHERE id>? AND instance_id=? ORDER BY id ASC LIMIT ?`, afterID, instanceID, limit)
+}
+
 // InstanceInfo describes a live container for the console tabs: its instance id
 // plus the campaign/mode it is running (so the UI can label the job type).
 type InstanceInfo struct {

@@ -1,0 +1,5 @@
+{
+  "title": "Instance log",
+  "subtitle": "Full console output of instance {id}",
+  "empty": "No output recorded for this instance."
+}

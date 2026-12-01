@@ -8,6 +8,7 @@ import { PageHeader, Badge, Spinner, Table, useAsync } from "components/common";
 import { Button } from "components/ui/button";
 import { AnsiOutput } from "lib/ansi";
 import { cn } from "lib/utils";
+import { Switch } from "components/ui/switch";
 
 // Microsoft/Azure/Office infrastructure domains (and non-domain tokens) are
 // filtered out of a client's related-domains display. Mirrors the backend
@@ -243,7 +244,7 @@ export default function ClientDetail() {
             <div className="flex flex-wrap gap-3">
               {(client.Domains || []).map((d) => (
                 <label key={d} className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm">
-                  <input type="checkbox" checked={selected.includes(d)} onChange={() => toggle(d)} /> {d}
+                  <Switch checked={selected.includes(d)} onChange={() => toggle(d)} /> {d}
                 </label>
               ))}
             </div>

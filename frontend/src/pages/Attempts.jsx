@@ -7,6 +7,7 @@ import { Secret } from "contexts/SecretsContext";
 import { Input } from "components/ui/input";
 import { Button } from "components/ui/button";
 import { cn } from "lib/utils";
+import { Switch } from "components/ui/switch";
 
 // Attempt tracking, split into two tabs by kind. Each tab's status filter maps a
 // dropdown option to the set of DB statuses it covers (so one option can span
@@ -109,7 +110,7 @@ export default function Attempts() {
           {options.map((o) => <option key={o.key} value={o.key}>{t(o.labelKey)}</option>)}
         </select>
         <label className="inline-flex items-center gap-2 text-sm text-muted-foreground">
-          <input type="checkbox" checked={onlyValid} onChange={(e) => setOnlyValid(e.target.checked)} />
+          <Switch checked={onlyValid} onChange={(v) => setOnlyValid(v)} />
           {t("attempts.onlyValid")}
         </label>
       </form>

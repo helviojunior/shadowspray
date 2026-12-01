@@ -377,6 +377,9 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		return a.Store.GlobalTail(p.After, p.Running, p.Campaign, p.Limit)
 	case "console_instances":
 		return a.Store.RunningInstancesInfo()
+	case "console_instance":
+		// Full console output of a single Docker instance (the "view full log").
+		return a.Store.InstanceTail(p.Instance, p.After, p.Limit)
 
 	// --- application logs (Auditoria -> Logs) ---
 	case "logs_tail":
