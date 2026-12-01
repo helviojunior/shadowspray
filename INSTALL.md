@@ -1,21 +1,21 @@
-# nullops instalation procedures 
+# shadowspray instalation procedures 
 
 ## Linux
 
 ```
 apt install curl jq
 
-url=$(curl -s https://api.github.com/repos/helviojunior/nullops/releases | jq -r '[ .[] | {id: .id, tag_name: .tag_name, assets: [ .assets[] | select(.name|match("linux-amd64.tar.gz$")) | {name: .name, browser_download_url: .browser_download_url} ]} | select(.assets != []) ] | sort_by(.id) | reverse | first(.[].assets[]) | .browser_download_url')
+url=$(curl -s https://api.github.com/repos/helviojunior/shadowspray/releases | jq -r '[ .[] | {id: .id, tag_name: .tag_name, assets: [ .assets[] | select(.name|match("linux-amd64.tar.gz$")) | {name: .name, browser_download_url: .browser_download_url} ]} | select(.assets != []) ] | sort_by(.id) | reverse | first(.[].assets[]) | .browser_download_url')
 
 cd /tmp
-rm -rf nullops-latest.tar.gz nullops
-wget -nv -O nullops-latest.tar.gz "$url"
-tar -xzf nullops-latest.tar.gz
+rm -rf shadowspray-latest.tar.gz shadowspray
+wget -nv -O shadowspray-latest.tar.gz "$url"
+tar -xzf shadowspray-latest.tar.gz
 
-rsync -av nullops /usr/local/sbin/
-chmod +x /usr/local/sbin/nullops
+rsync -av shadowspray /usr/local/sbin/
+chmod +x /usr/local/sbin/shadowspray
 
-nullops version
+shadowspray version
 ```
 
 ## MacOS
@@ -28,24 +28,24 @@ Note: Just run this command if you need to install HomeBrew to first time
 /bin/bash -c "$(curl -fsSL raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 ```
 
-### Installing nullops
+### Installing shadowspray
 
 ```
 brew install curl jq
 
 arch=$(if [[ "$(uname -m)" -eq "x86_64" ]]; then echo "amd64"; else echo "arm64"; fi)
 
-url=$(curl -s https://api.github.com/repos/helviojunior/nullops/releases | jq -r --arg filename "darwin-${arch}.tar.gz\$" '[ .[] | {id: .id, tag_name: .tag_name, assets: [ .assets[] | select(.name|match($filename)) | {name: .name, browser_download_url: .browser_download_url} ]} | select(.assets != []) ] | sort_by(.id) | reverse | first(.[].assets[]) | .browser_download_url')
+url=$(curl -s https://api.github.com/repos/helviojunior/shadowspray/releases | jq -r --arg filename "darwin-${arch}.tar.gz\$" '[ .[] | {id: .id, tag_name: .tag_name, assets: [ .assets[] | select(.name|match($filename)) | {name: .name, browser_download_url: .browser_download_url} ]} | select(.assets != []) ] | sort_by(.id) | reverse | first(.[].assets[]) | .browser_download_url')
 
 cd /tmp
-rm -rf nullops-latest.tar.gz nullops
-curl -sS -L -o nullops-latest.tar.gz "$url"
-tar -xzf nullops-latest.tar.gz
+rm -rf shadowspray-latest.tar.gz shadowspray
+curl -sS -L -o shadowspray-latest.tar.gz "$url"
+tar -xzf shadowspray-latest.tar.gz
 
-rsync -av nullops /usr/local/sbin/
-chmod +x /usr/local/sbin/nullops
+rsync -av shadowspray /usr/local/sbin/
+chmod +x /usr/local/sbin/shadowspray
 
-nullops version
+shadowspray version
 ```
 
 ## Windows
@@ -53,10 +53,10 @@ nullops version
 Just run the following powershell script
 
 ```
-# Download latest helviojunior/nullops release from github
-function Invoke-Downloadnullops {
+# Download latest helviojunior/shadowspray release from github
+function Invoke-Downloadshadowspray {
 
-    $repo = "helviojunior/nullops"
+    $repo = "helviojunior/shadowspray"
     
     # Determine OS and Architecture
     $osPlatform = [System.Runtime.InteropServices.RuntimeInformation]::OSDescription
@@ -120,7 +120,7 @@ function Invoke-Downloadnullops {
         Default     { "unknown" }
     }
 
-    $file = "nullops-latest$extension"
+    $file = "shadowspray-latest$extension"
 
     Write-Host Dowloading latest release
     $zip = Join-Path -Path $tmpPath -ChildPath $file
@@ -135,9 +135,9 @@ function Invoke-Downloadnullops {
     }
 
     $exeFilename = switch ($platform) {
-        "windows" { "nullops.exe" }
-        "linux"   { "nullops" }
-        "darwin"  { "nullops" } 
+        "windows" { "shadowspray.exe" }
+        "linux"   { "shadowspray" }
+        "darwin"  { "shadowspray" } 
     }
 
     try {
@@ -167,7 +167,7 @@ function Invoke-Downloadnullops {
     
     Write-Host "PCAP Raptor saved at $name" -ForegroundColor DarkYellow
 
-    Write-Host "Getting nullops version banner"
+    Write-Host "Getting shadowspray version banner"
     . $name version 
 }
 
@@ -198,14 +198,14 @@ Function Get-AssetData {
 
         foreach ($asset in $Release.assets)
         {
-            If ($asset.name.Contains("nullops-") -and $asset.name.Contains("$platform-$arch$extension")) { Return $asset }
+            If ($asset.name.Contains("shadowspray-") -and $asset.name.Contains("$platform-$arch$extension")) { Return $asset }
         }
 
     }
     Return $null
 } 
 
-Invoke-Downloadnullops  
+Invoke-Downloadshadowspray  
 
 ```
 
@@ -224,13 +224,13 @@ rm -rf /usr/local/go && tar -C /usr/local -xzf go1.23.5.linux-amd64.tar.gz
 rm -rf /usr/bin/go && ln -s /usr/local/go/bin/go /usr/bin/go
 ```
 
-## Build nullops
+## Build shadowspray
 
 Clone the repository and build the project with Golang:
 
 ```
-git clone https://github.com/helviojunior/nullops.git
-cd nullops
+git clone https://github.com/helviojunior/shadowspray.git
+cd shadowspray
 go get ./...
 go build
 ```
@@ -243,5 +243,5 @@ After build run the commands bellow
 
 ```
 go install .
-ln -s /root/go/bin/nullops /usr/bin/nullops
+ln -s /root/go/bin/shadowspray /usr/bin/shadowspray
 ```
