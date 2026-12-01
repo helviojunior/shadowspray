@@ -40,7 +40,12 @@ func Run(ctx context.Context, cli *client.Client, plan *sprayer.Plan, name strin
 		Env:        plan.Env,
 		WorkingDir: plan.WorkDir,
 	}
-	host := &container.HostConfig{} // no mounts; capabilities set by the image
+	host := &container.HostConfig{
+		// Force a readable log driver so the live console works regardless of the
+		// host daemon's default (journald/syslog/none would otherwise be
+		// un-streamable through the API).
+		LogConfig: container.LogConfig{Type: "json-file"},
+	} // no mounts; capabilities set by the image
 
 	created, err := cli.ContainerCreate(ctx, cfg, host, nil, nil, name)
 	if err != nil {
@@ -66,8 +71,16 @@ func Run(ctx context.Context, cli *client.Client, plan *sprayer.Plan, name strin
 
 	res := &RunResult{Collected: map[string][]byte{}}
 
-	// Open a following log stream, then start the container, so output is
-	// delivered live to the sink (and accumulated) from the beginning.
+	// Start the container FIRST, then attach the log stream. Attaching a Follow
+	// stream to a not-yet-started container returns EOF immediately on many
+	// daemons, so we would miss ALL output (the live console then only shows the
+	// orchestrator's own "starting" line). ContainerLogs defaults to Tail=all, so
+	// attaching right after start replays the whole log from the beginning and
+	// then follows — nothing is lost.
+	if err := cli.ContainerStart(ctx, id, container.StartOptions{}); err != nil {
+		return nil, fmt.Errorf("start: %w", err)
+	}
+
 	var logBuf bytes.Buffer
 	var logMu sync.Mutex
 	logDone := make(chan struct{})
@@ -81,11 +94,11 @@ func Run(ctx context.Context, cli *client.Client, plan *sprayer.Plan, name strin
 			logs.Close()
 		}()
 	} else {
+		// Surface the reason in the live console instead of silently showing nothing.
+		if sink != nil {
+			sink("stderr", []byte("[shadowspray] could not read container logs: "+lerr.Error()+"\n"))
+		}
 		close(logDone)
-	}
-
-	if err := cli.ContainerStart(ctx, id, container.StartOptions{}); err != nil {
-		return nil, fmt.Errorf("start: %w", err)
 	}
 
 	// Wait for completion.
@@ -114,6 +127,63 @@ func Run(ctx context.Context, cli *client.Client, plan *sprayer.Plan, name strin
 		}
 	}
 	return res, nil
+}
+
+// SmokeTest validates that the host can actually start a container from the
+// freshly built image: it runs the image with the entrypoint overridden to a
+// tiny Python one-liner ("ping"), waits for it to exit, and checks the exit
+// code and output. The container is always removed. The captured output is
+// returned as debug for troubleshooting (and on failure it is wrapped into the
+// error). The image is python-based, so python3 is always present.
+func SmokeTest(ctx context.Context, cli *client.Client, image string, name string) (output string, err error) {
+	const marker = "ping"
+	cfg := &container.Config{
+		Image:      image,
+		Entrypoint: []string{"python3"},
+		Cmd:        []string{"-c", "print('" + marker + "')"},
+	}
+	created, err := cli.ContainerCreate(ctx, cfg, &container.HostConfig{LogConfig: container.LogConfig{Type: "json-file"}}, nil, nil, name)
+	if err != nil {
+		return "", fmt.Errorf("smoke test: create container: %w", err)
+	}
+	id := created.ID
+	defer func() {
+		rmCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		_ = cli.ContainerRemove(rmCtx, id, container.RemoveOptions{Force: true})
+	}()
+
+	if err := cli.ContainerStart(ctx, id, container.StartOptions{}); err != nil {
+		return "", fmt.Errorf("smoke test: start container: %w", err)
+	}
+
+	statusCh, errCh := cli.ContainerWait(ctx, id, container.WaitConditionNotRunning)
+	var exit int
+	select {
+	case werr := <-errCh:
+		if werr != nil {
+			return "", fmt.Errorf("smoke test: wait: %w", werr)
+		}
+	case st := <-statusCh:
+		exit = int(st.StatusCode)
+	case <-ctx.Done():
+		return "", fmt.Errorf("smoke test: %w", ctx.Err())
+	}
+
+	var buf bytes.Buffer
+	if logs, lerr := cli.ContainerLogs(ctx, id, container.LogsOptions{ShowStdout: true, ShowStderr: true}); lerr == nil {
+		_, _ = stdcopy.StdCopy(&buf, &buf, logs)
+		logs.Close()
+	}
+	output = strings.TrimSpace(buf.String())
+
+	if exit != 0 {
+		return output, fmt.Errorf("smoke test: container exited with code %d; output: %s", exit, output)
+	}
+	if !strings.Contains(output, marker) {
+		return output, fmt.Errorf("smoke test: unexpected output (wanted %q): %s", marker, output)
+	}
+	return output, nil
 }
 
 // sinkWriter accumulates container output and forwards each chunk to the live

@@ -5,9 +5,14 @@ The image is **built from source** (front-end + Go binary, see `Dockerfile`), an
 the app is configured entirely through `SHADOWSPRAY_*` environment variables
 (`shadowspray web --env`).
 
-Because ShadowSpray drives its sprayer containers through a Docker daemon, this
-stack ships a nested **Docker-in-Docker** (`dind`) service: every spray container
-runs inside that nested daemon, so **no host Docker socket is exposed**.
+ShadowSpray drives its sprayer containers through a Docker daemon. This stack
+runs them on the **host's own Docker daemon**, reached through the mounted
+`/var/run/docker.sock`. (For an isolated nested daemon instead, see
+[Running on a nested daemon](#running-on-a-nested-daemon-docker-in-docker).)
+
+> **Security:** mounting `/var/run/docker.sock` gives the ShadowSpray container
+> full control of the host Docker daemon — effectively root on the host. Only
+> run it on a host you trust ShadowSpray on.
 
 ## Quick start
 
@@ -22,8 +27,8 @@ one-time browser warning). With `SHADOWSPRAY_NO_TLS=true` the URL is
 **http://localhost:8443** instead.
 
 After it is up, add a Docker host in the UI (type **local**, endpoint left
-blank) — it resolves to the nested `dind` daemon automatically, and sprays run
-there.
+blank) — it resolves to the mounted host socket automatically, and sprays run
+on the host daemon.
 
 ### First-run credentials
 
@@ -69,16 +74,17 @@ flag can be set the same way — add `SHADOWSPRAY_<FLAG>=...` to the service
     injecting the version and git hash via `-ldflags`.
   - *run* (`alpine:3.20`) — sets the container defaults (`SHADOWSPRAY_BIND=0.0.0.0`,
     `SHADOWSPRAY_PORT=8443`) and runs `shadowspray web --env`.
-- **`dind` service** — a privileged `docker:27-dind` daemon on the internal
-  network. The app points at it with `DOCKER_HOST=tcp://dind:2375`, so sprayer
-  containers are created inside the nested daemon rather than on the host.
+- **Host Docker socket** — `/var/run/docker.sock` is bind-mounted in and the app
+  points at it with `DOCKER_HOST=unix:///var/run/docker.sock`, so sprayer
+  containers (and the sprayer image build) run on the **host daemon**. They show
+  up in `docker ps` on the host alongside everything else.
 - **Volumes:**
   - `shadowspray-data` → `/data` — app **state**: SQLite database, TLS
     certificate, sessions, users. Persisting this keeps your data and admin login
     across restarts.
   - `shadowspray-home` → `/root/.shadowspray` — the **downloaded-dependency
     cache** (sprayer image build context, external deps), reused across restarts.
-  - `dind-data` → `/var/lib/docker` — the nested daemon's images and containers.
+  - `/var/run/docker.sock` — the **host Docker daemon** ShadowSpray controls.
 
 ## Common tasks
 
@@ -97,11 +103,47 @@ SHADOWSPRAY_VERSION=v1.2.3 docker compose up -d --build
 docker compose build --no-cache && docker compose up -d
 ```
 
+## Running on a nested daemon (Docker-in-Docker)
+
+If you would rather **not** expose the host Docker socket, run the sprayer
+containers inside a nested, isolated daemon. Add a privileged `dind` service and
+point ShadowSpray at it instead of the host socket:
+
+```yaml
+services:
+  dind:
+    image: docker:27-dind
+    container_name: shadowspray-dind
+    privileged: true            # required for Docker-in-Docker
+    restart: unless-stopped
+    environment:
+      - DOCKER_TLS_CERTDIR=      # disable daemon TLS -> plain tcp on 2375
+    command: ["--host=tcp://0.0.0.0:2375", "--host=unix:///var/run/docker.sock"]
+    volumes:
+      - dind-data:/var/lib/docker
+
+  shadowspray:
+    # ...same build/ports as above, but:
+    depends_on: [dind]
+    environment:
+      - DOCKER_HOST=tcp://dind:2375   # instead of unix:///var/run/docker.sock
+    volumes:
+      # drop the /var/run/docker.sock mount; keep the data/home volumes
+      - ${SHADOWSPRAY_DATA_MOUNT:-shadowspray-data}:/data
+      - shadowspray-home:/root/.shadowspray
+
+volumes:
+  dind-data:
+  shadowspray-data:
+  shadowspray-home:
+```
+
+Every spray container then runs inside the nested daemon (and is **not** visible
+in the host's `docker ps`); the host Docker socket is never exposed. The `dind`
+service must run `privileged: true`.
+
 ## Notes
 
-- **Privileged dind:** Docker-in-Docker requires the `dind` service to run
-  `privileged: true`. It is kept on an internal bridge network and its daemon
-  port is never published — only ShadowSpray reaches it.
 - **TLS vs. obfuscated:** by default the channel is end-to-end encrypted
   (ECDH P-256 + AES-256-GCM). With `SHADOWSPRAY_NO_TLS=true` the browser cannot
   use WebCrypto, so payloads are only **obfuscated** (a keystream XOR) — that
