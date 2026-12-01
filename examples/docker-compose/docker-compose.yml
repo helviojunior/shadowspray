@@ -47,8 +47,8 @@ services:
     ports:
       - "${SHADOWSPRAY_BIND:-127.0.0.1}:${SHADOWSPRAY_PORT:-8443}:8443"
     volumes:
-      - shadowspray-data:/data             # SQLite, TLS, users (persistent)
-      - shadowspray-home:/root/.shadowspray # downloaded deps cache (reused)
+      - ${SHADOWSPRAY_DATA_MOUNT:-shadowspray-data}:/data     # SQLite, TLS, users (persistent)
+      - shadowspray-home:/root/.shadowspray                   # downloaded deps cache (reused)
     healthcheck:
       test:
         [
