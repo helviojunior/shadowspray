@@ -77,7 +77,10 @@ CREATE TABLE IF NOT EXISTS credentials (
 	domain      TEXT,
 	username    TEXT,
 	password    TEXT,
-	ip          TEXT
+	ip          TEXT,
+	is_tor      INTEGER NOT NULL DEFAULT 0,
+	instance_id TEXT,
+	log         TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS creds_idx
 	ON credentials(campaign_id, domain, username, password, ip);
@@ -234,6 +237,21 @@ CREATE TABLE IF NOT EXISTS external_calls (
 CREATE INDEX IF NOT EXISTS idx_extcall_created  ON external_calls(created_at);
 CREATE INDEX IF NOT EXISTS idx_extcall_instance ON external_calls(instance_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_extcall_job      ON external_calls(job_id);
+
+-- Performance indexes for the result/listing screens, which order newest-first
+-- and filter by status/campaign. Without these, "Attempts" (tried_logins) and
+-- "Credentials" do a full table scan + sort on every load.
+--   tried_logins: the Attempts tabs order by created_at DESC and filter by
+--   status (enum tab) / campaign; a (sortcol) index lets SQLite walk in order
+--   and stop at the LIMIT instead of sorting the whole table.
+CREATE INDEX IF NOT EXISTS idx_tried_created          ON tried_logins(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_tried_status_created   ON tried_logins(status, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_tried_campaign_created ON tried_logins(campaign_id, created_at DESC, id DESC);
+--   credentials: the Credentials screen orders by created_at DESC.
+CREATE INDEX IF NOT EXISTS idx_credentials_created          ON credentials(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_credentials_campaign_created ON credentials(campaign_id, created_at DESC, id DESC);
+--   jobs: the IP Utilization report groups by src_ip.
+CREATE INDEX IF NOT EXISTS idx_jobs_src_ip ON jobs(src_ip);
 `
 
 // Store is the SQLite-backed ShadowSpray data store.
@@ -260,7 +278,14 @@ func Open(path string) (*Store, error) {
 		f.Close()
 	}
 	_ = os.Chmod(path, 0o600)
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(ON)")
+	db, err := sql.Open("sqlite", "file:"+path+
+		"?_pragma=busy_timeout(5000)"+
+		"&_pragma=journal_mode(WAL)"+
+		"&_pragma=synchronous(NORMAL)"+
+		"&_pragma=foreign_keys(ON)"+
+		"&_pragma=cache_size(-16000)"+ // ~16 MB page cache (negative = KiB)
+		"&_pragma=mmap_size(268435456)"+ // 256 MB memory-mapped I/O
+		"&_pragma=temp_store(MEMORY)") // keep sort/temp b-trees in RAM
 	if err != nil {
 		return nil, err
 	}
@@ -270,6 +295,16 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	migrate(db)
+	// Give the query planner statistics so it picks the right index. On the
+	// first start with index support there are none (sqlite_stat1 absent), so run
+	// a one-time full ANALYZE; afterwards PRAGMA optimize keeps them fresh cheaply.
+	var hasStats int
+	_ = db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='sqlite_stat1'`).Scan(&hasStats)
+	if hasStats == 0 {
+		_, _ = db.Exec(`ANALYZE`)
+	} else {
+		_, _ = db.Exec(`PRAGMA optimize`)
+	}
 	return &Store{db: db}, nil
 }
 
@@ -286,6 +321,9 @@ func migrate(db *sql.DB) {
 		`ALTER TABLE spray_pools ADD COLUMN enum_min_lines INTEGER NOT NULL DEFAULT 50`,
 		`ALTER TABLE spray_pools ADD COLUMN enum_max_lines INTEGER NOT NULL DEFAULT 50`,
 		`ALTER TABLE campaigns ADD COLUMN deleted_at INTEGER`,
+		`ALTER TABLE credentials ADD COLUMN log TEXT`,
+		`ALTER TABLE credentials ADD COLUMN is_tor INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE credentials ADD COLUMN instance_id TEXT`,
 	} {
 		_, _ = db.Exec(stmt)
 	}

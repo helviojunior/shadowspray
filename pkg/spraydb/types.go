@@ -121,7 +121,10 @@ type Credential struct {
 	Domain     string
 	Username   string
 	Password   string
-	IP         string
+	IP         string // external/egress IP used when the credential was obtained
+	IsTor      bool   // whether that egress IP was a Tor exit
+	InstanceID string // Docker instance that produced the hit
+	Log        string // console lines mentioning this user (loot/MFA-bypass context)
 }
 
 // TriedLogin is a login attempt (also stores user-enum verdicts).

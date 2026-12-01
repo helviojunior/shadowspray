@@ -85,6 +85,7 @@ type req struct {
 	Status       string   `json:"status"`
 	Statuses     []string `json:"statuses"`
 	HasPassword  bool     `json:"has_password"`  // tried_list/export: only rows with a password
+	OnlyValid    bool     `json:"only_valid"`    // tried_list/export: only users a credential was obtained for
 	HideFinished bool     `json:"hide_finished"` // job_list: exclude terminal jobs (default active view)
 	Format       string   `json:"format"`        // export format: "xlsx" (default) | "csv"
 	Instance     string   `json:"instance"`
@@ -357,7 +358,7 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 	case "cred_list":
 		return a.Store.ListCredentials(p.Campaign)
 	case "tried_list":
-		return a.Store.ListTriedLogins(spraydb.TriedFilter{CampaignID: p.Campaign, Status: p.Status, Statuses: p.Statuses, Search: p.Search, HasPassword: p.HasPassword, Limit: p.Limit, Offset: p.Offset})
+		return a.Store.ListTriedLogins(spraydb.TriedFilter{CampaignID: p.Campaign, Status: p.Status, Statuses: p.Statuses, Search: p.Search, HasPassword: p.HasPassword, OnlyValid: p.OnlyValid, Limit: p.Limit, Offset: p.Offset})
 	case "tenant_list":
 		return a.Store.ListTenantInfo()
 	case "utilization":
@@ -375,7 +376,7 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 	case "console_global":
 		return a.Store.GlobalTail(p.After, p.Running, p.Campaign, p.Limit)
 	case "console_instances":
-		return a.Store.RunningInstances()
+		return a.Store.RunningInstancesInfo()
 
 	// --- application logs (Auditoria -> Logs) ---
 	case "logs_tail":
@@ -814,17 +815,21 @@ func (a *API) exportValid(p *req) (any, error) {
 	}
 	rows := make([][]string, 0, len(creds))
 	for _, c := range creds {
+		isTor := "No"
+		if c.IsTor {
+			isTor = "Yes"
+		}
 		rows = append(rows, []string{
-			emailOf(c.Domain, c.Username), c.Username, c.Domain, c.Password, c.IP, c.CreatedAt.Format(time.RFC3339),
+			emailOf(c.Domain, c.Username), c.Username, c.Domain, c.Password, c.IP, isTor, c.InstanceID, c.CreatedAt.Format(time.RFC3339),
 		})
 	}
 	return exportResult(p.Format, "shadowspray_valid_credentials", "Valid",
-		[]string{"Email", "Username", "Domain", "Password", "IP", "Date"}, rows)
+		[]string{"Email", "Username", "Domain", "Password", "IP", "Is Tor", "Instance", "Date"}, rows)
 }
 
 // exportTried builds an .xlsx of every password attempt (status/date/ip).
 func (a *API) exportTried(p *req) (any, error) {
-	tried, err := a.Store.ListTriedLogins(spraydb.TriedFilter{CampaignID: p.Campaign, Status: p.Status, Statuses: p.Statuses, Search: p.Search, HasPassword: p.HasPassword})
+	tried, err := a.Store.ListTriedLogins(spraydb.TriedFilter{CampaignID: p.Campaign, Status: p.Status, Statuses: p.Statuses, Search: p.Search, HasPassword: p.HasPassword, OnlyValid: p.OnlyValid})
 	if err != nil {
 		return nil, err
 	}

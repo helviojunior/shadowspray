@@ -12,6 +12,7 @@ const (
 	StatusUserNotExist = "User does not exist"
 	StatusInvalid      = "Invalid email or password"
 	StatusLocked       = "Account appears to be locked."
+	StatusValid        = "Valid credential"
 )
 
 // HasEnumVerdict reports whether an e-mail already has a user-enumeration verdict
@@ -42,9 +43,9 @@ func (s *Store) InsertCredential(c *Credential) error {
 		c.CreatedAt = time.Now()
 	}
 	_, err := s.db.Exec(`INSERT OR IGNORE INTO credentials
-		(created_at, campaign_id, domain, username, password, ip)
-		VALUES (?,?,?,?,?,?)`,
-		c.CreatedAt.Unix(), c.CampaignID, c.Domain, c.Username, c.Password, c.IP)
+		(created_at, campaign_id, domain, username, password, ip, is_tor, instance_id, log)
+		VALUES (?,?,?,?,?,?,?,?,?)`,
+		c.CreatedAt.Unix(), c.CampaignID, c.Domain, c.Username, c.Password, c.IP, b2i(c.IsTor), c.InstanceID, c.Log)
 	return err
 }
 
@@ -138,7 +139,7 @@ func (s *Store) ShouldSkipCombo(email, password string) (bool, string, error) {
 
 // ListCredentials returns found credentials for a campaign (0 = all).
 func (s *Store) ListCredentials(campaignID int64) ([]*Credential, error) {
-	q := `SELECT id, created_at, campaign_id, domain, username, password, ip FROM credentials`
+	q := `SELECT id, created_at, campaign_id, domain, username, password, ip, is_tor, instance_id, log FROM credentials`
 	var args []any
 	if campaignID != 0 {
 		q += ` WHERE campaign_id=?`
@@ -154,12 +155,14 @@ func (s *Store) ListCredentials(campaignID int64) ([]*Credential, error) {
 	for rows.Next() {
 		var c Credential
 		var created int64
-		var dom, usr, pwd, ip sql.NullString
-		if err := rows.Scan(&c.ID, &created, &c.CampaignID, &dom, &usr, &pwd, &ip); err != nil {
+		var isTor int
+		var dom, usr, pwd, ip, inst, logTxt sql.NullString
+		if err := rows.Scan(&c.ID, &created, &c.CampaignID, &dom, &usr, &pwd, &ip, &isTor, &inst, &logTxt); err != nil {
 			return nil, err
 		}
 		c.CreatedAt = time.Unix(created, 0)
 		c.Domain, c.Username, c.Password, c.IP = dom.String, usr.String, pwd.String, ip.String
+		c.IsTor, c.InstanceID, c.Log = isTor != 0, inst.String, logTxt.String
 		out = append(out, &c)
 	}
 	return out, rows.Err()
@@ -172,6 +175,7 @@ type TriedFilter struct {
 	Statuses    []string // status set (IN); used by the enum/spray tabs
 	Search      string   // matches username, password or ip (substring)
 	HasPassword bool     // only rows with a non-empty password (the spray tab)
+	OnlyValid   bool     // only users a credential was obtained for (EXISTS in credentials)
 	Limit       int
 	Offset      int
 }
@@ -198,6 +202,12 @@ func (s *Store) ListTriedLogins(f TriedFilter) ([]*TriedLogin, error) {
 	}
 	if f.HasPassword {
 		q += ` AND password IS NOT NULL AND password <> ''`
+	}
+	if f.OnlyValid {
+		// Only users for whom a credential was obtained (matched by domain+username).
+		q += ` AND EXISTS (SELECT 1 FROM credentials c
+			WHERE c.username = tried_logins.username
+			  AND IFNULL(c.domain,'') = IFNULL(tried_logins.domain,''))`
 	}
 	if f.Search != "" {
 		like := "%" + f.Search + "%"

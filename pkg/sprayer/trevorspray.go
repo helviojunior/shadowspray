@@ -224,6 +224,9 @@ const (
 	// lockedStatus MUST equal spraydb.StatusLocked so the anti-lockout gate keeps
 	// retrying locked attempts instead of treating them as "already tried".
 	lockedStatus = "Account appears to be locked."
+	// validStatus marks a combo TrevorSpray reported as a valid credential
+	// (e.g. AADSTS53003: "valid credential, but blocked by Conditional Access").
+	validStatus = "Valid credential"
 )
 
 // parseUserEnum records every enumerated user as a "User exists"/"User does not
@@ -279,9 +282,17 @@ type sprayAttempt struct{ Domain, Username, Password, Status string }
 func classifyStatus(line string) string {
 	l := strings.ToLower(line)
 	switch {
+	// Valid first: AADSTS53003 ("valid credential, but blocked by Conditional
+	// Access") and TrevorSpray's [SUCC] credential lines are genuine hits. This
+	// must precede the locked case because that message contains "blocked",
+	// which includes the substring "locked".
+	case strings.Contains(line, "AADSTS53003") || strings.Contains(l, "valid credential") || strings.Contains(line, "[SUCC]"):
+		return validStatus
 	case strings.Contains(line, "AADSTS50034") || strings.Contains(l, "does not exist"):
 		return userNotExistsStatus
-	case strings.Contains(line, "AADSTS50053") || strings.Contains(l, "locked"):
+	// Match the account-locked code / phrase, NOT a bare "locked" (which also
+	// matches "blocked" in the AADSTS53003 message above).
+	case strings.Contains(line, "AADSTS50053") || strings.Contains(l, "account is locked") || strings.Contains(l, "account locked"):
 		return lockedStatus
 	case strings.Contains(line, "AADSTS50126") || strings.Contains(l, "invalid username or password"):
 		return invalidStatus
@@ -293,6 +304,8 @@ func classifyStatus(line string) string {
 // same combo is logged more than once (locked > not-exist > invalid).
 func statusSeverity(s string) int {
 	switch s {
+	case validStatus:
+		return 4 // a valid credential wins over any other verdict for the combo
 	case lockedStatus:
 		return 3
 	case userNotExistsStatus:

@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -253,6 +254,74 @@ func (o *Orchestrator) worker(ctx context.Context, camp *spraydb.Campaign, pool 
 	}
 }
 
+// levelTagRE matches TrevorSpray's bracketed level tag within a console line.
+var levelTagRE = regexp.MustCompile(`\[(SUCC|INFO|WARN|ERRR|ERROR|DEBUG|CRIT|FAIL|VERB)\]`)
+
+// trailingAnsiRE matches an ANSI SGR escape at the end of a string (used to keep
+// the colour escape that immediately precedes a level tag).
+var trailingAnsiRE = regexp.MustCompile(`\x1b\[[0-9;]*m$`)
+
+// ansiForLevel returns the ANSI SGR prefix for a log level.
+func ansiForLevel(level string) string {
+	switch strings.ToUpper(level) {
+	case "SUCC":
+		return "\x1b[32m" // green
+	case "INFO":
+		return "\x1b[36m" // cyan
+	case "WARN":
+		return "\x1b[33m" // yellow
+	case "ERRR", "ERROR", "FAIL", "CRIT":
+		return "\x1b[31m" // red
+	case "DEBUG", "VERB":
+		return "\x1b[90m" // gray
+	default:
+		return ""
+	}
+}
+
+// linesForUser extracts the console lines that mention a cracked user — the
+// loot / MFA-bypass context around a valid credential — and processes each one:
+// it trims everything before the first [LEVEL] tag (dropping the "Sprayed N / 1
+// accounts" prefix and indentation) and wraps the line in the ANSI colour for
+// that level, so the stored log renders coloured in the UI. Matches the user's
+// email (username@domain), or the bare username when there is no domain,
+// case-insensitively. Output is capped to stay bounded.
+func linesForUser(consoleLog, username, domain string) string {
+	username = strings.TrimSpace(username)
+	if username == "" || consoleLog == "" {
+		return ""
+	}
+	needle := strings.ToLower(username)
+	if domain != "" {
+		needle = strings.ToLower(username + "@" + domain)
+	}
+	var matched []string
+	for _, ln := range strings.Split(consoleLog, "\n") {
+		ln = strings.TrimRight(ln, "\r")
+		if !strings.Contains(strings.ToLower(ln), needle) {
+			continue
+		}
+		if loc := levelTagRE.FindStringSubmatchIndex(ln); loc != nil {
+			level := ln[loc[2]:loc[3]]
+			cut := loc[0]
+			// Keep a colour escape that immediately precedes the tag so
+			// TrevorSpray's own colouring survives; only inject our own when the
+			// tag is uncoloured (plain output). Everything before is dropped
+			// (the "Sprayed N / 1 accounts" prefix and indentation).
+			if m := trailingAnsiRE.FindStringIndex(ln[:cut]); m != nil {
+				ln = ln[m[0]:] + "\x1b[0m"
+			} else {
+				ln = ansiForLevel(level) + ln[cut:] + "\x1b[0m"
+			}
+		}
+		matched = append(matched, ln)
+		if len(matched) >= 500 { // safety cap
+			break
+		}
+	}
+	return strings.Join(matched, "\n")
+}
+
 // tailStr returns the last n characters of s (whole lines where possible),
 // prefixed with an ellipsis when truncated. Used to keep log output bounded.
 func tailStr(s string, n int) string {
@@ -352,15 +421,26 @@ func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool
 		return
 	}
 
-	o.persist(camp, out)
+	o.persist(camp, out, string(res.Logs), instanceID)
 	_ = o.store.FinishJob(job.ID, spraydb.JobCompleted, out.SrcIP, out.IsTorIP, "", out.Summary)
 	o.sys(job, camp.ID, instanceID, fmt.Sprintf("[job %d] completed (%s) from %s\n", job.ID, out.Summary, out.SrcIP))
 }
 
-// persist stores a job's parsed results.
-func (o *Orchestrator) persist(camp *spraydb.Campaign, out *sprayer.Outcome) {
+// persist stores a job's parsed results. consoleLog is the raw container output
+// (used to attach the log lines mentioning each cracked user to the credential),
+// and instanceID is the Docker instance that produced the hit.
+func (o *Orchestrator) persist(camp *spraydb.Campaign, out *sprayer.Outcome, consoleLog, instanceID string) {
 	for _, c := range out.Valid {
-		_ = o.store.InsertCredential(&spraydb.Credential{CampaignID: camp.ID, Domain: c.Domain, Username: c.Username, Password: c.Password, IP: c.IP})
+		ip := c.IP
+		if ip == "" {
+			ip = out.SrcIP // fall back to the job's egress IP (the parser doesn't set a per-credential IP)
+		}
+		c.IP = ip
+		userLog := linesForUser(consoleLog, c.Username, c.Domain)
+		_ = o.store.InsertCredential(&spraydb.Credential{
+			CampaignID: camp.ID, Domain: c.Domain, Username: c.Username, Password: c.Password,
+			IP: ip, IsTor: out.IsTorIP, InstanceID: instanceID, Log: userLog,
+		})
 		if o.notifier != nil {
 			o.notifier.CredentialFound(c, camp)
 		}

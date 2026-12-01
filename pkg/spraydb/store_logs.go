@@ -108,6 +108,42 @@ func (s *Store) RunningInstances() ([]string, error) {
 	return out, rows.Err()
 }
 
+// InstanceInfo describes a live container for the console tabs: its instance id
+// plus the campaign/mode it is running (so the UI can label the job type).
+type InstanceInfo struct {
+	Instance string `json:"instance"`
+	Mode     string `json:"mode"`
+	Campaign int64  `json:"campaign"`
+	Name     string `json:"name"`
+}
+
+// RunningInstancesInfo is RunningInstances enriched with each instance's
+// campaign mode (spray / user-enum / credential / tenant-recon) and name.
+func (s *Store) RunningInstancesInfo() ([]InstanceInfo, error) {
+	rows, err := s.db.Query(`SELECT l.instance_id, MAX(l.id) AS last, c.mode, j.campaign_id, c.name
+		FROM job_logs l
+		JOIN jobs j ON j.id = l.job_id
+		JOIN campaigns c ON c.id = j.campaign_id
+		WHERE j.status=? AND l.instance_id IS NOT NULL AND l.instance_id<>''
+		GROUP BY l.instance_id ORDER BY last DESC`, JobRunning)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []InstanceInfo
+	for rows.Next() {
+		var ii InstanceInfo
+		var last int64
+		var mode, name sql.NullString
+		if err := rows.Scan(&ii.Instance, &last, &mode, &ii.Campaign, &name); err != nil {
+			return nil, err
+		}
+		ii.Mode, ii.Name = mode.String, name.String
+		out = append(out, ii)
+	}
+	return out, rows.Err()
+}
+
 // PruneJobLogs deletes a campaign's console output (housekeeping after export).
 func (s *Store) PruneJobLogs(campaignID int64) error {
 	_, err := s.db.Exec(`DELETE FROM job_logs WHERE campaign_id=?`, campaignID)
