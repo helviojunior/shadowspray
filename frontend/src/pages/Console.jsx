@@ -20,6 +20,13 @@ const MODE_META = {
 };
 const modeMeta = (m) => MODE_META[m] || { Icon: Box, cls: "text-muted-foreground" };
 
+// "All <mode>" category tabs: each aggregates every instance of one campaign
+// mode, and is shown only when at least one such instance is present. The id is
+// prefixed so it never collides with an instance id (a UUID).
+const CATEGORY_MODES = ["spray", "user-enum", "credential"];
+const CATEGORY_PREFIX = "mode:";
+const CATEGORY_LABEL = { spray: "allSpray", "user-enum": "allUserEnum", credential: "allCredential" };
+
 // Docker console. Two modes:
 //  - live (default): aggregated output of containers running NOW, with instance
 //    tabs and a synthetic "finished" marker when a container leaves.
@@ -104,11 +111,36 @@ export default function Console() {
   );
   const tabInstances = history ? lineInstances : instances;
 
-  useEffect(() => {
-    if (tab !== "all" && !tabInstances.includes(tab)) setTab("all");
-  }, [tabInstances, tab]);
+  // Campaign modes present among the current instances — drives which "All
+  // <mode>" category tabs are shown (one per mode that has at least one
+  // instance). Derived from the known mode of every instance that has output.
+  const presentModes = useMemo(() => {
+    const s = new Set();
+    for (const l of lines) {
+      const m = modes[l.InstanceID];
+      if (m) s.add(m);
+    }
+    return s;
+  }, [lines, modes]);
+  const categoryTabs = useMemo(() => CATEGORY_MODES.filter((m) => presentModes.has(m)), [presentModes]);
 
-  const shown = tab === "all" ? lines : lines.filter((l) => l.InstanceID === tab);
+  useEffect(() => {
+    if (tab === "all") return;
+    if (tab.startsWith(CATEGORY_PREFIX)) {
+      if (!presentModes.has(tab.slice(CATEGORY_PREFIX.length))) setTab("all");
+      return;
+    }
+    if (!tabInstances.includes(tab)) setTab("all");
+  }, [tabInstances, presentModes, tab]);
+
+  const shown = useMemo(() => {
+    if (tab === "all") return lines;
+    if (tab.startsWith(CATEGORY_PREFIX)) {
+      const m = tab.slice(CATEGORY_PREFIX.length);
+      return lines.filter((l) => modes[l.InstanceID] === m);
+    }
+    return lines.filter((l) => l.InstanceID === tab);
+  }, [tab, lines, modes]);
 
   useEffect(() => {
     if (atBottomRef.current && boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight;
@@ -123,13 +155,13 @@ export default function Console() {
   const color = (stream) =>
     stream === "finished" ? "text-emerald-400" : stream === "stderr" ? "text-red-400" : stream === "system" ? "text-cyan-400" : "text-foreground/80";
 
-  const TabBtn = ({ id, label, mode }) => {
+  const TabBtn = ({ id, label, mode, title }) => {
     const meta = mode ? modeMeta(mode) : null;
     const Icon = meta?.Icon;
     return (
       <button
         onClick={() => setTab(id)}
-        title={mode ? `${t(`console.mode_${mode}`) || mode} · ${id}` : undefined}
+        title={title ?? (mode ? `${t(`console.mode_${mode}`) || mode} · ${id}` : undefined)}
         className={cn(
           "inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 -mb-px px-3 py-2 text-sm font-medium transition-colors",
           tab === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
@@ -150,6 +182,15 @@ export default function Console() {
 
       <div className="flex flex-wrap items-center gap-x-1 border-b border-border">
         <TabBtn id="all" label={t("console.allContainers")} />
+        {categoryTabs.map((m) => (
+          <TabBtn
+            key={`${CATEGORY_PREFIX}${m}`}
+            id={`${CATEGORY_PREFIX}${m}`}
+            label={t(`console.${CATEGORY_LABEL[m]}`)}
+            mode={m}
+            title={t(`console.${CATEGORY_LABEL[m]}`)}
+          />
+        ))}
         {tabInstances.map((i) => (
           <TabBtn key={i} id={i} label={i.slice(0, 8)} mode={modes[i]} />
         ))}
