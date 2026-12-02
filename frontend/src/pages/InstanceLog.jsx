@@ -37,7 +37,10 @@ export default function InstanceLog() {
           {lines.length === 0 ? (
             <div className="text-muted-foreground">{t("instanceLog.empty")}</div>
           ) : (
-            lines.map((l) => <span key={l.ID} className={color(l.Stream)}>{ansiToSpans(l.Chunk)}</span>)
+            // One block per stored chunk (each is a single line since the
+            // orchestrator splits output at ingestion) so every line breaks on
+            // its own — a trailing newline is no longer stored to rely on.
+            lines.map((l) => <div key={l.ID} className={color(l.Stream)}>{ansiToSpans(l.Chunk)}</div>)
           )}
         </div>
       )}
