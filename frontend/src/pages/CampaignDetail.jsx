@@ -96,7 +96,14 @@ export default function CampaignDetail() {
             { key: "act", header: "", render: (j) => <button className="text-primary hover:underline" onClick={(e) => { e.stopPropagation(); navigate(`/jobs/${j.ID}`); }} title={t("jobs.console")}><Terminal className="h-4 w-4" /></button> },
           ]}
           onRowClick={(j) => navigate(`/jobs/${j.ID}`)}
-          rows={(jobs || []).filter((j) => (statusFilter ? j.Status === statusFilter : j.Status !== "completed"))}
+          rows={(() => {
+            const all = jobs || [];
+            if (statusFilter) return all.filter((j) => j.Status === statusFilter);
+            // No card selected: hide completed jobs only while some are still
+            // pending; once nothing is pending, show everything (completed included).
+            const hasPending = all.some((j) => j.Status === "pending");
+            return hasPending ? all.filter((j) => j.Status !== "completed") : all;
+          })()}
         />
       </div>
     </div>
