@@ -31,6 +31,7 @@
   "wordlistPlaceholder": "Search wordlists…",
   "enumMethod": "Enumeration method",
   "selectClientFirst": "Select a client first",
+  "allDomains": "All domains",
   "verify": "Verify",
   "verifying": "Checking…",
   "verifyResult": "Verification result",

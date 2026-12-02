@@ -730,8 +730,18 @@ func (a *API) buildCampaignPrep(p *req) (*spraydb.Campaign, prepare.Input, bool,
 	if camp.Mode == spraydb.ModeCredential {
 		users, passwords = nil, nil
 	}
+	// "All domains" (the "*" sentinel): permute every username across all of the
+	// client's domains instead of forcing a single one.
+	var allDomains []string
+	if p.Domain == spraydb.AllDomains {
+		allDomains = cleanDomains(client.Domains)
+		if len(allDomains) == 0 {
+			return nil, prepare.Input{}, false, badReq("o cliente não possui domínios cadastrados")
+		}
+	}
 	in := prepare.Input{
 		Users: users, Passwords: passwords, Creds: creds, Domain: p.Domain,
+		Domains:  allDomains,
 		MinLines: camp.MinLines, MaxLines: camp.MaxLines, LineFmt: camp.LineFmt,
 		UsersOnly: camp.Mode == spraydb.ModeUserEnum,
 	}

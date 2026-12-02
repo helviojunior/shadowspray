@@ -30,7 +30,7 @@ export default function Campaigns() {
             { key: "name", header: t("common.name"), render: (c) => <Link className="font-medium text-primary hover:underline" to={`/campaigns/${c.GUID}`}>{c.Name}</Link> },
             { key: "mode", header: t("campaigns.colMode"), render: (c) => modeLabel(c.Mode) },
             { key: "profile", header: t("campaigns.colProfile"), render: (c) => profileLabel(c.Profile) },
-            { key: "domain", header: t("common.domain"), render: (c) => c.Domain || "—" },
+            { key: "domain", header: t("common.domain"), render: (c) => (c.Domain === "*" ? t("common.allDomains") : c.Domain || "—") },
             { key: "status", header: t("common.status"), render: (c) => <Badge status={c.Status} /> },
             { key: "jobs", header: t("campaigns.colJobs"), render: (c) => c.TotalJobs },
             { key: "created", header: t("campaigns.colCreated"), render: (c) => fmtDate(c.CreatedAt) },

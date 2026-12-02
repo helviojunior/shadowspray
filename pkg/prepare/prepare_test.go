@@ -145,3 +145,66 @@ func TestStripWindowsDomainPrefix(t *testing.T) {
 		t.Fatalf("enum prefix not stripped: %v", eb[0].Lines)
 	}
 }
+
+// TestAllDomains checks that Domains permutes every username across all of the
+// given domains (the "all domains" option), for spray, credential stuffing and
+// user enumeration.
+func TestAllDomains(t *testing.T) {
+	doms := []string{"a.com", "b.com"}
+
+	// Spray: each (user, domain) crossed with each password.
+	blocks, st, err := Generate(Input{
+		Users: []string{"jdoe", "user@old.com"}, Passwords: []string{"P1"},
+		Domains: doms, MinLines: 100, MaxLines: 100,
+	}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, l := range blocks[0].Lines {
+		got[l] = true
+	}
+	for _, want := range []string{"jdoe@a.com:P1", "jdoe@b.com:P1", "user@a.com:P1", "user@b.com:P1"} {
+		if !got[want] {
+			t.Fatalf("missing spray line %q in %v", want, got)
+		}
+	}
+	if st.Written != 4 {
+		t.Fatalf("expected 4 written, got %d", st.Written)
+	}
+
+	// Credential stuffing: a bare username expands across all domains; an already
+	// qualified e-mail is kept as-is.
+	cb, _, err := Generate(Input{
+		Creds: []string{"bob:Pw", "amy@keep.com:Pw2"}, Domains: doms, MinLines: 100, MaxLines: 100,
+	}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cgot := map[string]bool{}
+	for _, l := range cb[0].Lines {
+		cgot[l] = true
+	}
+	for _, want := range []string{"bob@a.com:Pw", "bob@b.com:Pw", "amy@keep.com:Pw2"} {
+		if !cgot[want] {
+			t.Fatalf("missing cred line %q in %v", want, cgot)
+		}
+	}
+
+	// User enumeration: one e-mail per (user, domain), no password dimension.
+	eb, _, err := Generate(Input{
+		Users: []string{"ghost"}, Domains: doms, MinLines: 100, MaxLines: 100, UsersOnly: true,
+	}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	egot := map[string]bool{}
+	for _, l := range eb[0].Lines {
+		egot[l] = true
+	}
+	for _, want := range []string{"ghost@a.com", "ghost@b.com"} {
+		if !egot[want] {
+			t.Fatalf("missing enum line %q in %v", want, egot)
+		}
+	}
+}

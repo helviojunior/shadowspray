@@ -336,6 +336,23 @@ func tailStr(s string, n int) string {
 	return "…" + t
 }
 
+// firstEmailDomain returns the domain of the first qualified e-mail found in a
+// job's target content (one target per line). It backs the --recon domain for
+// "all domains" user-enum jobs, whose stored campaign domain is the "*"
+// sentinel rather than a concrete domain. Empty when none is found.
+func firstEmailDomain(content string) string {
+	for _, line := range strings.Split(content, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if at := strings.LastIndexByte(line, '@'); at > 0 && at < len(line)-1 {
+			return strings.ToLower(line[at+1:])
+		}
+	}
+	return ""
+}
+
 // process runs one job: plan -> run (with live logs + heartbeat) -> parse ->
 // persist / retry.
 func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool *spraydb.SprayPool, host *spraydb.DockerHost, job *spraydb.Job, sem chan struct{}) {
@@ -357,6 +374,13 @@ func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool
 	domain := camp.Domain
 	if camp.Mode == spraydb.ModeTenantRecon && job.Content != "" {
 		domain = job.Content
+	}
+	// "All domains" campaigns store the "*" sentinel, not a real domain. The
+	// per-line e-mails already carry their own domain (spray/credential read it
+	// from each line), but user-enum's --recon needs a concrete domain, so fall
+	// back to the domain of the first target e-mail in the job.
+	if domain == spraydb.AllDomains {
+		domain = firstEmailDomain(job.Content)
 	}
 	params := sprayer.Params{
 		Mode:       sprayer.Mode(camp.Mode),
@@ -461,6 +485,9 @@ func (o *Orchestrator) persist(camp *spraydb.Campaign, out *sprayer.Outcome, con
 	}
 	for _, u := range out.Existent {
 		dom := camp.Domain
+		if dom == spraydb.AllDomains {
+			dom = "" // the "*" sentinel is never a real domain
+		}
 		user := u
 		if at := strings.LastIndexByte(u, '@'); at > 0 {
 			user, dom = u[:at], strings.ToLower(u[at+1:])

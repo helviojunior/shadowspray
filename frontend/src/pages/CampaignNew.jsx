@@ -181,6 +181,7 @@ export default function CampaignNew() {
               required
             >
               {!clientDomains.length && <option value="">{t("campaignNew.selectClientFirst")}</option>}
+              {clientDomains.length > 1 && <option value="*">{t("campaignNew.allDomains")}</option>}
               {clientDomains.map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
           </div>

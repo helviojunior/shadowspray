@@ -26,9 +26,13 @@ type Input struct {
 	Passwords []string
 	Creds     []string // "email:password" pairs sprayed first
 	Domain    string   // forces the domain on every e-mail when set
-	MinLines  int
-	MaxLines  int
-	LineFmt   string
+	// Domains, when non-empty, permutes every username across ALL of these
+	// domains (the "all domains" option): one e-mail per (user, domain). It
+	// takes precedence over Domain.
+	Domains  []string
+	MinLines int
+	MaxLines int
+	LineFmt  string
 	// UsersOnly produces username/e-mail blocks with no password dimension
 	// (user enumeration): one e-mail per line, no combinations required.
 	UsersOnly bool
@@ -98,8 +102,12 @@ func stripWinDomain(u string) string {
 	return u
 }
 
-// normalizeEmails applies the domain rules from prepara.py.
-func normalizeEmails(users []string, domain string) ([]string, error) {
+// normalizeEmails applies the domain rules from prepara.py. When domains holds
+// more than one entry, every username is permuted across all of them (the "all
+// domains" option: one e-mail per (user, domain)); a single domain keeps the
+// original one-e-mail-per-user behaviour. An empty domains slice keeps already
+// qualified e-mails as-is and rejects bare usernames.
+func normalizeEmails(users []string, domains []string) ([]string, error) {
 	var out []string
 	seen := map[string]bool{}
 	for _, u := range users {
@@ -107,26 +115,44 @@ func normalizeEmails(users []string, domain string) ([]string, error) {
 		if u == "" {
 			continue
 		}
-		var email string
-		if isEmail(u) {
-			if domain != "" {
-				local, _, _ := strings.Cut(u, "@")
-				email = local + "@" + domain
-			} else {
-				email = u
-			}
-		} else {
-			if domain == "" {
+		local := u
+		bare := !isEmail(u)
+		if !bare {
+			local, _, _ = strings.Cut(u, "@")
+		}
+		// No campaign domain(s): a qualified e-mail passes through, a bare
+		// username is an error (there is nothing to append).
+		if len(domains) == 0 {
+			if bare {
 				return nil, fmt.Errorf("invalid e-mail (no domain): %q", u)
 			}
-			email = u + "@" + domain
+			if !seen[u] {
+				seen[u] = true
+				out = append(out, u)
+			}
+			continue
 		}
-		if !seen[email] {
-			seen[email] = true
-			out = append(out, email)
+		for _, d := range domains {
+			email := local + "@" + d
+			if !seen[email] {
+				seen[email] = true
+				out = append(out, email)
+			}
 		}
 	}
 	return out, nil
+}
+
+// campaignDomains returns the domain list to force on every e-mail: the
+// multi-domain set when present, otherwise the single Domain (or none).
+func (in Input) campaignDomains() []string {
+	if len(in.Domains) > 0 {
+		return in.Domains
+	}
+	if in.Domain != "" {
+		return []string{in.Domain}
+	}
+	return nil
 }
 
 // Generate builds the spray blocks. The ordering matches prepara.py: credentials
@@ -151,7 +177,8 @@ func Generate(in Input, skip SkipFunc, rnd *rand.Rand) ([]Block, Stats, error) {
 	passwords := dedup(in.Passwords, false)
 	creds := dedup(in.Creds, false)
 
-	emails, err := normalizeEmails(usersRaw, in.Domain)
+	domains := in.campaignDomains()
+	emails, err := normalizeEmails(usersRaw, domains)
 	if err != nil {
 		return nil, Stats{}, err
 	}
@@ -245,15 +272,22 @@ func Generate(in Input, skip SkipFunc, rnd *rand.Rand) ([]Block, Stats, error) {
 				continue
 			}
 			// Append the campaign domain to a bare username (e.g. "jdoe:Pass1"),
-			// leaving an already-qualified e-mail untouched.
+			// leaving an already-qualified e-mail untouched. Under "all domains"
+			// a bare username is permuted across every domain.
+			credEmails := []string{email}
 			if !isEmail(email) {
-				if in.Domain == "" {
+				if len(domains) == 0 {
 					continue
 				}
-				email = email + "@" + in.Domain
+				credEmails = credEmails[:0]
+				for _, d := range domains {
+					credEmails = append(credEmails, email+"@"+d)
+				}
 			}
-			if err := add(email, password); err != nil {
-				return nil, st, err
+			for _, ce := range credEmails {
+				if err := add(ce, password); err != nil {
+					return nil, st, err
+				}
 			}
 		}
 		for _, pw := range passwords {

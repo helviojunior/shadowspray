@@ -16,6 +16,12 @@ const (
 	ModeTenantRecon = "tenant-recon" // O365 tenant enumeration
 )
 
+// AllDomains is the sentinel stored in Campaign.Domain when a campaign targets
+// every domain of its client ("Todos os domínios" / "All domains"): each
+// username is permuted across all of the client's domains. It is intentionally
+// not a valid domain so it never collides with a real one.
+const AllDomains = "*"
+
 // Container profile for a job/pool.
 const (
 	ProfileFull   = "full"          // Tor/proxychains in the container (IP rotation)
