@@ -288,6 +288,7 @@ export default function CampaignNew() {
                         ]
                       : [
                           { label: t("campaignNew.statRemovedGate"), value: verifyRes.removed_gate || 0 },
+                          { label: t("campaignNew.statRemovedLocked"), value: verifyRes.removed_locked || 0 },
                           { label: t("campaignNew.statAlreadyFound"), value: verifyRes.already_found || 0 },
                           { label: t("campaignNew.statAlreadyTested"), value: verifyRes.already_tested || 0 },
                         ]

@@ -45,6 +45,7 @@
   "statWillTest": "Will be tested",
   "statRemovedDedup": "Removed (already enumerated)",
   "statRemovedGate": "Removed (anti-lockout gate)",
+  "statRemovedLocked": "Removed (account locked)",
   "statAlreadyFound": "Already found",
   "statAlreadyTested": "Already tested"
 }

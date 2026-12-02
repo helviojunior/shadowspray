@@ -787,6 +787,7 @@ func (a *API) verifyCampaign(p *req) (any, error) {
 		// Spray / credential stuffing: break the dropped combos down by reason.
 		res["total"] = st.Combos
 		res["removed_gate"] = st.SkippedReasons[spraydb.SkipReasonGate]
+		res["removed_locked"] = st.SkippedReasons[spraydb.SkipReasonLocked]
 		res["already_found"] = st.SkippedReasons[spraydb.SkipReasonFound]
 		res["already_tested"] = st.SkippedReasons[spraydb.SkipReasonTried]
 	}

@@ -206,6 +206,49 @@ func TestAntiLockoutGate(t *testing.T) {
 	}
 }
 
+func TestAntiLockoutLockedLastStatus(t *testing.T) {
+	s := openTest(t)
+	s.SetGate(0, 24) // password-per-user limit off; only the window matters here
+
+	now := time.Now()
+	// carl's most recent attempt within the window is a lockout -> skip the user
+	// entirely, regardless of the password being tried.
+	if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "carl", Password: "P1", Status: StatusInvalid, CreatedAt: now.Add(-2 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "carl", Password: "P2", Status: StatusLocked, CreatedAt: now.Add(-1 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if skip, reason, _ := s.ShouldSkipCombo("carl@acme.com", "P9"); !skip || reason != SkipReasonLocked {
+		t.Fatalf("expected locked skip, got skip=%v reason=%q", skip, reason)
+	}
+
+	// A newer non-locked attempt (a later retry that went through) re-enables carl.
+	if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "carl", Password: "P3", Status: StatusInvalid, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if skip, _, _ := s.ShouldSkipCombo("carl@acme.com", "P9"); skip {
+		t.Fatal("a newer non-locked attempt should re-enable the user")
+	}
+
+	// A lockout OLDER than the window does not skip.
+	if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "dan", Password: "P1", Status: StatusLocked, CreatedAt: now.Add(-48 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if skip, _, _ := s.ShouldSkipCombo("dan@acme.com", "P9"); skip {
+		t.Fatal("a lockout older than the window should not skip")
+	}
+
+	// With the window disabled, the rule is off.
+	s.SetGate(0, 0)
+	if err := s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "eve", Password: "P1", Status: StatusLocked, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if skip, _, _ := s.ShouldSkipCombo("eve@acme.com", "P9"); skip {
+		t.Fatal("window disabled -> locked rule off")
+	}
+}
+
 func TestExternalCallIdempotentMerge(t *testing.T) {
 	s := openTest(t)
 	call := &ExternalCall{InstanceID: "inst-1", JobID: 5, Provider: "o365", Method: "POST",

@@ -22,6 +22,9 @@ const (
 	SkipReasonFound        = "credential already found"
 	SkipReasonTried        = "already tried"
 	SkipReasonGate         = "password-per-user gate"
+	// SkipReasonLocked drops a whole user whose most recent attempt within the
+	// anti-lockout window came back locked (see ShouldSkipCombo).
+	SkipReasonLocked = "account appears locked"
 )
 
 // HasEnumVerdict reports whether an e-mail already has a user-enumeration verdict
@@ -103,7 +106,29 @@ func (s *Store) ShouldSkipCombo(email, password string) (bool, string, error) {
 		return false, "", err
 	}
 
-	// 2) exact combo already tried (lockouts don't count — they get retried).
+	// 2) anti-lockout: if the user's MOST RECENT attempt within the window came
+	//    back locked, pull the whole user from the spray (every password) until
+	//    that window passes — hammering a locked account only prolongs the lock.
+	//    Keyed on the latest attempt only, so a newer non-locked verdict (a later
+	//    retry that went through) re-enables the user. Uses the anti-lockout
+	//    window; independent of the password-per-user limit.
+	if _, window := s.gateSnapshot(); window > 0 {
+		since := time.Now().Add(-window).Unix()
+		var lastStatus string
+		err := s.db.QueryRow(`SELECT status FROM tried_logins
+			WHERE domain=? AND username=? AND created_at>=?
+			ORDER BY created_at DESC, id DESC LIMIT 1`,
+			domain, username, since).Scan(&lastStatus)
+		if err == nil {
+			if lastStatus == StatusLocked {
+				return true, SkipReasonLocked, nil
+			}
+		} else if err != sql.ErrNoRows {
+			return false, "", err
+		}
+	}
+
+	// 3) exact combo already tried (lockouts don't count — they get retried).
 	var one int
 	err := s.db.QueryRow(`SELECT 1 FROM tried_logins
 		WHERE domain=? AND username=? AND password=? AND status<>? LIMIT 1`,

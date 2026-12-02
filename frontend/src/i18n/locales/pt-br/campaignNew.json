@@ -45,6 +45,7 @@
   "statWillTest": "Serão testados",
   "statRemovedDedup": "Removidos (já enumerados)",
   "statRemovedGate": "Removidos (trava anti-lockout)",
+  "statRemovedLocked": "Removidos (conta bloqueada)",
   "statAlreadyFound": "Já encontrados",
   "statAlreadyTested": "Já testados"
 }
