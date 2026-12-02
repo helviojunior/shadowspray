@@ -42,13 +42,13 @@ export function AnsiOutput({ text, className = "" }) {
 // ansiToSpans turns a string with ANSI escapes into an array of styled <span>s.
 export function ansiToSpans(text) {
   if (!text) return null;
-  // Tools like TrevorSpray end their in-place progress redraws with a bare
-  // carriage return (e.g. "Enumerated 78 / 113 accounts\r"), which a real
-  // terminal overwrites but the web console cannot — dropping the \r would glue
-  // that counter onto the next line ("…accounts[INFO] …"). Turn each \r into a
-  // newline so every update lands on its own line. Collapse \r\n first so a
-  // normal CRLF stays a single break.
-  text = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  // Drop any stray carriage returns. In-place progress redraws (e.g.
+  // TrevorSpray "Enumerated N / M accounts\r") are already split into separate
+  // log rows at ingestion (orchestrator sink), so each line carries its own
+  // instance prefix; this only guards old rows / partial chunks. Splitting \r
+  // into a newline HERE must be avoided — it would add lines inside a single
+  // prefixed row and strip the instance origin from everything after the first.
+  text = text.replace(/\r/g, "");
   if (!text.includes("\u001b[")) return text; // fast path: no ANSI
 
   const out = [];

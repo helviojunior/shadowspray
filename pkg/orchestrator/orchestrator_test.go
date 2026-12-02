@@ -297,3 +297,34 @@ func TestSharedPoolCapsConcurrency(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitLogLines(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want []string
+	}{
+		// A progress redraw glued to the next real line (the reported bug): the CR
+		// splits them so each becomes its own prefixed row.
+		{"cr-glued", "Enumerated 1 / 207 accounts\r[INFO] a@b.com - 404\n",
+			[]string{"Enumerated 1 / 207 accounts", "[INFO] a@b.com - 404"}},
+		// CRLF collapses to a single break (no empty row between).
+		{"crlf", "line1\r\nline2\r\n", []string{"line1", "line2"}},
+		// A partial line (no terminator) is kept as one segment.
+		{"partial", "no newline here", []string{"no newline here"}},
+		// Blank/empty segments are dropped.
+		{"blanks", "\r\n\n", nil},
+		{"empty", "", nil},
+	}
+	for _, c := range cases {
+		got := splitLogLines(c.in)
+		if len(got) != len(c.want) {
+			t.Fatalf("%s: got %v, want %v", c.name, got, c.want)
+		}
+		for i := range got {
+			if got[i] != c.want[i] {
+				t.Fatalf("%s: line %d got %q, want %q", c.name, i, got[i], c.want[i])
+			}
+		}
+	}
+}

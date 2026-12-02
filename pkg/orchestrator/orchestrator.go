@@ -336,6 +336,23 @@ func tailStr(s string, n int) string {
 	return "…" + t
 }
 
+// splitLogLines breaks a raw container output chunk into individual lines,
+// treating a bare carriage return (an in-place progress redraw, e.g.
+// "Enumerated N / M accounts\r") as a line break just like a newline, and
+// collapsing CRLF so a Windows line ending stays a single break. Empty segments
+// (trailing/blank) are dropped so no prefix-only rows are stored.
+func splitLogLines(s string) []string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	var out []string
+	for _, line := range strings.Split(s, "\n") {
+		if line != "" {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
 // firstEmailDomain returns the domain of the first qualified e-mail found in a
 // job's target content (one target per line). It backs the --recon domain for
 // "all domains" user-enum jobs, whose stored campaign domain is the "*"
@@ -405,7 +422,15 @@ func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool
 	go o.heartbeat(hbCtx, job.ID)
 
 	sink := func(stream string, chunk []byte) {
-		_, _ = o.store.AppendJobLog(job.ID, camp.ID, instanceID, stream, string(chunk))
+		// Store ONE log row per line. Tools end an in-place progress redraw with a
+		// bare carriage return ("Enumerated N / M accounts\r"), and a single
+		// container frame can carry that counter glued to the next real line. The
+		// live console renders each stored row as one line with its own instance
+		// prefix, so splitting here (instead of in the UI) keeps every line tagged
+		// with the instance that produced it.
+		for _, line := range splitLogLines(string(chunk)) {
+			_, _ = o.store.AppendJobLog(job.ID, camp.ID, instanceID, stream, line)
+		}
 	}
 	name := fmt.Sprintf("shadowspray_%d_%d_%d", camp.ID, job.ID, job.Attempt)
 	log.Info("launching job container", "job", job.ID, "campaign", camp.ID, "host", host.Name, "image", plan.Image, "name", name)
