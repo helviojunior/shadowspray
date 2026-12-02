@@ -87,7 +87,9 @@ export default function CampaignDetail() {
             { key: "attempt", header: t("campaignDetail.colAttempt"), render: (j) => j.Attempt },
             { key: "ip", header: t("campaignDetail.colSrcIp"), render: (j) => j.SrcIP || "—" },
             { key: "instance", header: t("campaignDetail.colInstance"), render: (j) => j.InstanceID ? j.InstanceID.slice(0, 8) : "—" },
+            { key: "act", header: "", render: (j) => <button className="text-primary hover:underline" onClick={(e) => { e.stopPropagation(); navigate(`/jobs/${j.ID}`); }} title={t("jobs.console")}><Terminal className="h-4 w-4" /></button> },
           ]}
+          onRowClick={(j) => navigate(`/jobs/${j.ID}`)}
           rows={jobs || []}
         />
       </div>
