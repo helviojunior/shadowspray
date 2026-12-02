@@ -32,6 +32,8 @@
   "enumMethod": "Enumeration method",
   "selectClientFirst": "Select a client first",
   "allDomains": "All domains",
+  "forceDomain": "Force domain",
+  "forceDomainHint": "When checked, overrides the domain of wordlist users (e.g. user@other.com) with the selected domain. Unchecked, it keeps the domain given in the wordlist and only completes usernames that have none.",
   "verify": "Verify",
   "verifying": "Checking…",
   "verifyResult": "Verification result",

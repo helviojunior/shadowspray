@@ -25,14 +25,19 @@ type Input struct {
 	Users     []string // usernames or e-mails
 	Passwords []string
 	Creds     []string // "email:password" pairs sprayed first
-	Domain    string   // forces the domain on every e-mail when set
-	// Domains, when non-empty, permutes every username across ALL of these
-	// domains (the "all domains" option): one e-mail per (user, domain). It
-	// takes precedence over Domain.
-	Domains  []string
-	MinLines int
-	MaxLines int
-	LineFmt  string
+	Domain    string   // the campaign domain applied to every username
+	// Domains, when non-empty, uses ALL of these domains (the "all domains"
+	// option): one e-mail per (user, domain). It takes precedence over Domain.
+	Domains []string
+	// ForceDomain controls what happens to a username that ALREADY carries its
+	// own domain (e.g. "user@other.com" in the wordlist). When true, that domain
+	// is overridden with the campaign domain(s). When false (the default), the
+	// username keeps its own domain and only bare usernames take the campaign
+	// domain(s).
+	ForceDomain bool
+	MinLines    int
+	MaxLines    int
+	LineFmt     string
 	// UsersOnly produces username/e-mail blocks with no password dimension
 	// (user enumeration): one e-mail per line, no combinations required.
 	UsersOnly bool
@@ -102,38 +107,46 @@ func stripWinDomain(u string) string {
 	return u
 }
 
-// normalizeEmails applies the domain rules from prepara.py. When domains holds
-// more than one entry, every username is permuted across all of them (the "all
-// domains" option: one e-mail per (user, domain)); a single domain keeps the
-// original one-e-mail-per-user behaviour. An empty domains slice keeps already
-// qualified e-mails as-is and rejects bare usernames.
-func normalizeEmails(users []string, domains []string) ([]string, error) {
+// emailsForUser turns ONE already-cleaned username into the e-mail(s) to spray.
+// A bare username always borrows the campaign domain(s) (one e-mail per domain).
+// A qualified e-mail keeps its own domain UNLESS force is set, in which case its
+// domain is overridden with the campaign domain(s). Returns an empty slice only
+// when a bare username has no campaign domain to borrow.
+func emailsForUser(u string, domains []string, force bool) []string {
+	// Keep the e-mail's own domain when it has one and we are not forcing (or
+	// there is no campaign domain to force onto it).
+	if isEmail(u) && (!force || len(domains) == 0) {
+		return []string{u}
+	}
+	local := u
+	if i := strings.IndexByte(u, '@'); i >= 0 {
+		local = u[:i]
+	}
+	out := make([]string, 0, len(domains))
+	for _, d := range domains {
+		out = append(out, local+"@"+d)
+	}
+	return out
+}
+
+// normalizeEmails applies the domain rules from prepara.py across the campaign
+// domain(s): with more than one domain every username is permuted across all of
+// them (the "all domains" option), and force decides whether an already
+// qualified e-mail's own domain is overridden (see emailsForUser). A bare
+// username with no campaign domain is an error.
+func normalizeEmails(users []string, domains []string, force bool) ([]string, error) {
 	var out []string
 	seen := map[string]bool{}
-	for _, u := range users {
-		u = stripWinDomain(strings.TrimSpace(u))
+	for _, raw := range users {
+		u := stripWinDomain(strings.TrimSpace(raw))
 		if u == "" {
 			continue
 		}
-		local := u
-		bare := !isEmail(u)
-		if !bare {
-			local, _, _ = strings.Cut(u, "@")
+		emails := emailsForUser(u, domains, force)
+		if len(emails) == 0 {
+			return nil, fmt.Errorf("invalid e-mail (no domain): %q", u)
 		}
-		// No campaign domain(s): a qualified e-mail passes through, a bare
-		// username is an error (there is nothing to append).
-		if len(domains) == 0 {
-			if bare {
-				return nil, fmt.Errorf("invalid e-mail (no domain): %q", u)
-			}
-			if !seen[u] {
-				seen[u] = true
-				out = append(out, u)
-			}
-			continue
-		}
-		for _, d := range domains {
-			email := local + "@" + d
+		for _, email := range emails {
 			if !seen[email] {
 				seen[email] = true
 				out = append(out, email)
@@ -178,7 +191,7 @@ func Generate(in Input, skip SkipFunc, rnd *rand.Rand) ([]Block, Stats, error) {
 	creds := dedup(in.Creds, false)
 
 	domains := in.campaignDomains()
-	emails, err := normalizeEmails(usersRaw, domains)
+	emails, err := normalizeEmails(usersRaw, domains, in.ForceDomain)
 	if err != nil {
 		return nil, Stats{}, err
 	}
@@ -271,20 +284,11 @@ func Generate(in Input, skip SkipFunc, rnd *rand.Rand) ([]Block, Stats, error) {
 			if email == "" {
 				continue
 			}
-			// Append the campaign domain to a bare username (e.g. "jdoe:Pass1"),
-			// leaving an already-qualified e-mail untouched. Under "all domains"
-			// a bare username is permuted across every domain.
-			credEmails := []string{email}
-			if !isEmail(email) {
-				if len(domains) == 0 {
-					continue
-				}
-				credEmails = credEmails[:0]
-				for _, d := range domains {
-					credEmails = append(credEmails, email+"@"+d)
-				}
-			}
-			for _, ce := range credEmails {
+			// Same domain rules as the user list: a bare username ("jdoe:Pass1")
+			// borrows the campaign domain(s); a qualified e-mail keeps its own
+			// unless ForceDomain overrides it. A bare username with no campaign
+			// domain is skipped.
+			for _, ce := range emailsForUser(email, domains, in.ForceDomain) {
 				if err := add(ce, password); err != nil {
 					return nil, st, err
 				}

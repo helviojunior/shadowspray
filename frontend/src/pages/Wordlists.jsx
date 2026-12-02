@@ -136,7 +136,7 @@ export default function Wordlists() {
               columns={[
                 { key: "name", header: t("common.name"), render: (w) => <span className="inline-flex items-center gap-2 font-medium"><FileText className="h-4 w-4 text-muted-foreground" />{w.Name}</span> },
                 { key: "kind", header: t("wordlists.kind"), render: (w) => {
-                  const map = { passwords: { s: "running", l: t("wordlists.kindPasswords") }, creds: { s: "completed", l: t("wordlists.kindCreds") } };
+                  const map = { passwords: { s: "running", l: t("wordlists.kindPasswords") }, creds: { s: "pending", l: t("wordlists.kindCreds") } };
                   const m = map[w.Kind] || { s: "healthy", l: t("wordlists.kindUsers") };
                   return <Badge status={m.s}>{m.l}</Badge>;
                 } },

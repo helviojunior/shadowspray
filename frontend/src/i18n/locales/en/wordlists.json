@@ -17,7 +17,7 @@
   "size": "Size",
   "created": "Created",
   "kind": "Type",
-  "kindUsers": "User Enumeration",
+  "kindUsers": "Users/e-mails",
   "kindPasswords": "Passwords",
   "kindCreds": "Credentials",
   "confirmEmptyTitle": "Create an empty wordlist?",

@@ -17,7 +17,7 @@
   "size": "Tamanho",
   "created": "Criada",
   "kind": "Tipo",
-  "kindUsers": "Enumeração de usuários",
+  "kindUsers": "Usuários/e-mails",
   "kindPasswords": "Senhas",
   "kindCreds": "Credenciais",
   "confirmEmptyTitle": "Criar uma wordlist vazia?",

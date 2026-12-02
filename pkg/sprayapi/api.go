@@ -95,20 +95,21 @@ type req struct {
 	Value        string   `json:"value"`
 
 	// campaign create
-	Name      string   `json:"name"`
-	Mode      string   `json:"mode"`
-	Domain    string   `json:"domain"`
-	Sprayer   string   `json:"sprayer"`
-	Method    string   `json:"method"`
-	Profile   string   `json:"profile"`
-	PoolID    int64    `json:"pool_id"`
-	MaxTries  int      `json:"max_tries"`
-	MinLines  int      `json:"min_lines"`
-	MaxLines  int      `json:"max_lines"`
-	LineFmt   string   `json:"line_fmt"`
-	Users     []string `json:"users"`
-	Passwords []string `json:"passwords"`
-	Creds     []string `json:"creds"`
+	Name        string   `json:"name"`
+	Mode        string   `json:"mode"`
+	Domain      string   `json:"domain"`
+	ForceDomain bool     `json:"force_domain"`
+	Sprayer     string   `json:"sprayer"`
+	Method      string   `json:"method"`
+	Profile     string   `json:"profile"`
+	PoolID      int64    `json:"pool_id"`
+	MaxTries    int      `json:"max_tries"`
+	MinLines    int      `json:"min_lines"`
+	MaxLines    int      `json:"max_lines"`
+	LineFmt     string   `json:"line_fmt"`
+	Users       []string `json:"users"`
+	Passwords   []string `json:"passwords"`
+	Creds       []string `json:"creds"`
 	// wordlist references (GUIDs) — campaign targets come from uploaded wordlists.
 	// The plural arrays are the current form (one or more per field, filtered by
 	// mode); the singular fields remain for backward compatibility.
@@ -741,8 +742,9 @@ func (a *API) buildCampaignPrep(p *req) (*spraydb.Campaign, prepare.Input, bool,
 	}
 	in := prepare.Input{
 		Users: users, Passwords: passwords, Creds: creds, Domain: p.Domain,
-		Domains:  allDomains,
-		MinLines: camp.MinLines, MaxLines: camp.MaxLines, LineFmt: camp.LineFmt,
+		Domains:     allDomains,
+		ForceDomain: p.ForceDomain,
+		MinLines:    camp.MinLines, MaxLines: camp.MaxLines, LineFmt: camp.LineFmt,
 		UsersOnly: camp.Mode == spraydb.ModeUserEnum,
 	}
 	if in.UsersOnly {

@@ -32,6 +32,8 @@
   "enumMethod": "Método de enumeração",
   "selectClientFirst": "Selecione um cliente primeiro",
   "allDomains": "Todos os domínios",
+  "forceDomain": "Forçar domínio",
+  "forceDomainHint": "Quando marcado, sobrescreve o domínio dos usuários da wordlist (ex.: user@outro.com) pelo domínio selecionado. Desmarcado, respeita o domínio informado na wordlist e só completa usuários sem domínio.",
   "verify": "Verificar",
   "verifying": "Verificando…",
   "verifyResult": "Resultado da verificação",

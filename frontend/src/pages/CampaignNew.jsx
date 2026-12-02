@@ -6,6 +6,7 @@ import { PageHeader, useAsync } from "components/common";
 import { Button } from "components/ui/button";
 import { Input } from "components/ui/input";
 import { Label } from "components/ui/label";
+import { Switch } from "components/ui/switch";
 import { useI18n } from "i18n";
 
 // O365 tenant recon is a client-level feature (Clients → Recon), not a campaign
@@ -84,7 +85,7 @@ export default function CampaignNew() {
   const { data: clients } = useAsync(() => call("client_list"), []);
   const { data: wordlists } = useAsync(() => call("wordlist_list"), []);
   const [f, setF] = useState({
-    name: "", client_guid: "", mode: "spray", domain: "", profile: "full", pool_id: "",
+    name: "", client_guid: "", mode: "spray", domain: "", force_domain: false, profile: "full", pool_id: "",
     method: "onedrive", user_wordlists: [], pass_wordlists: [], creds_wordlists: [],
   });
   const [busy, setBusy] = useState(false);
@@ -102,7 +103,7 @@ export default function CampaignNew() {
 
   // The payload shared by verify and create (name is only required to create).
   const payload = () => ({
-    name: f.name, client_guid: f.client_guid, mode: f.mode, domain: f.domain, profile: f.profile,
+    name: f.name, client_guid: f.client_guid, mode: f.mode, domain: f.domain, force_domain: f.force_domain, profile: f.profile,
     pool_id: Number(f.pool_id) || 0,
     method: f.mode === "user-enum" ? f.method : "",
     user_wordlists: f.mode === "credential" ? [] : f.user_wordlists,
@@ -184,6 +185,10 @@ export default function CampaignNew() {
               {clientDomains.length > 1 && <option value="*">{t("campaignNew.allDomains")}</option>}
               {clientDomains.map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
+            <div className="flex items-center gap-2.5 pt-1.5" title={t("campaignNew.forceDomainHint")}>
+              <Switch checked={f.force_domain} onChange={(v) => set("force_domain", v)} ariaLabel={t("campaignNew.forceDomain")} />
+              <span className="text-sm text-muted-foreground">{t("campaignNew.forceDomain")}</span>
+            </div>
           </div>
           <div className="space-y-1.5">
             <Label>{t("campaignNew.mode")}</Label>

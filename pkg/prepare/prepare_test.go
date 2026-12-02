@@ -106,14 +106,27 @@ func TestNormalizeErrors(t *testing.T) {
 }
 
 func TestEmailDomainOverride(t *testing.T) {
+	// ForceDomain overrides an e-mail's own domain with the campaign domain.
 	blocks, _, err := Generate(Input{
-		Users: []string{"user@old.com"}, Passwords: []string{"P"}, Domain: "new.com", MinLines: 1, MaxLines: 1,
+		Users: []string{"user@old.com"}, Passwords: []string{"P"}, Domain: "new.com",
+		ForceDomain: true, MinLines: 1, MaxLines: 1,
 	}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if blocks[0].Lines[0] != "user@new.com:P" {
 		t.Fatalf("domain not overridden: %v", blocks[0].Lines)
+	}
+	// Without ForceDomain (the default), the e-mail keeps its own domain.
+	kb, _, err := Generate(Input{
+		Users: []string{"user@old.com"}, Passwords: []string{"P"}, Domain: "new.com",
+		MinLines: 1, MaxLines: 1,
+	}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kb[0].Lines[0] != "user@old.com:P" {
+		t.Fatalf("domain should be preserved without ForceDomain: %v", kb[0].Lines)
 	}
 }
 
@@ -122,7 +135,7 @@ func TestStripWindowsDomainPrefix(t *testing.T) {
 	// username under the campaign domain.
 	blocks, _, err := Generate(Input{
 		Users:     []string{"viveo.corp\\p.alexandre", "viveo.corp\\jdoe@old.com"},
-		Passwords: []string{"P"}, Domain: "viveo.com.br", MinLines: 10, MaxLines: 10,
+		Passwords: []string{"P"}, Domain: "viveo.com.br", ForceDomain: true, MinLines: 10, MaxLines: 10,
 	}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -152,10 +165,11 @@ func TestStripWindowsDomainPrefix(t *testing.T) {
 func TestAllDomains(t *testing.T) {
 	doms := []string{"a.com", "b.com"}
 
-	// Spray: each (user, domain) crossed with each password.
+	// Spray: each (user, domain) crossed with each password. ForceDomain so the
+	// already-qualified "user@old.com" is permuted across all domains too.
 	blocks, st, err := Generate(Input{
 		Users: []string{"jdoe", "user@old.com"}, Passwords: []string{"P1"},
-		Domains: doms, MinLines: 100, MaxLines: 100,
+		Domains: doms, ForceDomain: true, MinLines: 100, MaxLines: 100,
 	}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -206,5 +220,52 @@ func TestAllDomains(t *testing.T) {
 		if !egot[want] {
 			t.Fatalf("missing enum line %q in %v", want, egot)
 		}
+	}
+}
+
+// TestForceDomain verifies the flag's effect on a mixed user list with a single
+// campaign domain: off (default) keeps each e-mail's own domain and only
+// qualifies bare usernames; on overrides every domain with the campaign domain.
+func TestForceDomain(t *testing.T) {
+	users := []string{"jdoe", "mary@other.com"}
+
+	// Default (force off): bare -> campaign domain; qualified -> kept.
+	off, _, err := Generate(Input{
+		Users: users, Passwords: []string{"P"}, Domain: "acme.com", MinLines: 100, MaxLines: 100,
+	}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offSet := map[string]bool{}
+	for _, l := range off[0].Lines {
+		offSet[l] = true
+	}
+	for _, want := range []string{"jdoe@acme.com:P", "mary@other.com:P"} {
+		if !offSet[want] {
+			t.Fatalf("force off: missing %q in %v", want, offSet)
+		}
+	}
+	if offSet["mary@acme.com:P"] {
+		t.Fatalf("force off: should not override mary's domain: %v", offSet)
+	}
+
+	// Force on: both land on the campaign domain.
+	on, _, err := Generate(Input{
+		Users: users, Passwords: []string{"P"}, Domain: "acme.com", ForceDomain: true, MinLines: 100, MaxLines: 100,
+	}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	onSet := map[string]bool{}
+	for _, l := range on[0].Lines {
+		onSet[l] = true
+	}
+	for _, want := range []string{"jdoe@acme.com:P", "mary@acme.com:P"} {
+		if !onSet[want] {
+			t.Fatalf("force on: missing %q in %v", want, onSet)
+		}
+	}
+	if onSet["mary@other.com:P"] {
+		t.Fatalf("force on: mary's own domain should be overridden: %v", onSet)
 	}
 }
