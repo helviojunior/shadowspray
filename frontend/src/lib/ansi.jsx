@@ -42,8 +42,13 @@ export function AnsiOutput({ text, className = "" }) {
 // ansiToSpans turns a string with ANSI escapes into an array of styled <span>s.
 export function ansiToSpans(text) {
   if (!text) return null;
-  // Drop carriage returns (progress redraws) so lines don't duplicate oddly.
-  text = text.replace(/\r/g, "");
+  // Tools like TrevorSpray end their in-place progress redraws with a bare
+  // carriage return (e.g. "Enumerated 78 / 113 accounts\r"), which a real
+  // terminal overwrites but the web console cannot — dropping the \r would glue
+  // that counter onto the next line ("…accounts[INFO] …"). Turn each \r into a
+  // newline so every update lands on its own line. Collapse \r\n first so a
+  // normal CRLF stays a single break.
+  text = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   if (!text.includes("\u001b[")) return text; // fast path: no ANSI
 
   const out = [];
