@@ -107,13 +107,11 @@ if [ "${USE_TOR}" = "1" ]; then
   # reliable, unlike proxychains' LD_PRELOAD which Python HTTP clients bypass.
   export ALL_PROXY="socks5h://127.0.0.1:9050" HTTPS_PROXY="socks5h://127.0.0.1:9050" HTTP_PROXY="socks5h://127.0.0.1:9050"
   python3 /opt/shadowspray/get_ip.py --tor || true
-  cat tor_info.json 2>/dev/null || true
   runSprayer "$@"
   rc=$?
 else
   echo "[+] Direct mode (no Tor)."
   python3 /opt/shadowspray/get_ip.py || true
-  cat tor_info.json 2>/dev/null || true
   runSprayer "$@"
   rc=$?
 fi
