@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { PlayCircle, PauseCircle, StopCircle, Terminal, Trash2 } from "lucide-react";
 import { useCall, fmtDate } from "lib/ss";
@@ -16,6 +17,11 @@ export default function CampaignDetail() {
   const { confirm } = useDialog();
   const { data, loading, reload } = useAsync(() => call("campaign_get", { guid }), [guid]);
   const { data: jobs, reload: reloadJobs } = useAsync(() => (data ? call("job_list", { campaign: data.campaign.ID }) : Promise.resolve([])), [data]);
+  // Selectable stat filter: null = no card selected (hide completed jobs);
+  // otherwise show only jobs matching the selected status. Clicking a card
+  // again clears the selection. Card counts always reflect real stats.
+  const [statusFilter, setStatusFilter] = useState(null);
+  const toggleFilter = (status) => setStatusFilter((prev) => (prev === status ? null : status));
 
   if (loading || !data) return <Spinner />;
   const c = data.campaign;
@@ -69,10 +75,10 @@ export default function CampaignDetail() {
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <StatCard label={t("campaignDetail.total")} value={c.TotalJobs} />
-        <StatCard label={t("campaignDetail.pending")} value={stats.pending || 0} color="text-yellow-500" border="border-l-yellow-500" />
-        <StatCard label={t("campaignDetail.running")} value={stats.running || 0} color="text-blue-500" border="border-l-blue-500" />
-        <StatCard label={t("campaignDetail.completed")} value={stats.completed || 0} color="text-green-500" border="border-l-green-500" />
-        <StatCard label={t("campaignDetail.failed")} value={stats.failed || 0} color="text-red-500" border="border-l-red-500" />
+        <StatCard label={t("campaignDetail.pending")} value={stats.pending || 0} color="text-yellow-500" border="border-l-yellow-500" ring="ring-yellow-500" active={statusFilter === "pending"} onClick={() => toggleFilter("pending")} />
+        <StatCard label={t("campaignDetail.running")} value={stats.running || 0} color="text-blue-500" border="border-l-blue-500" ring="ring-blue-500" active={statusFilter === "running"} onClick={() => toggleFilter("running")} />
+        <StatCard label={t("campaignDetail.completed")} value={stats.completed || 0} color="text-green-500" border="border-l-green-500" ring="ring-green-500" active={statusFilter === "completed"} onClick={() => toggleFilter("completed")} />
+        <StatCard label={t("campaignDetail.failed")} value={stats.failed || 0} color="text-red-500" border="border-l-red-500" ring="ring-red-500" active={statusFilter === "failed"} onClick={() => toggleFilter("failed")} />
       </div>
 
       <div>
@@ -90,7 +96,7 @@ export default function CampaignDetail() {
             { key: "act", header: "", render: (j) => <button className="text-primary hover:underline" onClick={(e) => { e.stopPropagation(); navigate(`/jobs/${j.ID}`); }} title={t("jobs.console")}><Terminal className="h-4 w-4" /></button> },
           ]}
           onRowClick={(j) => navigate(`/jobs/${j.ID}`)}
-          rows={jobs || []}
+          rows={(jobs || []).filter((j) => (statusFilter ? j.Status === statusFilter : j.Status !== "completed"))}
         />
       </div>
     </div>
