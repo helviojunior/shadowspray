@@ -52,6 +52,15 @@ func (s *Store) ExistentUsersTotal() (int, error) {
 	return n, err
 }
 
+// TriedUsersTotal counts all distinct tested users (distinct username@domain),
+// regardless of outcome.
+func (s *Store) TriedUsersTotal() (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(DISTINCT username || '@' || domain)
+		FROM tried_logins`).Scan(&n)
+	return n, err
+}
+
 // countByDay runs a "SELECT day, count ... WHERE created_at >= ? GROUP BY d"
 // query and fills the last n days (oldest first) with zero where absent.
 func (s *Store) countByDay(days int, query string) ([]DayCount, error) {

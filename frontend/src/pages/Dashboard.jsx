@@ -48,7 +48,7 @@ export default function Dashboard() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <StatCard label={t("dashboard.campaigns")} value={stats.campaigns} color="text-blue-500" border="border-l-blue-500" icon={Rocket} />
         <StatCard label={t("dashboard.running")} value={stats.running} color="text-green-500" border="border-l-green-500" icon={PlayCircle} />
-        <StatCard label={t("dashboard.confirmedUsers")} value={stats.existent_users} color="text-violet-400" border="border-l-violet-400" icon={UserCheck} />
+        <StatCard label={t("dashboard.confirmedUsers")} value={<>{stats.existent_users}<span className="text-base font-normal text-muted-foreground">/{stats.tried_users ?? 0}</span></>} color="text-violet-400" border="border-l-violet-400" icon={UserCheck} />
         <StatCard label={t("dashboard.credentials")} value={stats.credentials} color="text-emerald-500" border="border-l-emerald-500" icon={KeyRound} />
         <StatCard label={t("dashboard.hostsActive")} value={`${stats.hosts_healthy}/${stats.hosts_total}`} color="text-cyan-500" border="border-l-cyan-500" icon={Server} />
       </div>
