@@ -201,6 +201,15 @@ func (o *Orchestrator) RunCampaign(ctx context.Context, campaignID int64) error 
 	_ = o.store.SetCampaignStatus(campaignID, status)
 	log.Info("campaign finished", "id", campaignID, "status", status)
 
+	// Reconcile the per-e-mail roster (Resultados -> E-mails) at the end of every
+	// execution, so each e-mail carries its authoritative last status (a found
+	// credential wins; otherwise spray overrides user-enumeration).
+	if n, err := o.store.ReconcileEmailStatus(); err != nil {
+		log.Warn("email-status reconcile failed", "id", campaignID, "err", err)
+	} else {
+		log.Info("email-status reconciled", "id", campaignID, "emails", n)
+	}
+
 	if status == spraydb.CampaignCompleted && o.notifier != nil {
 		stats, _ := o.store.JobStats(campaignID)
 		creds, _ := o.store.ListCredentials(campaignID)

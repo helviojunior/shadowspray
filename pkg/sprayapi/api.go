@@ -365,6 +365,16 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		return a.Store.ListCredentials(p.Campaign)
 	case "tried_list":
 		return a.Store.ListTriedLogins(spraydb.TriedFilter{CampaignID: p.Campaign, Status: p.Status, Statuses: p.Statuses, Search: p.Search, HasPassword: p.HasPassword, OnlyValid: p.OnlyValid, Limit: p.Limit, Offset: p.Offset})
+	case "email_status_list":
+		return a.Store.ListEmailStatus(spraydb.EmailStatusFilter{CampaignID: p.Campaign, Status: p.Status, Statuses: p.Statuses, Search: p.Search, OnlyValid: p.OnlyValid, Limit: p.Limit, Offset: p.Offset})
+	case "email_status_reconcile":
+		n, err := a.Store.ReconcileEmailStatus()
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true, "count": n}, nil
+	case "email_status_export":
+		return a.exportEmailStatus(&p)
 	case "tenant_list":
 		return a.Store.ListTenantInfo()
 	case "utilization":
@@ -916,6 +926,22 @@ func (a *API) exportTried(p *req) (any, error) {
 	}
 	return exportResult(p.Format, "shadowspray_tried_logins", "Tried",
 		[]string{"Email", "Username", "Domain", "Password", "Status", "Method", "IP", "Date"}, rows)
+}
+
+// exportEmailStatus builds an .xlsx/.csv of the reconciled per-e-mail roster.
+func (a *API) exportEmailStatus(p *req) (any, error) {
+	list, err := a.Store.ListEmailStatus(spraydb.EmailStatusFilter{CampaignID: p.Campaign, Status: p.Status, Statuses: p.Statuses, Search: p.Search, OnlyValid: p.OnlyValid})
+	if err != nil {
+		return nil, err
+	}
+	rows := make([][]string, 0, len(list))
+	for _, e := range list {
+		rows = append(rows, []string{
+			e.Email, e.Username, e.Domain, e.Status, e.Source, e.Method, e.Password, e.IP, e.LastSeen.Format(time.RFC3339),
+		})
+	}
+	return exportResult(p.Format, "shadowspray_email_status", "Emails",
+		[]string{"Email", "Username", "Domain", "Status", "Source", "Method", "Password", "IP", "Last Seen"}, rows)
 }
 
 // exportUtilization builds an .xlsx/.csv of the per-source-IP usage window.

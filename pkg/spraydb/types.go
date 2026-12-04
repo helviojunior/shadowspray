@@ -146,6 +146,24 @@ type TriedLogin struct {
 	Method     string // user-enum technique (onedrive|teams_photo|seamless_sso); empty for spray attempts
 }
 
+// EmailStatus is the reconciled single authoritative LAST status of one e-mail,
+// derived from the credentials and tried_logins tables (see
+// ReconcileEmailStatus). One row per distinct username@domain.
+type EmailStatus struct {
+	ID         int64
+	Domain     string
+	Username   string
+	Email      string
+	Status     string // StatusValid | StatusUserExist | StatusUserNotExist | StatusUnknown
+	Source     string // SourceCredential | SourceSpray | SourceEnum
+	Method     string // user-enum technique when Source == SourceEnum
+	Password   string // password of the found credential when Source == SourceCredential
+	IP         string
+	CampaignID int64
+	LastSeen   time.Time
+	UpdatedAt  time.Time
+}
+
 // TenantInfo is the result of an O365 tenant recon for a domain.
 type TenantInfo struct {
 	ID             int64

@@ -23,6 +23,7 @@ import JobDetail from "pages/JobDetail";
 import Console from "pages/Console";
 import Credentials from "pages/Credentials";
 import Attempts from "pages/Attempts";
+import Emails from "pages/Emails";
 import Tenants from "pages/Tenants";
 import Utilization from "pages/Utilization";
 import LogsView from "pages/LogsView";
@@ -112,6 +113,7 @@ const router = createBrowserRouter([
           { path: "/logs", element: <LogsView /> },
           { path: "/credentials", element: <Credentials /> },
           { path: "/attempts", element: <Attempts /> },
+          { path: "/emails", element: <Emails /> },
           { path: "/tenants", element: <Tenants /> },
           { path: "/utilization", element: <Utilization /> },
           { path: "/resources/wordlists", element: <Wordlists /> },

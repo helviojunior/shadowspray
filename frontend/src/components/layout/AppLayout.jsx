@@ -32,6 +32,7 @@ const menuStructure = [
   { id: "resultados", icon: KeyRound, labelKey: "nav.results", children: [
     { id: "credentials", path: "/credentials", labelKey: "nav.credentials" },
     { id: "attempts", path: "/attempts", labelKey: "nav.attempts" },
+    { id: "emails", path: "/emails", labelKey: "nav.emails" },
     { id: "tenants", path: "/tenants", labelKey: "nav.tenants" },
   ]},
   { id: "recursos", icon: FileText, labelKey: "nav.resources", children: [

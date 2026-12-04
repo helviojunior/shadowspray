@@ -13,6 +13,17 @@ const (
 	StatusInvalid      = "Invalid email or password"
 	StatusLocked       = "Account appears to be locked."
 	StatusValid        = "Valid credential"
+	// StatusUnknown is the reconciled verdict for an e-mail that was seen but
+	// never produced a conclusive exists / does-not-exist / valid signal.
+	StatusUnknown = "unknown"
+)
+
+// Signal source that determined a reconciled EmailStatus (see
+// ReconcileEmailStatus). Credential > Spray > Enum in precedence.
+const (
+	SourceCredential = "credential"
+	SourceSpray      = "spray"
+	SourceEnum       = "enum"
 )
 
 // Skip-reason strings returned by ShouldSkipCombo, so callers (e.g. the campaign

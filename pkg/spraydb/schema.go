@@ -106,6 +106,30 @@ CREATE UNIQUE INDEX IF NOT EXISTS tried_idx
 CREATE INDEX IF NOT EXISTS idx_tried_logins_lookup
 	ON tried_logins(domain, username, password, status);
 
+-- Reconciled per-e-mail roster: the single authoritative LAST status of every
+-- e-mail seen across user-enumeration, password-spray and credential-stuffing.
+-- It is a DERIVED table, fully rebuilt by ReconcileEmailStatus at the end of
+-- each campaign run and on demand (the "Data reconciliation" button). Precedence
+-- when resolving one e-mail: a found credential (Valid) is final and overrides
+-- everything; otherwise a password-spray / credential-stuffing verdict overrides
+-- the user-enumeration verdict (spray has priority on exists/does-not-exist).
+CREATE TABLE IF NOT EXISTS email_status (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	domain      TEXT    NOT NULL DEFAULT '',
+	username    TEXT    NOT NULL DEFAULT '',
+	email       TEXT    NOT NULL,
+	status      TEXT    NOT NULL,            -- Valid credential | User exists | User does not exist | unknown
+	source      TEXT    NOT NULL DEFAULT '', -- credential | spray | enum
+	method      TEXT    NOT NULL DEFAULT '', -- user-enum technique when source=enum
+	password    TEXT,                        -- password of the found credential (source=credential)
+	ip          TEXT,                        -- external IP of the determining attempt
+	campaign_id INTEGER NOT NULL DEFAULT 0,  -- campaign of the determining attempt
+	last_seen   INTEGER NOT NULL,            -- created_at of the determining row
+	updated_at  INTEGER NOT NULL,            -- when reconciliation wrote this row
+	UNIQUE(domain, username)
+);
+CREATE INDEX IF NOT EXISTS idx_email_status_status ON email_status(status);
+
 CREATE TABLE IF NOT EXISTS tenant_info (
 	id              INTEGER PRIMARY KEY AUTOINCREMENT,
 	created_at      INTEGER NOT NULL,
