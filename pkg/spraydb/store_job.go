@@ -200,6 +200,14 @@ func (s *Store) FinishJob(jobID int64, status, srcIP string, isTor bool, errMsg,
 	return err
 }
 
+// UpdateJobContent rewrites a job's spray file content (email:password lines).
+// Used by the lockout-retry path to drop already-confirmed credentials from the
+// block so a hit is not re-sprayed on the next attempt.
+func (s *Store) UpdateJobContent(jobID int64, content string) error {
+	_, err := s.db.Exec(`UPDATE jobs SET content=? WHERE id=?`, content, jobID)
+	return err
+}
+
 // RequeueJob bumps the attempt counter and returns a job to the pending queue
 // (used by retries and the watchdog). The instance ID is cleared so a pending
 // job never carries the dead container's instance.

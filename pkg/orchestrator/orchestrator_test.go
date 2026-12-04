@@ -138,6 +138,44 @@ func TestRunCampaignRetriesOnLockout(t *testing.T) {
 	}
 }
 
+func TestDropFoundCreds(t *testing.T) {
+	s := openStore(t)
+	camp := seed(t, s, 1)
+	jobs, _ := s.ListJobs(camp.ID)
+	job := jobs[0]
+	// email:secret lines; only the exact user+secret pair that was confirmed is
+	// dropped. The same user paired with a different secret stays in the set.
+	job.Content = strings.Join([]string{
+		"u1@acme.com:S1",
+		"hit@acme.com:S2", // confirmed -> removed
+		"u2@acme.com:S1",
+		"hit@acme.com:S3", // same user, different secret -> kept
+	}, "\n")
+	if err := s.UpdateJobContent(job.ID, job.Content); err != nil {
+		t.Fatal(err)
+	}
+
+	o := New(s, nil, fastCfg())
+	removed := o.dropFoundCreds(job, []sprayer.Credential{
+		{Domain: "acme.com", Username: "hit", Password: "S2"},
+	})
+	if removed != 1 {
+		t.Fatalf("expected 1 line removed, got %d", removed)
+	}
+	want := "u1@acme.com:S1\nu2@acme.com:S1\nhit@acme.com:S3"
+	if job.Content != want {
+		t.Fatalf("in-memory content mismatch:\n got %q\nwant %q", job.Content, want)
+	}
+	// The rewrite must be persisted so the requeued attempt reads the trimmed set.
+	reloaded, err := s.GetJob(job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.Content != want {
+		t.Fatalf("persisted content mismatch:\n got %q\nwant %q", reloaded.Content, want)
+	}
+}
+
 func TestRunCampaignPauseLeavesPending(t *testing.T) {
 	s := openStore(t)
 	camp := seed(t, s, 6)

