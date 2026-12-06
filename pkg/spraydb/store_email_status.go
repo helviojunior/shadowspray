@@ -11,10 +11,11 @@ import (
 //
 //  1. a found credential makes the e-mail Valid — final and authoritative, no
 //     matter what any later attempt says;
-//  2. otherwise a password-spray / credential-stuffing verdict (a password
-//     attempt, method='') decides exists / does-not-exist — it OVERRIDES the
+//  2. otherwise a password-spray / credential-stuffing verdict (a row that
+//     carries a password) decides exists / does-not-exist — it OVERRIDES the
 //     user-enumeration verdict;
-//  3. otherwise the user-enumeration verdict (method<>'') decides;
+//  3. otherwise the user-enumeration verdict (a password-less existence probe)
+//     decides;
 //  4. otherwise the e-mail is Unknown (seen but never conclusively classified).
 //
 // Within a tier, "exists" evidence beats "does not exist" (a wrong-password or
@@ -142,14 +143,14 @@ func (s *Store) ReconcileEmailStatus() (int, error) {
 		switch {
 		case isCred == 1:
 			credC = c
-		case method == "": // password spray / credential stuffing
+		case pw != "": // password spray / credential stuffing (an actual password was tried)
 			switch classifyExistence(status) {
 			case exExists:
 				sprayEx = c
 			case exNotExist:
 				sprayNo = c
 			}
-		default: // user enumeration
+		default: // user enumeration (a password-less existence verdict, whatever method produced it)
 			switch classifyExistence(status) {
 			case exExists:
 				enumEx = c
