@@ -13,6 +13,9 @@ import { Card, CardContent } from "components/ui/card";
 // Largest file we load into the inline editor; bigger lists would freeze the
 // browser (textarea + line-number gutter), so we refuse and tell the user.
 const MAX_INLINE = 1024 * 1024; // 1 MB
+// Largest file accepted for upload. Must stay within the server envelope limit
+// (maxBody in pkg/server/server.go) once AES-GCM + base64url expand it (~1.34x).
+const MAX_UPLOAD = 50 * 1024 * 1024; // 50 MB
 
 function human(n) {
   if (n < 1024) return `${n} B`;
@@ -40,6 +43,12 @@ export default function Wordlists() {
   const pickFile = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > MAX_UPLOAD) {
+      if (fileRef.current) fileRef.current.value = "";
+      setErr(tf("wordlists.tooLargeUpload", { size: human(file.size), max: human(MAX_UPLOAD) }));
+      return;
+    }
+    setErr("");
     if (!name) setName(file.name);
     setContent(await file.text());
   };

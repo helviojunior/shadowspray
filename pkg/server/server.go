@@ -32,7 +32,7 @@ import (
 )
 
 const (
-	maxBody       = 32 << 20 // one JSON envelope (upload chunks are ~1.4 MiB)
+	maxBody       = 96 << 20 // one JSON envelope; fits a ~50 MiB wordlist upload after AES-GCM + base64url expansion (~1.34x)
 	downloadChunk = 256 << 10
 )
 
