@@ -19,13 +19,24 @@ runs them on the **host's own Docker daemon**, reached through the mounted
 
 ## Quick start
 
+No clone needed — download the two files with `curl` and start. The published
+image is pulled from Docker Hub:
+
 ```bash
-cp .env.example .env     # edit if you like
+mkdir shadowspray && cd shadowspray
+
+# docker-compose.yml + .env (edit .env if you like; all values have defaults)
+curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/helviojunior/shadowspray/main/examples/docker-compose/docker-compose.yml
+curl -fsSL -o .env               https://raw.githubusercontent.com/helviojunior/shadowspray/main/examples/docker-compose/.env
+
 docker compose up -d                 # pulls m4v3r1ckbr/shadowspray from Docker Hub
 docker compose logs -f shadowspray   # grab the generated admin password (see below)
 ```
 
-To build from source instead of pulling the published image:
+Already cloned the repo? Just `cd examples/docker-compose && docker compose up -d`
+(the `.env` is already there).
+
+To build the image from source instead of pulling it (needs the full repo):
 
 ```bash
 docker compose -f docker-compose.dev.yml up -d --build

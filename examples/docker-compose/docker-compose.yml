@@ -25,7 +25,7 @@ services:
     # Published on Docker Hub by the Release workflow. Pin a version with
     # SHADOWSPRAY_VERSION (e.g. 1.0.18); defaults to the newest stable (latest).
     image: m4v3r1ckbr/shadowspray:${SHADOWSPRAY_VERSION:-latest}
-    container_name: shadowspray
+    container_name: ${COMPOSE_PROJECT_NAME:-shadowspray}
     restart: unless-stopped
     # The image is a generic CLI (entrypoint = the binary); start the web server.
     command: ["web", "--env"]

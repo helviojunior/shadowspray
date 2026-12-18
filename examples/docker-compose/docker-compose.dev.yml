@@ -25,7 +25,7 @@ services:
       dockerfile: examples/docker-compose/Dockerfile
       args:
         VERSION: ${SHADOWSPRAY_VERSION:-dev}
-    container_name: shadowspray
+    container_name: ${COMPOSE_PROJECT_NAME:-shadowspray}
     restart: unless-stopped
     # The image is a generic CLI (entrypoint = the binary); start the web server.
     command: ["web", "--env"]
