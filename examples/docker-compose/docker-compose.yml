@@ -27,6 +27,8 @@ services:
     image: m4v3r1ckbr/shadowspray:${SHADOWSPRAY_VERSION:-latest}
     container_name: shadowspray
     restart: unless-stopped
+    # The image is a generic CLI (entrypoint = the binary); start the web server.
+    command: ["web", "--env"]
     environment:
       # Point the app's local Docker host at the mounted host socket.
       - DOCKER_HOST=unix:///var/run/docker.sock

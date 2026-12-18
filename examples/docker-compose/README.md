@@ -86,7 +86,11 @@ flag can be set the same way — add `SHADOWSPRAY_<FLAG>=...` to the service
     asset bundle (a per-build pepper) and compiles the single static Go binary,
     injecting the version and git hash via `-ldflags`.
   - *run* (`alpine:3.20`) — sets the container defaults (`SHADOWSPRAY_BIND=0.0.0.0`,
-    `SHADOWSPRAY_PORT=8443`) and runs `shadowspray web --env`.
+    `SHADOWSPRAY_PORT=8443`). Its entrypoint is the `shadowspray` binary with
+    **no default sub-command**, so the image is a generic CLI: `docker run`
+    passes its arguments straight to `shadowspray` (e.g. `… version`,
+    `… add-user alice`, `… web --env`). The compose files set
+    `command: ["web", "--env"]` to start the web server automatically.
 - **Host Docker socket** — `/var/run/docker.sock` is bind-mounted in and the app
   points at it with `DOCKER_HOST=unix:///var/run/docker.sock`, so sprayer
   containers (and the sprayer image build) run on the **host daemon**. They show

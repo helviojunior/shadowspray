@@ -54,4 +54,12 @@ ENV SHADOWSPRAY_BIND=0.0.0.0 \
 EXPOSE 8443
 VOLUME ["/data", "/root/.shadowspray"]
 
-CMD ["shadowspray", "web", "--env"]
+# Generic CLI image: the entrypoint is the binary, with no default sub-command,
+# so any invocation works out of the box, e.g.
+#   docker run --rm m4v3r1ckbr/shadowspray version
+#   docker run --rm m4v3r1ckbr/shadowspray add-user alice
+#   docker run -p 8443:8443 m4v3r1ckbr/shadowspray web --env
+# Bare `docker run` prints the usage help. The compose files set `command`
+# to start the web server (see docker-compose.yml). To get a shell for
+# debugging, override the entrypoint: `docker run --entrypoint sh ...`.
+ENTRYPOINT ["shadowspray"]
