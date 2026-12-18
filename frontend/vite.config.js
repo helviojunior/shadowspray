@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "node:path";
 
-const src = (p) => path.resolve(__dirname, "src", p);
+const src = (p) => path.resolve(import.meta.dirname, "src", p);
 
 // Bare imports like "components/ui/button" (same convention as the
 // sec_base_system jsconfig baseUrl=src).
