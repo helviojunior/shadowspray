@@ -3,7 +3,7 @@ module github.com/helviojunior/shadowspray
 go 1.26.0
 
 require (
-	github.com/charmbracelet/lipgloss v1.1.1-0.20250404203927-76690c660834
+	github.com/charmbracelet/lipgloss v1.1.1
 	github.com/charmbracelet/log v1.0.0
 	github.com/docker/docker v27.4.1+incompatible
 	github.com/google/uuid v1.6.0
