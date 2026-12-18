@@ -1,9 +1,12 @@
 # ShadowSpray with Docker Compose
 
 Run [ShadowSpray](https://github.com/helviojunior/shadowspray) in a container.
-The image is **built from source** (front-end + Go binary, see `Dockerfile`), and
-the app is configured entirely through `SHADOWSPRAY_*` environment variables
-(`shadowspray web --env`).
+`docker-compose.yml` runs the **pre-built image published to Docker Hub**
+([`m4v3r1ckbr/shadowspray`](https://hub.docker.com/r/m4v3r1ckbr/shadowspray),
+built and pushed by the Release workflow for each release). To **build from
+source** instead (front-end + Go binary, see `Dockerfile`), use
+`docker-compose.dev.yml`. Either way, the app is configured entirely through
+`SHADOWSPRAY_*` environment variables (`shadowspray web --env`).
 
 ShadowSpray drives its sprayer containers through a Docker daemon. This stack
 runs them on the **host's own Docker daemon**, reached through the mounted
@@ -18,8 +21,14 @@ runs them on the **host's own Docker daemon**, reached through the mounted
 
 ```bash
 cp .env.example .env     # edit if you like
-docker compose up -d --build
+docker compose up -d                 # pulls m4v3r1ckbr/shadowspray from Docker Hub
 docker compose logs -f shadowspray   # grab the generated admin password (see below)
+```
+
+To build from source instead of pulling the published image:
+
+```bash
+docker compose -f docker-compose.dev.yml up -d --build
 ```
 
 Then open **https://localhost:8443** (self-signed certificate → accept the
@@ -66,6 +75,10 @@ flag can be set the same way — add `SHADOWSPRAY_<FLAG>=...` to the service
 
 ## How it works
 
+- **Image** — `docker-compose.yml` pulls `m4v3r1ckbr/shadowspray` from Docker
+  Hub (tags: the release version and `latest`; multi-arch `amd64`/`arm64`),
+  published by the Release workflow. `docker-compose.dev.yml` builds the same
+  image locally from the `Dockerfile` below.
 - **`Dockerfile`** (three stages, builds from source):
   - *frontend* (`node:22-alpine`) — `npm run build` compiles the React/Vite
     front-end into `dist`.
@@ -96,11 +109,14 @@ docker compose logs -f shadowspray
 docker compose down
 docker compose up -d
 
-# Rebuild at a pinned version (also selects the sprayer-deps release)
-SHADOWSPRAY_VERSION=v1.2.3 docker compose up -d --build
+# Pull the newest published image and restart
+docker compose pull && docker compose up -d
 
-# Force a clean rebuild from scratch
-docker compose build --no-cache && docker compose up -d
+# Pin a specific published version (also selects the sprayer-deps release)
+SHADOWSPRAY_VERSION=1.2.3 docker compose up -d
+
+# Build from source instead of pulling (dev variant)
+docker compose -f docker-compose.dev.yml up -d --build
 ```
 
 ## Running on a nested daemon (Docker-in-Docker)

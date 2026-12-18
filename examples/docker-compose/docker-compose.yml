@@ -1,6 +1,10 @@
 # ShadowSpray using the HOST's Docker daemon.
 #
-#   docker compose up -d --build
+# Runs the pre-built image published to Docker Hub on each release
+# (m4v3r1ckbr/shadowspray). To build from source instead, use
+# docker-compose.dev.yml.
+#
+#   docker compose up -d
 #   open https://localhost:8443   (self-signed cert: accept the warning)
 #
 # Spray containers run on the host's own Docker daemon, reached through the
@@ -18,11 +22,9 @@
 
 services:
   shadowspray:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        VERSION: ${SHADOWSPRAY_VERSION:-dev}
+    # Published on Docker Hub by the Release workflow. Pin a version with
+    # SHADOWSPRAY_VERSION (e.g. 1.0.18); defaults to the newest stable (latest).
+    image: m4v3r1ckbr/shadowspray:${SHADOWSPRAY_VERSION:-latest}
     container_name: shadowspray
     restart: unless-stopped
     environment:

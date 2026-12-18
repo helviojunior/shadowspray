@@ -22,6 +22,9 @@ jobs:
     name: Build and Publish Binaries
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      version: ${{ steps.vars.outputs.version }}
+      push_latest: ${{ steps.vars.outputs.push_latest }}
 
     steps:
     - name: Checkout code
@@ -46,6 +49,7 @@ jobs:
       id: vars
       env:
         RAW_VERSION: ${{ github.event.release.tag_name || inputs.version }}
+        RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
       run: |
         VER=$(printf '%s' "$RAW_VERSION" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?' | head -n 1 || true)
         if [ -z "$VER" ]; then
@@ -54,6 +58,13 @@ jobs:
         fi
         echo "Version: $VER"
         echo "version=$VER" >> "$GITHUB_OUTPUT"
+        # latest tag only for a stable release: not flagged as a GitHub
+        # pre-release and no semver pre-release suffix (e.g. -rc1, -beta).
+        PUSH_LATEST=true
+        case "$VER" in *-*) PUSH_LATEST=false;; esac
+        if [ "$RELEASE_PRERELEASE" = "true" ]; then PUSH_LATEST=false; fi
+        echo "Push latest tag: $PUSH_LATEST"
+        echo "push_latest=$PUSH_LATEST" >> "$GITHUB_OUTPUT"
 
     - name: Build binaries
       env:
@@ -105,3 +116,60 @@ jobs:
         gh release upload "$TAG" $FILES --clobber
         echo "✅ Uploaded to release $TAG:"
         echo "$FILES"
+
+  docker:
+    name: Build and Push Docker Image
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      IMAGE: m4v3r1ckbr/shadowspray
+      VERSION: ${{ needs.release.outputs.version }}
+      PUSH_LATEST: ${{ needs.release.outputs.push_latest }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
+        ref: ${{ github.event.release.tag_name || github.ref }}
+
+    - name: Set up QEMU
+      uses: docker/setup-qemu-action@v3
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    # Only authenticate (and therefore push) for real release events. A manual
+    # workflow_dispatch run builds both platforms to validate but never pushes,
+    # mirroring how its binaries stay a workflow artifact only.
+    - name: Log in to Docker Hub
+      if: github.event_name == 'release'
+      uses: docker/login-action@v3
+      with:
+        username: m4v3r1ckbr
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+    - name: Compute image tags
+      id: tags
+      run: |
+        TAGS="${IMAGE}:${VERSION}"
+        if [ "$PUSH_LATEST" = "true" ]; then
+          TAGS="${TAGS},${IMAGE}:latest"
+        fi
+        echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+        echo "Image tags: ${TAGS}"
+
+    - name: Build and push image
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        file: examples/docker-compose/Dockerfile
+        platforms: linux/amd64,linux/arm64
+        push: ${{ github.event_name == 'release' }}
+        tags: ${{ steps.tags.outputs.tags }}
+        build-args: |
+          VERSION=${{ env.VERSION }}
+        provenance: false
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
