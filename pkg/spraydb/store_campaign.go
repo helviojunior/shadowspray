@@ -157,6 +157,34 @@ func (s *Store) SetCampaignStatus(id int64, status string) error {
 	}
 }
 
+// RenameCampaign updates a campaign's display name.
+func (s *Store) RenameCampaign(id int64, name string) error {
+	_, err := s.db.Exec(`UPDATE campaigns SET name=? WHERE id=?`, name, id)
+	return err
+}
+
+// SetCampaignPool reassigns a campaign to a different spray pool. Intended for
+// campaigns that are not running (draft or paused): the new pool takes effect
+// the next time the campaign is started/resumed.
+func (s *Store) SetCampaignPool(id, poolID int64) error {
+	_, err := s.db.Exec(`UPDATE campaigns SET pool_id=? WHERE id=?`, poolID, id)
+	return err
+}
+
+// PauseRunningCampaigns flips every campaign currently in the running state to
+// paused, returning how many changed. Used on graceful shutdown and on startup
+// recovery so a server that goes down mid-run leaves its campaigns paused
+// (resumable from the UI) rather than cancelled or silently auto-resumed.
+func (s *Store) PauseRunningCampaigns() (int64, error) {
+	res, err := s.db.Exec(`UPDATE campaigns SET status=? WHERE status=? AND deleted_at IS NULL`,
+		CampaignPaused, CampaignRunning)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
+}
+
 // DeleteCampaign removes a campaign and its jobs (results/tenant rows are kept
 // for the audit trail). Caller should ensure it is not currently running.
 func (s *Store) DeleteCampaign(id int64) error {

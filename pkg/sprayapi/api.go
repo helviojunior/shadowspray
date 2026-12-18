@@ -321,6 +321,41 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 			return nil, err
 		}
 		return map[string]any{"ok": true}, nil
+	case "campaign_rename":
+		camp, err := a.Store.GetCampaignByGUID(p.GUID)
+		if err != nil {
+			return nil, notFound("campaign not found")
+		}
+		name := strings.TrimSpace(p.Name)
+		if name == "" {
+			return nil, badReq("campaign name is required")
+		}
+		if err := a.Store.RenameCampaign(camp.ID, name); err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true, "name": name}, nil
+	case "campaign_set_pool":
+		camp, err := a.Store.GetCampaignByGUID(p.GUID)
+		if err != nil {
+			return nil, notFound("campaign not found")
+		}
+		// The pool only takes effect at (re)start, so only allow changing it on a
+		// campaign that is not currently running: a paused one (resume onto a new
+		// pool) or a draft (not started yet).
+		st, _ := a.Store.CampaignStatus(camp.ID)
+		if st != spraydb.CampaignPaused && st != spraydb.CampaignDraft {
+			return nil, badReq("the pool can only be changed while the campaign is paused or a draft")
+		}
+		if p.PoolID == 0 {
+			return nil, badReq("select a pool")
+		}
+		if _, err := a.Store.GetSprayPool(p.PoolID); err != nil {
+			return nil, badReq("pool not found")
+		}
+		if err := a.Store.SetCampaignPool(camp.ID, p.PoolID); err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true, "pool_id": p.PoolID}, nil
 
 	// --- jobs ---
 	case "job_list":

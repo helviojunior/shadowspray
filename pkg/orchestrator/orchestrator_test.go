@@ -199,6 +199,46 @@ func TestRunCampaignPauseLeavesPending(t *testing.T) {
 	}
 }
 
+// A user cancel carries ErrCampaignCanceled as the context cause: the campaign
+// ends cancelled.
+func TestRunCampaignUserCancelMarksCancelled(t *testing.T) {
+	s := openStore(t)
+	camp := seed(t, s, 6)
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	var once sync.Once
+	fr := &fakeRunner{fn: func(string) (*dockerx.RunResult, error) {
+		once.Do(func() { cancel(ErrCampaignCanceled) })
+		return validResult(), nil
+	}}
+	o := New(s, fr, fastCfg())
+	_ = o.RunCampaign(ctx, camp.ID)
+	got, _ := s.GetCampaign(camp.ID)
+	if got.Status != spraydb.CampaignCancelled {
+		t.Fatalf("expected cancelled, got %s", got.Status)
+	}
+}
+
+// The process shutting down cancels the context without that cause: the
+// campaign is left paused (resumable), not cancelled.
+func TestRunCampaignShutdownMarksPaused(t *testing.T) {
+	s := openStore(t)
+	camp := seed(t, s, 6)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var once sync.Once
+	fr := &fakeRunner{fn: func(string) (*dockerx.RunResult, error) {
+		once.Do(func() { cancel() })
+		return validResult(), nil
+	}}
+	o := New(s, fr, fastCfg())
+	_ = o.RunCampaign(ctx, camp.ID)
+	got, _ := s.GetCampaign(camp.ID)
+	if got.Status != spraydb.CampaignPaused {
+		t.Fatalf("expected paused, got %s", got.Status)
+	}
+}
+
 func TestRunCampaignNoHostsFails(t *testing.T) {
 	s := openStore(t)
 	camp := &spraydb.Campaign{Name: "x", Mode: spraydb.ModeSpray, Sprayer: "trevorspray", Profile: spraydb.ProfileDirect}

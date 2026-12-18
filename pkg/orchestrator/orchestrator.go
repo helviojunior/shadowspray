@@ -10,6 +10,7 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -22,6 +23,12 @@ import (
 	"github.com/helviojunior/shadowspray/pkg/spraydb"
 	"github.com/helviojunior/shadowspray/pkg/sprayer"
 )
+
+// ErrCampaignCanceled is the cancellation cause set when a user cancels a
+// campaign, as opposed to the process shutting down. RunCampaign uses
+// context.Cause to tell the two apart: a user cancel ends the campaign as
+// cancelled, while a server shutdown leaves it paused so it can be resumed.
+var ErrCampaignCanceled = errors.New("campaign canceled by user")
 
 // Config tunes the orchestrator timings.
 type Config struct {
@@ -196,7 +203,15 @@ func (o *Orchestrator) RunCampaign(ctx context.Context, campaignID int64) error 
 	}
 	status := spraydb.CampaignCompleted
 	if ctx.Err() != nil {
-		status = spraydb.CampaignCancelled
+		// Distinguish a user cancel from the server shutting down: a user cancel
+		// carries ErrCampaignCanceled as the context cause and ends the campaign
+		// as cancelled; any other cancellation (the process exiting) leaves it
+		// paused so a later start resumes it.
+		if errors.Is(context.Cause(ctx), ErrCampaignCanceled) {
+			status = spraydb.CampaignCancelled
+		} else {
+			status = spraydb.CampaignPaused
+		}
 	}
 	_ = o.store.SetCampaignStatus(campaignID, status)
 	log.Info("campaign finished", "id", campaignID, "status", status)

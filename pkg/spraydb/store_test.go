@@ -412,3 +412,71 @@ func TestResumableCampaignIDs(t *testing.T) {
 		}
 	}
 }
+
+func TestPauseRunningCampaigns(t *testing.T) {
+	s := openTest(t)
+	mk := func(name, status string) *Campaign {
+		c := &Campaign{Name: name, Mode: ModeSpray, Domain: "x.com", Sprayer: "trevorspray",
+			Profile: ProfileFull, Status: status, MaxTries: 5}
+		if err := s.CreateCampaign(c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	run1 := mk("run1", CampaignRunning)
+	run2 := mk("run2", CampaignRunning)
+	draft := mk("draft", CampaignDraft)
+	done := mk("done", CampaignCompleted)
+	gone := mk("gone", CampaignRunning)
+	if err := s.SoftDeleteCampaign(gone.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := s.PauseRunningCampaigns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Fatalf("paused %d, want 2 (the live running ones)", n)
+	}
+	for _, c := range []*Campaign{run1, run2} {
+		if st, _ := s.CampaignStatus(c.ID); st != CampaignPaused {
+			t.Fatalf("campaign %q = %q, want paused", c.Name, st)
+		}
+	}
+	// Non-running and soft-deleted campaigns are untouched.
+	if st, _ := s.CampaignStatus(draft.ID); st != CampaignDraft {
+		t.Fatalf("draft changed to %q", st)
+	}
+	if st, _ := s.CampaignStatus(done.ID); st != CampaignCompleted {
+		t.Fatalf("completed changed to %q", st)
+	}
+	if st, _ := s.CampaignStatus(gone.ID); st != CampaignRunning {
+		t.Fatalf("soft-deleted running campaign changed to %q", st)
+	}
+}
+
+func TestRenameAndSetCampaignPool(t *testing.T) {
+	s := openTest(t)
+	c := &Campaign{Name: "before", Mode: ModeSpray, Domain: "x.com", Sprayer: "trevorspray",
+		Profile: ProfileFull, Status: CampaignPaused, PoolID: 1, MaxTries: 5}
+	if err := s.CreateCampaign(c); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RenameCampaign(c.ID, "after"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetCampaignPool(c.ID, 7); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetCampaign(c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "after" {
+		t.Fatalf("name = %q, want after", got.Name)
+	}
+	if got.PoolID != 7 {
+		t.Fatalf("pool_id = %d, want 7", got.PoolID)
+	}
+}
