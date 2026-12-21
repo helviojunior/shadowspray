@@ -160,7 +160,7 @@ jobs:
     #    sarif_file: gosec-results.sarif
 
     - name: Check for hardcoded secrets
-      uses: trufflesecurity/trufflehog@3bd2b5887eb0efb8fa18bfd1d296032924e4ffdc
+      uses: trufflesecurity/trufflehog@1b6c76a75e7c73c7b84fab503cc15fe4d3b1a821
       with:
         path: ./
         base: ${{ github.event.pull_request.base.sha || github.event.before }}
