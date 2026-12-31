@@ -1625,12 +1625,27 @@ def compute_verdict(data):
     # An issued token is unforgeable proof of a valid password AND a real MFA bypass;
     # it overrides every other signal (including the per-client legacy policy).
     has_token = any(s == "TOKEN" for s in statuses)
+    # Smart lockout (AADSTS50053) that develops DURING the test, AFTER the preflight
+    # gate already passed (its first attempt reached a valid signal), is strong proof
+    # the credential is INVALID: within one rapid check-all run only wrong-password
+    # attempts increment smart lockout — a correct password returns 50076 (MFA
+    # required), which does not count — so a "valid-looking" run that then locks out
+    # was actually failing. A lockout on the preflight itself is a PRE-EXISTING
+    # lockout (ambiguous: the account may hold a valid password locked by earlier
+    # spraying), so it does NOT trigger this rule.
+    preflight_passed = bool(statuses) and statuses[0] in ("TOKEN", "MFA", "BLOCKED")
+    lockout_invalid = (
+        preflight_passed
+        and not has_token
+        and (any(r.get("code") == "AADSTS50053" for r in results)
+             or "50053" in str(data.get("aborted", "")))
+    )
     # Rule: if this verification concludes the credential is INVALID (a wrong
     # password / unknown-user signal, whether in the preflight or any later
     # attempt), the record is automatically a false positive. A BAD status from an
-    # expired/disabled/locked account is NOT invalid (the password is correct), and
-    # a run with no conclusive signal at all stays inconclusive (neither valid nor
-    # false positive) rather than being wrongly flagged.
+    # expired/disabled account — or a pre-existing lockout at the preflight — is NOT
+    # invalid (the password is correct); a run with no conclusive signal at all stays
+    # inconclusive (neither valid nor false positive) rather than being wrongly flagged.
     invalid_oauth = any(r.get("code") in INVALID_CREDENTIAL_CODES for r in results)
     # A legacy protocol (EWS/Autodiscover/ActiveSync/SMTP/IMAP/POP) that ACCEPTED the
     # login (status OK) is positive proof the password is valid (and is itself a
@@ -1658,10 +1673,10 @@ def compute_verdict(data):
     # default OAuth-wins logic.
     legacy_authoritative = bool(data.get("legacy_authoritative"))
     if legacy_authoritative and not has_token and (legacy_valid or legacy_invalid):
-        false_positive = legacy_invalid and not legacy_valid
-        credential_valid = legacy_valid
+        false_positive = (legacy_invalid or lockout_invalid) and not legacy_valid
+        credential_valid = legacy_valid and not false_positive
     else:
-        false_positive = invalid_oauth or (legacy_invalid and not has_valid_signal)
+        false_positive = invalid_oauth or lockout_invalid or (legacy_invalid and not has_valid_signal)
         credential_valid = has_valid_signal and not false_positive
 
     token_gaps = [
