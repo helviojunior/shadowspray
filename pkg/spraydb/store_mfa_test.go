@@ -57,8 +57,59 @@ func TestMFACheckLifecycleAndCredentialVerdict(t *testing.T) {
 	if creds[0].MFACheckStatus != MFACompleted || creds[0].MFACheckInstanceID != "inst-9" {
 		t.Fatalf("fill mfa = %+v", creds[0])
 	}
+	if !creds[0].MFACredentialValid {
+		t.Fatalf("fill mfa did not carry credential_valid: %+v", creds[0])
+	}
 	if !creds[0].BypassMFA {
 		t.Fatalf("list did not carry bypass flag: %+v", creds[0])
+	}
+}
+
+// ListCredentialsSearch must match the username/email, password, IP, the spray
+// console log (credentials.log) and the MFA-check console log (job_logs under the
+// check's instance id).
+func TestListCredentialsSearch(t *testing.T) {
+	s := openTest(t)
+
+	id, _, err := s.InsertCredentialReturning(&Credential{
+		CampaignID: 3, Domain: "eneva.com.br", Username: "carla", Password: "Secr3t!", IP: "203.0.113.9",
+		InstanceID: "spray-inst", Log: "spray console: AADSTS50076 token issued",
+	})
+	if err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	// An MFA check for this credential, with console output under its instance id.
+	checkID, err := s.CreateMFACheck(id, 3)
+	if err != nil {
+		t.Fatalf("create check: %v", err)
+	}
+	if err := s.StartMFACheck(checkID, "mfa-inst"); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	if _, err := s.AppendJobLog(0, 3, "mfa-inst", "system", "[mfa-check] BYPASS via SMTP legacy\n"); err != nil {
+		t.Fatalf("append mfa log: %v", err)
+	}
+
+	hits := func(term string) bool {
+		creds, err := s.ListCredentialsSearch(0, term)
+		if err != nil {
+			t.Fatalf("search %q: %v", term, err)
+		}
+		for _, c := range creds {
+			if c.ID == id {
+				return true
+			}
+		}
+		return false
+	}
+
+	for _, term := range []string{"carla", "carla@eneva.com.br", "eneva.com.br", "Secr3t!", "203.0.113.9", "token issued", "BYPASS via SMTP"} {
+		if !hits(term) {
+			t.Errorf("search %q did not match the credential", term)
+		}
+	}
+	if hits("no-such-text-anywhere") {
+		t.Errorf("search matched on text present nowhere")
 	}
 }
 

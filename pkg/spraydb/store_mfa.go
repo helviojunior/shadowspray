@@ -118,6 +118,7 @@ func (s *Store) FillMFAStatus(creds []*Credential) {
 		}
 		c.MFACheckStatus = m.Status
 		c.MFACheckInstanceID = m.InstanceID
+		c.MFACredentialValid = m.CredentialValid
 		if m.EndedAt != nil {
 			c.MFACheckedAt = *m.EndedAt
 		} else {

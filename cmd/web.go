@@ -266,7 +266,8 @@ func runWeb(cmd *cobra.Command, args []string) error {
 			defer cancel()
 			return wh.Fire(tctx, w, webhook.SampleVars())
 		},
-		CheckMFA: mfa.enqueue,
+		CheckMFA:    mfa.enqueue,
+		CheckMFAAll: mfa.checkAll,
 		UploadBranding: func(kind, filename string, content []byte) (string, error) {
 			if kind != "logo" && kind != "favicon" {
 				return "", fmt.Errorf("invalid kind")
@@ -427,18 +428,98 @@ type mfaManager struct {
 	ctx     context.Context
 	orch    *orchestrator.Orchestrator
 	store   *spraydb.Store
-	sem     chan struct{} // global concurrency cap on simultaneous MFA checks
 	mu      sync.Mutex
-	running map[int64]bool // credential ids currently being checked
+	cond    *sync.Cond     // signalled when a slot frees or the limit changes
+	limit   int            // max simultaneous MFA checks (set by "check all" from the chosen pool)
+	active  int            // checks currently running
+	running map[int64]bool // credential ids currently queued/checking (dedup)
 }
 
-// mfaMaxConcurrent caps how many MFA gap-matrix containers run at once, so a
-// spray that finds many credentials does not spawn one container per credential
-// all at once (which would bypass the spray pool's own concurrency gate).
+// mfaMaxConcurrent is the default concurrency for MFA gap-matrix checks (single
+// button + the automatic post-credential trigger), so a spray that finds many
+// credentials does not spawn one container per credential all at once. A "check
+// all" overrides it with the chosen pool's Simultaneous value.
 const mfaMaxConcurrent = 2
 
 func newMFAManager(ctx context.Context, orch *orchestrator.Orchestrator, store *spraydb.Store) *mfaManager {
-	return &mfaManager{ctx: ctx, orch: orch, store: store, sem: make(chan struct{}, mfaMaxConcurrent), running: map[int64]bool{}}
+	m := &mfaManager{ctx: ctx, orch: orch, store: store, limit: mfaMaxConcurrent, running: map[int64]bool{}}
+	m.cond = sync.NewCond(&m.mu)
+	// Wake any goroutine waiting for a slot when the server is shutting down.
+	go func() {
+		<-ctx.Done()
+		m.mu.Lock()
+		m.cond.Broadcast()
+		m.mu.Unlock()
+	}()
+	return m
+}
+
+// setLimit changes the max simultaneous checks and wakes waiters (so raising it
+// lets queued checks start immediately).
+func (m *mfaManager) setLimit(n int) {
+	if n < 1 {
+		n = 1
+	}
+	m.mu.Lock()
+	m.limit = n
+	m.cond.Broadcast()
+	m.mu.Unlock()
+}
+
+// acquire blocks until a concurrency slot is free (or the server stops). It
+// returns false if the server is shutting down.
+func (m *mfaManager) acquire() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for m.active >= m.limit {
+		if m.ctx.Err() != nil {
+			return false
+		}
+		m.cond.Wait()
+	}
+	if m.ctx.Err() != nil {
+		return false
+	}
+	m.active++
+	return true
+}
+
+func (m *mfaManager) release() {
+	m.mu.Lock()
+	m.active--
+	m.cond.Broadcast()
+	m.mu.Unlock()
+}
+
+// checkAll queues an MFA gap-matrix check for every not-yet-verified credential
+// (no check yet, or a previous one that failed; already-verified and
+// false-positive credentials are skipped). The chosen pool's Simultaneous value
+// sets how many run at once. Returns how many checks were queued.
+func (m *mfaManager) checkAll(poolID int64) (int, error) {
+	pool, err := m.store.GetSprayPool(poolID)
+	if err != nil {
+		return 0, err
+	}
+	m.setLimit(pool.Simultaneous)
+
+	creds, err := m.store.ListCredentials(0)
+	if err != nil {
+		return 0, err
+	}
+	m.store.FillMFAStatus(creds)
+	n := 0
+	for _, c := range creds {
+		if c.FalsePositive {
+			continue
+		}
+		switch c.MFACheckStatus {
+		case spraydb.MFAPending, spraydb.MFARunning, spraydb.MFACompleted:
+			continue // already verified or in progress
+		}
+		m.enqueue(c.ID)
+		n++
+	}
+	return n, nil
 }
 
 func (m *mfaManager) enqueue(credentialID int64) {
@@ -469,13 +550,11 @@ func (m *mfaManager) enqueue(credentialID int64) {
 			return
 		}
 		// Bound concurrency; honour shutdown while waiting for a slot.
-		select {
-		case m.sem <- struct{}{}:
-			defer func() { <-m.sem }()
-		case <-m.ctx.Done():
+		if !m.acquire() {
 			_ = m.store.FinishMFACheck(checkID, spraydb.MFAFailed, false, false, false, "", "server shutting down")
 			return
 		}
+		defer m.release()
 		_ = m.orch.CheckCredentialMFA(m.ctx, credentialID, checkID)
 	}()
 }

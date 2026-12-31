@@ -207,11 +207,42 @@ func (s *Store) ShouldSkipCombo(email, password string) (bool, string, error) {
 
 // ListCredentials returns found credentials for a campaign (0 = all).
 func (s *Store) ListCredentials(campaignID int64) ([]*Credential, error) {
+	return s.ListCredentialsSearch(campaignID, "")
+}
+
+// ListCredentialsSearch is ListCredentials with an optional free-text filter,
+// matched (case-insensitively, as a substring) against the username, domain, full
+// email, password, IP, the spray console log and the MFA-check console log.
+func (s *Store) ListCredentialsSearch(campaignID int64, search string) ([]*Credential, error) {
 	q := `SELECT id, created_at, campaign_id, domain, username, password, ip, is_tor, instance_id, log, false_positive, bypass_mfa FROM credentials`
 	var args []any
+	var where []string
 	if campaignID != 0 {
-		q += ` WHERE campaign_id=?`
+		where = append(where, `campaign_id=?`)
 		args = append(args, campaignID)
+	}
+	if term := strings.TrimSpace(search); term != "" {
+		like := "%" + term + "%"
+		where = append(where, `(
+			username LIKE ?
+			OR COALESCE(domain,'') LIKE ?
+			OR (username || '@' || COALESCE(domain,'')) LIKE ?
+			OR COALESCE(password,'') LIKE ?
+			OR COALESCE(ip,'') LIKE ?
+			OR COALESCE(log,'') LIKE ?
+			OR EXISTS (SELECT 1 FROM job_logs jl
+				WHERE jl.instance_id = credentials.instance_id
+				AND credentials.instance_id<>'' AND jl.chunk LIKE ?)
+			OR EXISTS (SELECT 1 FROM job_logs jl
+				JOIN mfa_checks mc ON mc.instance_id = jl.instance_id
+				WHERE mc.credential_id = credentials.id AND jl.chunk LIKE ?)
+		)`)
+		for i := 0; i < 8; i++ {
+			args = append(args, like)
+		}
+	}
+	if len(where) > 0 {
+		q += ` WHERE ` + strings.Join(where, " AND ")
 	}
 	q += ` ORDER BY created_at DESC, id DESC`
 	rows, err := s.db.Query(q, args...)

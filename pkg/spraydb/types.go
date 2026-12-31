@@ -147,6 +147,10 @@ type Credential struct {
 	MFACheckStatus     string    `json:",omitempty"` // "" | pending | running | completed | failed
 	MFACheckInstanceID string    `json:",omitempty"` // Docker instance whose console log holds the run
 	MFACheckedAt       time.Time `json:",omitempty"`
+	// MFACredentialValid is the latest check's verdict that the password is real
+	// (valid signal and not a false positive). Distinguishes a validated credential
+	// from an inconclusive check (completed but neither valid nor false positive).
+	MFACredentialValid bool `json:",omitempty"`
 }
 
 // MFACheckStatus values.

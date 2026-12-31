@@ -56,6 +56,10 @@ type API struct {
 	// CheckMFA queues an O365 MFA gap-matrix check for a credential (async; wired
 	// to the orchestrator/mfaManager by cmd/web).
 	CheckMFA func(credentialID int64)
+	// CheckMFAAll queues MFA gap-matrix checks for every not-yet-verified
+	// credential, using the chosen pool's Simultaneous value as the concurrency
+	// limit. Returns how many checks were queued.
+	CheckMFAAll func(poolID int64) (int, error)
 }
 
 // Branding setting keys.
@@ -77,26 +81,30 @@ func maskWebhook(w *spraydb.Webhook) {
 
 // req is the union of accepted request fields (per-action subset used).
 type req struct {
-	GUID          string   `json:"guid"`
-	ID            int64    `json:"id"`
-	Campaign      int64    `json:"campaign"`
-	Job           int64    `json:"job"`
-	After         int64    `json:"after"`
-	Running       bool     `json:"running"`
-	Limit         int      `json:"limit"`
-	Offset        int      `json:"offset"`
-	Search        string   `json:"search"`
-	Status        string   `json:"status"`
-	Statuses      []string `json:"statuses"`
-	HasPassword   bool     `json:"has_password"`   // tried_list/export: only rows with a password
-	OnlyValid     bool     `json:"only_valid"`     // tried_list/export: only users a credential was obtained for
-	FalsePositive bool     `json:"false_positive"` // cred_set_false_positive: new flag value
-	HideFinished  bool     `json:"hide_finished"`  // job_list: exclude terminal jobs (default active view)
-	Format        string   `json:"format"`         // export format: "xlsx" (default) | "csv"
-	Instance      string   `json:"instance"`
-	Provider      string   `json:"provider"`
-	Key           string   `json:"key"`
-	Value         string   `json:"value"`
+	GUID     string `json:"guid"`
+	ID       int64  `json:"id"`
+	Campaign int64  `json:"campaign"`
+	Job      int64  `json:"job"`
+	After    int64  `json:"after"`
+	Running  bool   `json:"running"`
+	Limit    int    `json:"limit"`
+	Offset   int    `json:"offset"`
+	Search   string `json:"search"`
+	// IncludeFalsePositive: on the credentials export, keep false positives (the UI
+	// sends the inverse of its "hide false positives" toggle). Default false keeps
+	// the historical behaviour of excluding them.
+	IncludeFalsePositive bool     `json:"include_false_positive"`
+	Status               string   `json:"status"`
+	Statuses             []string `json:"statuses"`
+	HasPassword          bool     `json:"has_password"`   // tried_list/export: only rows with a password
+	OnlyValid            bool     `json:"only_valid"`     // tried_list/export: only users a credential was obtained for
+	FalsePositive        bool     `json:"false_positive"` // cred_set_false_positive: new flag value
+	HideFinished         bool     `json:"hide_finished"`  // job_list: exclude terminal jobs (default active view)
+	Format               string   `json:"format"`         // export format: "xlsx" (default) | "csv"
+	Instance             string   `json:"instance"`
+	Provider             string   `json:"provider"`
+	Key                  string   `json:"key"`
+	Value                string   `json:"value"`
 
 	// campaign create
 	Name        string   `json:"name"`
@@ -401,7 +409,7 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 
 	// --- results ---
 	case "cred_list":
-		creds, err := a.Store.ListCredentials(p.Campaign)
+		creds, err := a.Store.ListCredentialsSearch(p.Campaign, p.Search)
 		if err != nil {
 			return nil, err
 		}
@@ -419,6 +427,21 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		}
 		a.CheckMFA(p.ID) // async; the UI polls cred_list for the status
 		return map[string]any{"ok": true, "queued": true}, nil
+	case "cred_check_mfa_all":
+		if a.CheckMFAAll == nil {
+			return nil, badReq("MFA check is not available")
+		}
+		if p.PoolID == 0 {
+			return nil, badReq("select a pool")
+		}
+		if _, err := a.Store.GetSprayPool(p.PoolID); err != nil {
+			return nil, badReq("pool not found")
+		}
+		n, err := a.CheckMFAAll(p.PoolID) // async; the UI polls cred_list for status
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": true, "queued": n}, nil
 	case "cred_set_false_positive":
 		if p.ID == 0 {
 			return nil, badReq("id required")
@@ -960,13 +983,15 @@ func emailOf(domain, user string) string {
 
 // exportValid builds an .xlsx of the valid credentials found.
 func (a *API) exportValid(p *req) (any, error) {
-	creds, err := a.Store.ListCredentials(p.Campaign)
+	// Honour the screen's filters: the free-text search and the "hide false
+	// positives" toggle (the UI sends include_false_positive = !hide).
+	creds, err := a.Store.ListCredentialsSearch(p.Campaign, p.Search)
 	if err != nil {
 		return nil, err
 	}
 	rows := make([][]string, 0, len(creds))
 	for _, c := range creds {
-		if c.FalsePositive {
+		if c.FalsePositive && !p.IncludeFalsePositive {
 			continue // reviewed and judged not a real hit
 		}
 		isTor := "No"
