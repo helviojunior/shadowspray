@@ -1626,7 +1626,20 @@ def compute_verdict(data):
     # expired/disabled/locked account is NOT invalid (the password is correct), and
     # a run with no conclusive signal at all stays inconclusive (neither valid nor
     # false positive) rather than being wrongly flagged.
-    false_positive = any(r.get("code") in INVALID_CREDENTIAL_CODES for r in results)
+    invalid_oauth = any(r.get("code") in INVALID_CREDENTIAL_CODES for r in results)
+    # Exchange Online SMTP AUTH rejecting the login with enhanced status code 5.7.3
+    # ("Authentication unsuccessful") means the username/password was refused — an
+    # invalid credential. (5.7.139 would instead mean SMTP AUTH is disabled, which
+    # does NOT prove the password wrong, so only 5.7.3 counts.) This is only trusted
+    # when OAuth gave no valid signal: a token issued / MFA required already proves
+    # the password correct, so OAuth wins over an ambiguous legacy rejection.
+    smtp_invalid = any(
+        str(l.get("protocol", "")).upper().startswith("SMTP")
+        and l.get("status") == "DENIED"
+        and "5.7.3" in str(l.get("detail", ""))
+        for l in legacy
+    )
+    false_positive = invalid_oauth or (smtp_invalid and not has_valid_signal)
     credential_valid = has_valid_signal and not false_positive
 
     token_gaps = [
