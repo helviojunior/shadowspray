@@ -24,13 +24,13 @@ The real tenant_name (the *.onmicrosoft.com label) is fetched from
 https://azmap.dev/api/tenant?domain=X&extract=true and used to derive
 <tenant_name>.onmicrosoft.com, <tenant_name>.sharepoint.com and
 <tenant_name>-my.sharepoint.com. This avoids AADSTS500011 on vanity domains
-(viveo.com.br -> tenant_name cmhospitalar). Use --no-azmap to avoid sending
+(contoso.com -> tenant_name contosoprod). Use --no-azmap to avoid sending
 the target domain to a third-party service.
 
 Examples:
-  python3 o365_mfa_gap_matrix.py --check-all --tenant viveo.com.br --user alice@viveo.com.br
+  python3 o365_mfa_gap_matrix.py --check-all --tenant contoso.com --user alice@contoso.com
   python3 o365_mfa_gap_matrix.py --check-all --tenant X --user Y --dry-run
-  python3 o365_mfa_gap_matrix.py recon --tenant viveo.com.br --related
+  python3 o365_mfa_gap_matrix.py recon --tenant contoso.com --related
   python3 o365_mfa_gap_matrix.py recon --tenant contoso.com
   python3 o365_mfa_gap_matrix.py matrix --tenant contoso.com --user alice@contoso.com --probe
   python3 o365_mfa_gap_matrix.py legacy --tenant contoso.com --user alice@contoso.com
@@ -419,8 +419,8 @@ def sp_host_for(tenant, override, azmap=None):
     The SharePoint primary resource is NOT the email domain: it is always
     <prefix>.sharepoint.com, where <prefix> is the tenant_name (the initial
     label of the original *.onmicrosoft.com). For a vanity domain the first
-    label of the domain is only a heuristic: viveo.com.br -> viveo.sharepoint.com,
-    when the real tenant_name is cmhospitalar -> cmhospitalar.sharepoint.com.
+    label of the domain is only a heuristic: contoso.com -> contoso.sharepoint.com,
+    when the real tenant_name is contosoprod -> contosoprod.sharepoint.com.
     """
     host = normalize_host(override)
     if host:
@@ -667,11 +667,11 @@ def cmd_matrix(args):
             print("    - {:<34} {}".format(res["key"], res["scope"].format(sp_host=label)))
         if not args.sharepoint_host:
             print("\n    [i] the prefix above is heuristic; at runtime the host comes from")
-            print("        the azmap tenant_name (e.g. viveo.com.br -> cmhospitalar.sharepoint.com)")
+            print("        the azmap tenant_name (e.g. contoso.com -> contosoprod.sharepoint.com)")
         print("\n[dry-run] No request sent.")
         return 0
 
-    # real tenant_name (e.g. viveo.com.br -> cmhospitalar) to derive hosts
+    # real tenant_name (e.g. contoso.com -> contosoprod) to derive hosts
     az = azmap_lookup(tenant, args.timeout, enabled=not args.no_azmap, quiet=True)
     if az:
         derived = azmap_hosts(az)

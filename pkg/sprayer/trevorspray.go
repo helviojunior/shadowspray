@@ -371,7 +371,7 @@ func parseUserEnum(p Params, collected map[string][]byte, o *Outcome) {
 }
 
 // attemptRE captures the "email:password" prefix of a TrevorSpray log attempt
-// line, e.g. "guilherme.endo@viveo.com.br:Mafra@2026 - AADSTS50034: ...". The
+// line, e.g. "alice@contoso.com:Passw0rd - AADSTS50034: ...". The
 // password is taken as the non-space run after the colon, so a password with an
 // '@' (like "Mafra@2026") is captured intact and never confused for the e-mail.
 var attemptRE = regexp.MustCompile(`([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}):(\S+)`)

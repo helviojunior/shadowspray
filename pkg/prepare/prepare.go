@@ -97,9 +97,9 @@ func dedup(values []string, lower bool) []string {
 }
 
 // stripWinDomain removes a Windows/AD domain prefix ("CORP\user",
-// "viveo.corp\user", or with a forward slash "viveo.corp/user") from a username,
+// "contoso.corp\user", or with a forward slash "contoso.corp/user") from a username,
 // keeping only the sAMAccountName part after the last separator. (A UPN suffix
-// like "user@viveo.corp" is handled separately by the campaign-domain override.)
+// like "user@contoso.corp" is handled separately by the campaign-domain override.)
 func stripWinDomain(u string) string {
 	if i := strings.LastIndexAny(u, "\\/"); i >= 0 {
 		return u[i+1:]

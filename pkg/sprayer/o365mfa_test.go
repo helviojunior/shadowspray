@@ -47,7 +47,7 @@ func TestO365MFAPlan_PasswordNotInArgv(t *testing.T) {
 }
 
 func TestO365MFAPlan_LegacyAuthoritativeFlag(t *testing.T) {
-	base := Params{Mode: ModeMFACheck, Domain: "eneva.com.br", User: "a@eneva.com.br", Password: "x", Version: "1.0.0"}
+	base := Params{Mode: ModeMFACheck, Domain: "contoso.com", User: "a@contoso.com", Password: "x", Version: "1.0.0"}
 
 	// Off by default: the flag must not be present.
 	pl, err := (O365MFAGapMatrix{}).Plan(base)
