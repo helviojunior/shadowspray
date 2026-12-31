@@ -7,7 +7,7 @@ import (
 
 func TestO365MFAPlan_PasswordNotInArgv(t *testing.T) {
 	p := Params{
-		Mode: ModeMFACheck, Domain: "eneva.com.br", User: "alice@eneva.com.br",
+		Mode: ModeMFACheck, Domain: "contoso.com", User: "alice@contoso.com",
 		Password: "S3cr3t!", InstanceID: "inst-1", Version: "1.2.3", UseTor: true,
 	}
 	pl, err := (O365MFAGapMatrix{}).Plan(p)
@@ -39,7 +39,7 @@ func TestO365MFAPlan_PasswordNotInArgv(t *testing.T) {
 		t.Error("USE_TOR=1 not set for a Tor run")
 	}
 	cmd := strings.Join(pl.Cmd, " ")
-	for _, want := range []string{"--check-all", "--tenant eneva.com.br", "--user alice@eneva.com.br", "--report"} {
+	for _, want := range []string{"--check-all", "--tenant contoso.com", "--user alice@contoso.com", "--report"} {
 		if !strings.Contains(cmd, want) {
 			t.Errorf("cmd missing %q: %v", want, pl.Cmd)
 		}

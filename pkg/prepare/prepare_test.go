@@ -134,14 +134,14 @@ func TestStripWindowsDomainPrefix(t *testing.T) {
 	// Spray: "CORP\user" and "corp.local\user@old.com" both reduce to the bare
 	// username under the campaign domain.
 	blocks, _, err := Generate(Input{
-		Users:     []string{"viveo.corp\\p.alexandre", "viveo.corp\\jdoe@old.com"},
-		Passwords: []string{"P"}, Domain: "viveo.com.br", ForceDomain: true, MinLines: 10, MaxLines: 10,
+		Users:     []string{"contoso.corp\\p.smith", "contoso.corp\\jdoe@old.com"},
+		Passwords: []string{"P"}, Domain: "contoso.com", ForceDomain: true, MinLines: 10, MaxLines: 10,
 	}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := blocks[0].Lines
-	want := map[string]bool{"p.alexandre@viveo.com.br:P": true, "jdoe@viveo.com.br:P": true}
+	want := map[string]bool{"p.smith@contoso.com:P": true, "jdoe@contoso.com:P": true}
 	for _, l := range got {
 		if !want[l] {
 			t.Fatalf("unexpected line (domain prefix not stripped?): %q in %v", l, got)
@@ -149,12 +149,12 @@ func TestStripWindowsDomainPrefix(t *testing.T) {
 	}
 	// User enumeration: same stripping, one e-mail per line.
 	eb, _, err := Generate(Input{
-		Users: []string{"VIVEO.CORP\\ghost"}, Domain: "viveo.com.br", MinLines: 10, MaxLines: 10, UsersOnly: true,
+		Users: []string{"CONTOSO.CORP\\ghost"}, Domain: "contoso.com", MinLines: 10, MaxLines: 10, UsersOnly: true,
 	}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if eb[0].Lines[0] != "ghost@viveo.com.br" {
+	if eb[0].Lines[0] != "ghost@contoso.com" {
 		t.Fatalf("enum prefix not stripped: %v", eb[0].Lines)
 	}
 }

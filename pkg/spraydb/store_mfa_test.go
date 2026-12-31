@@ -6,14 +6,14 @@ func TestMFACheckLifecycleAndCredentialVerdict(t *testing.T) {
 	s := openTest(t)
 
 	id, inserted, err := s.InsertCredentialReturning(&Credential{
-		CampaignID: 7, Domain: "eneva.com.br", Username: "alice", Password: "pw", IP: "1.2.3.4",
+		CampaignID: 7, Domain: "contoso.com", Username: "alice", Password: "pw", IP: "1.2.3.4",
 	})
 	if err != nil || !inserted || id == 0 {
 		t.Fatalf("insert: id=%d inserted=%v err=%v", id, inserted, err)
 	}
 	// A second identical insert deduplicates and returns the same id.
 	if id2, ins2, err := s.InsertCredentialReturning(&Credential{
-		CampaignID: 7, Domain: "eneva.com.br", Username: "alice", Password: "pw", IP: "1.2.3.4",
+		CampaignID: 7, Domain: "contoso.com", Username: "alice", Password: "pw", IP: "1.2.3.4",
 	}); err != nil || ins2 || id2 != id {
 		t.Fatalf("dedup: id=%d inserted=%v err=%v (want id=%d inserted=false)", id2, ins2, err, id)
 	}
@@ -72,7 +72,7 @@ func TestListCredentialsSearch(t *testing.T) {
 	s := openTest(t)
 
 	id, _, err := s.InsertCredentialReturning(&Credential{
-		CampaignID: 3, Domain: "eneva.com.br", Username: "carla", Password: "Secr3t!", IP: "203.0.113.9",
+		CampaignID: 3, Domain: "contoso.com", Username: "carol", Password: "Secr3t!", IP: "203.0.113.9",
 		InstanceID: "spray-inst", Log: "spray console: AADSTS50076 token issued",
 	})
 	if err != nil {
@@ -103,7 +103,7 @@ func TestListCredentialsSearch(t *testing.T) {
 		return false
 	}
 
-	for _, term := range []string{"carla", "carla@eneva.com.br", "eneva.com.br", "Secr3t!", "203.0.113.9", "token issued", "BYPASS via SMTP"} {
+	for _, term := range []string{"carol", "carol@contoso.com", "contoso.com", "Secr3t!", "203.0.113.9", "token issued", "BYPASS via SMTP"} {
 		if !hits(term) {
 			t.Errorf("search %q did not match the credential", term)
 		}
@@ -121,7 +121,7 @@ func TestLiveConsoleShowsRunningMFACheck(t *testing.T) {
 	s := openTest(t)
 
 	id, _, err := s.InsertCredentialReturning(&Credential{
-		CampaignID: 7, Domain: "eneva.com.br", Username: "bob", Password: "pw",
+		CampaignID: 7, Domain: "contoso.com", Username: "bob", Password: "pw",
 	})
 	if err != nil {
 		t.Fatalf("insert: %v", err)

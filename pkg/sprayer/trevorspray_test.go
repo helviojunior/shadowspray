@@ -81,11 +81,11 @@ func TestParseSprayStatuses(t *testing.T) {
 		// Every attempted combo is in tried_logins; the log carries the verdict.
 		fileTried: []byte(
 			"bob@acme.com:Winter2025\n" +
-				"guilherme.endo@viveo.com.br:Mafra@2026\n" +
+				"dave@fabrikam.com:P@ss2026\n" +
 				"carol@acme.com:Spring2025\n"),
 		fileLog: []byte(
 			"[INFO] bob@acme.com:Winter2025 - AADSTS50126: Error validating credentials due to invalid username or password.\n" +
-				"[INFO] guilherme.endo@viveo.com.br:Mafra@2026 - AADSTS50034: User does not exist.\n" +
+				"[INFO] dave@fabrikam.com:P@ss2026 - AADSTS50034: User does not exist.\n" +
 				"[INFO] carol@acme.com:Spring2025 - AADSTS50053: Account appears to be locked.\n"),
 	}
 	o, err := (&TrevorSpray{}).Parse(Params{Mode: ModeSpray, Domain: "acme.com"}, collected)
@@ -102,9 +102,9 @@ func TestParseSprayStatuses(t *testing.T) {
 	if got["bob"].Status != invalidStatus {
 		t.Fatalf("bob should be invalid: %+v", got["bob"])
 	}
-	// The e-mail (not the '@' inside the password "Mafra@2026") is the username.
-	if g := got["guilherme.endo"]; g.Status != userNotExistsStatus || g.Domain != "viveo.com.br" || g.Password != "Mafra@2026" {
-		t.Fatalf("guilherme should not exist, keep password: %+v", g)
+	// The e-mail (not the '@' inside the password "P@ss2026") is the username.
+	if g := got["dave"]; g.Status != userNotExistsStatus || g.Domain != "fabrikam.com" || g.Password != "P@ss2026" {
+		t.Fatalf("dave should not exist, keep password: %+v", g)
 	}
 	if got["carol"].Status != lockedStatus {
 		t.Fatalf("carol should be locked: %+v", got["carol"])
@@ -136,44 +136,44 @@ func TestParseSprayValidMFASetup(t *testing.T) {
 
 func TestParseSprayMFAFalsePositiveDemotion(t *testing.T) {
 	// An MFA-first tenant returns AADSTS50076 ("valid, MFA required") for EVERY
-	// password of rerison, so TrevorSpray records several valid passwords for one
+	// password of bob, so TrevorSpray records several valid passwords for one
 	// user. None can be trusted: they must be demoted out of the found credentials
 	// and recorded as unconfirmed attempts. alice has a single valid password — a
 	// genuine hit that must be kept as a credential.
-	validTxt := "rerison.chagas@eneva.com.br:914083\n" +
-		"rerison.chagas@eneva.com.br:M.j914083jm\n" +
-		"rerison.chagas@eneva.com.br:MJ914083mj\n" +
-		"alice@eneva.com.br:Summer2026\n"
-	logTxt := "[SUCC] rerison.chagas@eneva.com.br:914083 - AADSTS50076: The response indicates MFA (Microsoft) is in use.\n" +
-		"[SUCC] rerison.chagas@eneva.com.br:M.j914083jm - AADSTS50076: The response indicates MFA (Microsoft) is in use.\n" +
-		"[SUCC] rerison.chagas@eneva.com.br:MJ914083mj - AADSTS50076: The response indicates MFA (Microsoft) is in use.\n" +
-		"[SUCC] alice@eneva.com.br:Summer2026 - AADSTS50076: The response indicates MFA (Microsoft) is in use.\n"
+	validTxt := "bob@contoso.com:Winter01\n" +
+		"bob@contoso.com:Winter.02\n" +
+		"bob@contoso.com:Winter03\n" +
+		"alice@contoso.com:Summer2026\n"
+	logTxt := "[SUCC] bob@contoso.com:Winter01 - AADSTS50076: The response indicates MFA (Microsoft) is in use.\n" +
+		"[SUCC] bob@contoso.com:Winter.02 - AADSTS50076: The response indicates MFA (Microsoft) is in use.\n" +
+		"[SUCC] bob@contoso.com:Winter03 - AADSTS50076: The response indicates MFA (Microsoft) is in use.\n" +
+		"[SUCC] alice@contoso.com:Summer2026 - AADSTS50076: The response indicates MFA (Microsoft) is in use.\n"
 	collected := map[string][]byte{
 		fileValid: []byte(validTxt),
 		fileTried: []byte(validTxt),
 		fileLog:   []byte(logTxt),
 	}
-	o, err := (&TrevorSpray{}).Parse(Params{Mode: ModeSpray, Domain: "eneva.com.br"}, collected)
+	o, err := (&TrevorSpray{}).Parse(Params{Mode: ModeSpray, Domain: "contoso.com"}, collected)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Only alice survives as a credential; rerison (3 valid passwords) is demoted.
+	// Only alice survives as a credential; bob (3 valid passwords) is demoted.
 	if len(o.Valid) != 1 || o.Valid[0].Username != "alice" || o.Valid[0].Password != "Summer2026" {
 		t.Fatalf("want only alice:Summer2026 valid, got %+v", o.Valid)
 	}
-	// rerison's three combos are now unconfirmed attempts (not "Valid credential").
-	rerison := map[string]string{}
+	// bob's three combos are now unconfirmed attempts (not "Valid credential").
+	bob := map[string]string{}
 	for _, tr := range o.Tried {
-		if tr.Username == "rerison.chagas" {
-			rerison[tr.Password] = tr.Status
+		if tr.Username == "bob" {
+			bob[tr.Password] = tr.Status
 		}
-		if tr.Username == "rerison.chagas" && tr.Status == validStatus {
+		if tr.Username == "bob" && tr.Status == validStatus {
 			t.Fatalf("demoted combo still marked valid: %+v", tr)
 		}
 	}
-	for _, pw := range []string{"914083", "M.j914083jm", "MJ914083mj"} {
-		if rerison[pw] != mfaUnconfirmedStatus {
-			t.Fatalf("combo %q want %q, got %q", pw, mfaUnconfirmedStatus, rerison[pw])
+	for _, pw := range []string{"Winter01", "Winter.02", "Winter03"} {
+		if bob[pw] != mfaUnconfirmedStatus {
+			t.Fatalf("combo %q want %q, got %q", pw, mfaUnconfirmedStatus, bob[pw])
 		}
 	}
 }
@@ -273,19 +273,19 @@ func TestParseTenant(t *testing.T) {
 }
 
 func TestEnrichTenant(t *testing.T) {
-	ten := &Tenant{Domain: "viveo.com.br", Brand: "cmhospitalar"}
-	az := []byte(`{"tenant_id":"c97b6507","tenant_name":"cmhospitalar","brand_name":"VIVEO",
-		"related_domains":["alminhana.com.br","microsoftonline-p.com","viveo.com.br","azimute.med.br"]}`)
-	realm := []byte(`{"NameSpaceType":"Managed","FederationBrandName":"VIVEO"}`)
+	ten := &Tenant{Domain: "contoso.com", Brand: "contosoprod"}
+	az := []byte(`{"tenant_id":"c97b6507","tenant_name":"contosoprod","brand_name":"CONTOSO",
+		"related_domains":["fabrikam.com","microsoftonline-p.com","contoso.com","northwind.com"]}`)
+	realm := []byte(`{"NameSpaceType":"Managed","FederationBrandName":"CONTOSO"}`)
 	enrichTenant(ten, az, realm)
-	if ten.TenantID != "c97b6507" || ten.TenantName != "cmhospitalar" || ten.Brand != "VIVEO" {
+	if ten.TenantID != "c97b6507" || ten.TenantName != "contosoprod" || ten.Brand != "CONTOSO" {
 		t.Fatalf("ids/brand wrong: %+v", ten)
 	}
 	if ten.NamespaceType != "Managed" || ten.AuthURL != "" {
 		t.Fatalf("namespace/auth wrong: %+v", ten)
 	}
 	// microsoftonline-p.com (MS noise) and the own domain are filtered out.
-	if ten.RelatedDomains != `["alminhana.com.br","azimute.med.br"]` {
+	if ten.RelatedDomains != `["fabrikam.com","northwind.com"]` {
 		t.Fatalf("related domains wrong: %q", ten.RelatedDomains)
 	}
 }
