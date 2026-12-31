@@ -26,6 +26,7 @@ const TABS = {
     labelKey: "attempts.tabSpray",
     options: [
       { key: "valid", labelKey: "attempts.statusValid", statuses: ["Valid credential"] },
+      { key: "mfa", labelKey: "attempts.statusMfaUnconfirmed", statuses: ["MFA (unconfirmed)"] },
       { key: "invalid", labelKey: "attempts.statusInvalid", statuses: ["Invalid email or password"] },
       { key: "notexists", labelKey: "attempts.statusNotExists", statuses: ["User does not exist"] },
       { key: "locked", labelKey: "attempts.statusLocked", statuses: ["Account appears to be locked."] },
@@ -70,6 +71,7 @@ export default function Attempts() {
     "Invalid email or password": t("attempts.statusInvalid"),
     "Account appears to be locked.": t("attempts.statusLocked"),
     "Valid credential": t("attempts.statusValid"),
+    "MFA (unconfirmed)": t("attempts.statusMfaUnconfirmed"),
     tried: t("attempts.statusTried"),
   }[s] || s);
 
@@ -135,7 +137,7 @@ export default function Attempts() {
             { key: "status", header: t("common.status"), render: (row) => {
               const s = effectiveStatus(row.Status);
               const cls = s === "User exists" || s === "Valid credential" ? "text-emerald-400"
-                : s === "Account appears to be locked." ? "text-amber-400"
+                : s === "Account appears to be locked." || s === "MFA (unconfirmed)" ? "text-amber-400"
                 : undefined;
               return <span className={s === "Valid credential" ? "font-semibold text-emerald-400" : cls}>{statusLabel(s)}</span>;
             } },

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { SprayCan, Users, KeyRound, Radar, Box } from "lucide-react";
+import { SprayCan, Users, KeyRound, Radar, Box, ShieldCheck } from "lucide-react";
 import { useCall } from "lib/ss";
 import { useI18n } from "i18n";
 import { ansiToSpans } from "lib/ansi";
@@ -17,6 +17,7 @@ const MODE_META = {
   credential: { Icon: KeyRound, cls: "text-emerald-400" },
   "user-enum": { Icon: Users, cls: "text-amber-400" },
   "tenant-recon": { Icon: Radar, cls: "text-fuchsia-400" },
+  "mfa-check": { Icon: ShieldCheck, cls: "text-emerald-400" },
 };
 const modeMeta = (m) => MODE_META[m] || { Icon: Box, cls: "text-muted-foreground" };
 

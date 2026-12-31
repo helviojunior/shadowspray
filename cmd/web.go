@@ -175,6 +175,10 @@ func runWeb(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("wordlists: %w", err)
 	}
 	mgr := newCampaignManager(ctx, orch)
+	// MFA gap-matrix checks: run independently of the spray queue. Wire the
+	// automatic post-credential trigger and the manual "Check MFA" button to it.
+	mfa := newMFAManager(ctx, orch, sdb)
+	orch.MFATrigger = mfa.enqueue
 	builds := newBuildTracker()
 
 	// Startup recovery: a previous process may have died leaving jobs marked
@@ -262,6 +266,7 @@ func runWeb(cmd *cobra.Command, args []string) error {
 			defer cancel()
 			return wh.Fire(tctx, w, webhook.SampleVars())
 		},
+		CheckMFA: mfa.enqueue,
 		UploadBranding: func(kind, filename string, content []byte) (string, error) {
 			if kind != "logo" && kind != "favicon" {
 				return "", fmt.Errorf("invalid kind")
@@ -410,6 +415,69 @@ func (m *campaignManager) cancel(id int64) {
 		c(orchestrator.ErrCampaignCanceled)
 	}
 	m.mu.Unlock()
+}
+
+// mfaManager runs O365 MFA gap-matrix checks in the background, one per
+// credential at a time (an in-flight set dedups the manual button against the
+// automatic post-credential trigger). Each check creates a pending mfa_checks
+// row then runs it via the orchestrator; the result is written back onto the
+// credential (false_positive / bypass_mfa) and the run's console streams into
+// the credential's campaign Console.
+type mfaManager struct {
+	ctx     context.Context
+	orch    *orchestrator.Orchestrator
+	store   *spraydb.Store
+	sem     chan struct{} // global concurrency cap on simultaneous MFA checks
+	mu      sync.Mutex
+	running map[int64]bool // credential ids currently being checked
+}
+
+// mfaMaxConcurrent caps how many MFA gap-matrix containers run at once, so a
+// spray that finds many credentials does not spawn one container per credential
+// all at once (which would bypass the spray pool's own concurrency gate).
+const mfaMaxConcurrent = 2
+
+func newMFAManager(ctx context.Context, orch *orchestrator.Orchestrator, store *spraydb.Store) *mfaManager {
+	return &mfaManager{ctx: ctx, orch: orch, store: store, sem: make(chan struct{}, mfaMaxConcurrent), running: map[int64]bool{}}
+}
+
+func (m *mfaManager) enqueue(credentialID int64) {
+	m.mu.Lock()
+	if m.running[credentialID] {
+		m.mu.Unlock()
+		return // already queued/checking this credential
+	}
+	m.running[credentialID] = true
+	m.mu.Unlock()
+
+	go func() {
+		defer func() {
+			m.mu.Lock()
+			delete(m.running, credentialID)
+			m.mu.Unlock()
+		}()
+		cred, err := m.store.GetCredential(credentialID)
+		if err != nil {
+			log.Warn("mfa check: credential not found", "id", credentialID, "err", err)
+			return
+		}
+		// Create the pending row up front so the UI reflects the queued check and
+		// starts polling, even while this goroutine waits for a concurrency slot.
+		checkID, err := m.store.CreateMFACheck(credentialID, cred.CampaignID)
+		if err != nil {
+			log.Warn("mfa check: could not create check row", "id", credentialID, "err", err)
+			return
+		}
+		// Bound concurrency; honour shutdown while waiting for a slot.
+		select {
+		case m.sem <- struct{}{}:
+			defer func() { <-m.sem }()
+		case <-m.ctx.Done():
+			_ = m.store.FinishMFACheck(checkID, spraydb.MFAFailed, false, false, false, "", "server shutting down")
+			return
+		}
+		_ = m.orch.CheckCredentialMFA(m.ctx, credentialID, checkID)
+	}()
 }
 
 var errAborted = errors.New("aborted by user")

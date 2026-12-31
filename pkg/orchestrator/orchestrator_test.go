@@ -138,6 +138,57 @@ func TestRunCampaignRetriesOnLockout(t *testing.T) {
 	}
 }
 
+func TestLockoutPersistsNonLockedAttempts(t *testing.T) {
+	s := openStore(t)
+	camp := seed(t, s, 1)
+	// Every attempt reports a lockout, so the job exhausts its retries and fails.
+	// Each run tried two combos before the lockout hit: carol got a real "invalid"
+	// verdict; dave came back "locked". The non-locked attempt must be recorded;
+	// the locked one must not (the account will be retried).
+	lockRes := func(string) (*dockerx.RunResult, error) {
+		return &dockerx.RunResult{Collected: map[string][]byte{
+			"tried_logins.txt": []byte("carol@acme.com:Spring2025\ndave@acme.com:Summer2025\n"),
+			"trevorspray.log": []byte(
+				"[INFO] carol@acme.com:Spring2025 - AADSTS50126: Error validating credentials due to invalid username or password.\n" +
+					"[INFO] dave@acme.com:Summer2025 - AADSTS50053: Account appears to be locked.\n" +
+					"Do you want to continue this spray ?\n"),
+			"tor_info.json": []byte(`{"IsTor":false,"IP":"1.2.3.4"}`),
+		}}, nil
+	}
+
+	o := New(s, &fakeRunner{fn: lockRes}, fastCfg())
+	if err := o.RunCampaign(context.Background(), camp.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	jobs, _ := s.ListJobs(camp.ID)
+	if len(jobs) != 1 || jobs[0].Status != spraydb.JobFailed {
+		t.Fatalf("job should have failed after exhausting lockout retries: %+v", jobs)
+	}
+	tried, err := s.ListTriedLogins(spraydb.TriedFilter{CampaignID: camp.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sawCarol, sawDave bool
+	for _, tr := range tried {
+		switch tr.Username {
+		case "carol":
+			sawCarol = true
+			if tr.Status != spraydb.StatusInvalid {
+				t.Fatalf("carol status: want %q, got %q", spraydb.StatusInvalid, tr.Status)
+			}
+		case "dave":
+			sawDave = true
+		}
+	}
+	if !sawCarol {
+		t.Fatal("non-locked attempt (carol) was not recorded on the lockout path")
+	}
+	if sawDave {
+		t.Fatal("locked attempt (dave) must NOT be recorded on the lockout path")
+	}
+}
+
 func TestDropFoundCreds(t *testing.T) {
 	s := openStore(t)
 	camp := seed(t, s, 1)

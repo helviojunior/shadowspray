@@ -134,6 +134,77 @@ func TestParseSprayValidMFASetup(t *testing.T) {
 	}
 }
 
+func TestParseSprayMFAFalsePositiveDemotion(t *testing.T) {
+	// An MFA-first tenant returns AADSTS50076 ("valid, MFA required") for EVERY
+	// password of rerison, so TrevorSpray records several valid passwords for one
+	// user. None can be trusted: they must be demoted out of the found credentials
+	// and recorded as unconfirmed attempts. alice has a single valid password — a
+	// genuine hit that must be kept as a credential.
+	validTxt := "rerison.chagas@eneva.com.br:914083\n" +
+		"rerison.chagas@eneva.com.br:M.j914083jm\n" +
+		"rerison.chagas@eneva.com.br:MJ914083mj\n" +
+		"alice@eneva.com.br:Summer2026\n"
+	logTxt := "[SUCC] rerison.chagas@eneva.com.br:914083 - AADSTS50076: The response indicates MFA (Microsoft) is in use.\n" +
+		"[SUCC] rerison.chagas@eneva.com.br:M.j914083jm - AADSTS50076: The response indicates MFA (Microsoft) is in use.\n" +
+		"[SUCC] rerison.chagas@eneva.com.br:MJ914083mj - AADSTS50076: The response indicates MFA (Microsoft) is in use.\n" +
+		"[SUCC] alice@eneva.com.br:Summer2026 - AADSTS50076: The response indicates MFA (Microsoft) is in use.\n"
+	collected := map[string][]byte{
+		fileValid: []byte(validTxt),
+		fileTried: []byte(validTxt),
+		fileLog:   []byte(logTxt),
+	}
+	o, err := (&TrevorSpray{}).Parse(Params{Mode: ModeSpray, Domain: "eneva.com.br"}, collected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only alice survives as a credential; rerison (3 valid passwords) is demoted.
+	if len(o.Valid) != 1 || o.Valid[0].Username != "alice" || o.Valid[0].Password != "Summer2026" {
+		t.Fatalf("want only alice:Summer2026 valid, got %+v", o.Valid)
+	}
+	// rerison's three combos are now unconfirmed attempts (not "Valid credential").
+	rerison := map[string]string{}
+	for _, tr := range o.Tried {
+		if tr.Username == "rerison.chagas" {
+			rerison[tr.Password] = tr.Status
+		}
+		if tr.Username == "rerison.chagas" && tr.Status == validStatus {
+			t.Fatalf("demoted combo still marked valid: %+v", tr)
+		}
+	}
+	for _, pw := range []string{"914083", "M.j914083jm", "MJ914083mj"} {
+		if rerison[pw] != mfaUnconfirmedStatus {
+			t.Fatalf("combo %q want %q, got %q", pw, mfaUnconfirmedStatus, rerison[pw])
+		}
+	}
+}
+
+func TestParseSprayStripsAnsiFromPassword(t *testing.T) {
+	// TrevorSpray paints its log; an end-of-line colour reset glued onto the
+	// password must not be captured into it (it would duplicate the clean combo and,
+	// if promoted, store a credential with a bogus password). Both the real ESC and
+	// the caret-notation "^[" form the log pipeline stores must be stripped.
+	esc := "\x1b"
+	collected := map[string][]byte{
+		fileTried: []byte("bob@acme.com:Winter2025\n"),
+		fileLog: []byte(
+			esc + "[1;32m[SUCC]" + esc + "[0m bob@acme.com:Winter2025 - AADSTS50076: MFA in use." + esc + "[0m\n" +
+				"^[[1;32m[SUCC]^[[0m bob@acme.com:Winter2025^[[0m\n"),
+	}
+	o, err := (&TrevorSpray{}).Parse(Params{Mode: ModeSpray, Domain: "acme.com"}, collected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(o.Tried) != 1 {
+		t.Fatalf("ANSI codes produced duplicate/polluted attempts: %+v", o.Tried)
+	}
+	if o.Tried[0].Password != "Winter2025" {
+		t.Fatalf("password polluted by ANSI: %q", o.Tried[0].Password)
+	}
+	if len(o.Valid) != 1 || o.Valid[0].Password != "Winter2025" {
+		t.Fatalf("valid credential polluted by ANSI: %+v", o.Valid)
+	}
+}
+
 func TestParseSprayDefaultsInvalid(t *testing.T) {
 	// A tried combo with no matching log verdict defaults to "invalid".
 	collected := map[string][]byte{

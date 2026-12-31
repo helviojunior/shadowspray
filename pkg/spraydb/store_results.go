@@ -13,6 +13,11 @@ const (
 	StatusInvalid      = "Invalid email or password"
 	StatusLocked       = "Account appears to be locked."
 	StatusValid        = "Valid credential"
+	// StatusMFAUnconfirmed marks an attempt that came back valid (AADSTS50076, MFA
+	// required) but could not be trusted as the account's password because the same
+	// user returned valid for several passwords (an MFA-first tenant answers every
+	// password the same way). MUST equal sprayer.mfaUnconfirmedStatus.
+	StatusMFAUnconfirmed = "MFA (unconfirmed)"
 	// StatusUnknown is the reconciled verdict for an e-mail that was seen but
 	// never produced a conclusive exists / does-not-exist / valid signal.
 	StatusUnknown = "unknown"
@@ -65,14 +70,34 @@ func (s *Store) HasEnumVerdict(email, method string) (bool, error) {
 // (campaign, domain, username, password, ip). NULLs are normalised to ” so the
 // unique index actually dedups.
 func (s *Store) InsertCredential(c *Credential) error {
+	_, _, err := s.InsertCredentialReturning(c)
+	return err
+}
+
+// InsertCredentialReturning stores a found credential like InsertCredential and
+// additionally reports its row id and whether this call actually inserted it
+// (false when the unique index deduplicated an existing row). The orchestrator
+// uses this to fire the automatic MFA check only for genuinely new credentials.
+func (s *Store) InsertCredentialReturning(c *Credential) (id int64, inserted bool, err error) {
 	if c.CreatedAt.IsZero() {
 		c.CreatedAt = time.Now()
 	}
-	_, err := s.db.Exec(`INSERT OR IGNORE INTO credentials
+	res, err := s.db.Exec(`INSERT OR IGNORE INTO credentials
 		(created_at, campaign_id, domain, username, password, ip, is_tor, instance_id, log)
 		VALUES (?,?,?,?,?,?,?,?,?)`,
 		c.CreatedAt.Unix(), c.CampaignID, c.Domain, c.Username, c.Password, c.IP, b2i(c.IsTor), c.InstanceID, c.Log)
-	return err
+	if err != nil {
+		return 0, false, err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		id, _ = res.LastInsertId()
+		return id, true, nil
+	}
+	// Deduplicated: look up the existing row id so callers can reference it.
+	err = s.db.QueryRow(`SELECT id FROM credentials
+		WHERE campaign_id=? AND IFNULL(domain,'')=? AND IFNULL(username,'')=? AND IFNULL(password,'')=? AND IFNULL(ip,'')=?`,
+		c.CampaignID, c.Domain, c.Username, c.Password, c.IP).Scan(&id)
+	return id, false, err
 }
 
 // InsertTriedLogin stores an attempt/enum verdict, de-duplicated the same way.
@@ -106,11 +131,12 @@ func (s *Store) ShouldSkipCombo(email, password string) (bool, string, error) {
 	username, domain := email[:at], email[at+1:]
 
 	// 1) credential already found for this user in the last 30 days — skip the
-	//    whole user (we already own the account).
+	//    whole user (we already own the account). Credentials flagged as false
+	//    positives don't count: the user should be sprayed again.
 	cutoff := time.Now().Add(-30 * 24 * time.Hour).Unix()
 	var pw sql.NullString
 	if err := s.db.QueryRow(`SELECT password FROM credentials
-		WHERE domain=? AND username=? AND created_at>=? LIMIT 1`,
+		WHERE domain=? AND username=? AND created_at>=? AND false_positive=0 LIMIT 1`,
 		domain, username, cutoff).Scan(&pw); err == nil {
 		return true, SkipReasonFound, nil
 	} else if err != sql.ErrNoRows {
@@ -181,7 +207,7 @@ func (s *Store) ShouldSkipCombo(email, password string) (bool, string, error) {
 
 // ListCredentials returns found credentials for a campaign (0 = all).
 func (s *Store) ListCredentials(campaignID int64) ([]*Credential, error) {
-	q := `SELECT id, created_at, campaign_id, domain, username, password, ip, is_tor, instance_id, log FROM credentials`
+	q := `SELECT id, created_at, campaign_id, domain, username, password, ip, is_tor, instance_id, log, false_positive, bypass_mfa FROM credentials`
 	var args []any
 	if campaignID != 0 {
 		q += ` WHERE campaign_id=?`
@@ -197,17 +223,28 @@ func (s *Store) ListCredentials(campaignID int64) ([]*Credential, error) {
 	for rows.Next() {
 		var c Credential
 		var created int64
-		var isTor int
+		var isTor, falsePos, bypassMFA int
 		var dom, usr, pwd, ip, inst, logTxt sql.NullString
-		if err := rows.Scan(&c.ID, &created, &c.CampaignID, &dom, &usr, &pwd, &ip, &isTor, &inst, &logTxt); err != nil {
+		if err := rows.Scan(&c.ID, &created, &c.CampaignID, &dom, &usr, &pwd, &ip, &isTor, &inst, &logTxt, &falsePos, &bypassMFA); err != nil {
 			return nil, err
 		}
 		c.CreatedAt = time.Unix(created, 0)
 		c.Domain, c.Username, c.Password, c.IP = dom.String, usr.String, pwd.String, ip.String
 		c.IsTor, c.InstanceID, c.Log = isTor != 0, inst.String, logTxt.String
+		c.FalsePositive = falsePos != 0
+		c.BypassMFA = bypassMFA != 0
 		out = append(out, &c)
 	}
 	return out, rows.Err()
+}
+
+// SetCredentialFalsePositive flags (or unflags) a found credential as a false
+// positive. Flagged credentials are kept but excluded from the valid-credentials
+// export, from the "user already owned" spray skip and from email-status
+// reconciliation (callers should reconcile afterwards to refresh the roster).
+func (s *Store) SetCredentialFalsePositive(id int64, fp bool) error {
+	_, err := s.db.Exec(`UPDATE credentials SET false_positive=? WHERE id=?`, b2i(fp), id)
+	return err
 }
 
 // TriedFilter narrows a tried-logins listing (password-attempt tracking).

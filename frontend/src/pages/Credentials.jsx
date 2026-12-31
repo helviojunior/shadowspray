@@ -1,16 +1,17 @@
-import { useState } from "react";
-import { Download, ChevronRight, ChevronDown, Terminal, Info } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Download, ChevronRight, ChevronDown, Terminal, Info, ShieldAlert, ShieldCheck, Loader2 } from "lucide-react";
 import { useCall, fmtDate, downloadBase64 } from "lib/ss";
 import { useI18n } from "i18n";
 import { ansiToSpans } from "lib/ansi";
 import { PageHeader, Spinner, Badge, Empty, useAsync } from "components/common";
 import { Secret, useSecrets, maskSecretsIn } from "contexts/SecretsContext";
 import { Button } from "components/ui/button";
+import { Switch } from "components/ui/switch";
 
 export default function Credentials() {
   const { t } = useI18n();
   const call = useCall();
-  const { data, loading } = useAsync(() => call("cred_list", { campaign: 0 }), []);
+  const { data, loading, reload } = useAsync(() => call("cred_list", { campaign: 0 }), []);
   const [open, setOpen] = useState(null); // expanded credential ID
 
   const exportAs = async (format) => {
@@ -19,6 +20,15 @@ export default function Credentials() {
   };
 
   const rows = data || [];
+  // While any credential's MFA check is pending/running, poll so its status and
+  // the resulting flags refresh without a manual reload.
+  const anyChecking = rows.some((c) => c.MFACheckStatus === "pending" || c.MFACheckStatus === "running");
+  useEffect(() => {
+    if (!anyChecking) return undefined;
+    const id = setInterval(reload, 4000);
+    return () => clearInterval(id);
+  }, [anyChecking, reload]);
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -31,7 +41,7 @@ export default function Credentials() {
           </div>
         }
       />
-      {loading ? <Spinner /> : rows.length === 0 ? <Empty>{t("credentials.empty")}</Empty> : (
+      {loading && !data ? <Spinner /> : rows.length === 0 ? <Empty>{t("credentials.empty")}</Empty> : (
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-sm">
             <thead>
@@ -41,11 +51,12 @@ export default function Credentials() {
                 <th className="px-3 py-2 font-medium">{t("credentials.password")}</th>
                 <th className="px-3 py-2 font-medium">IP</th>
                 <th className="px-3 py-2 font-medium">{t("common.date")}</th>
+                <th className="px-3 py-2 font-medium text-right">{t("credentials.actions")}</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((c) => (
-                <CredRow key={c.ID} c={c} expanded={open === c.ID} onToggle={() => setOpen(open === c.ID ? null : c.ID)} t={t} />
+                <CredRow key={c.ID} c={c} expanded={open === c.ID} onToggle={() => setOpen(open === c.ID ? null : c.ID)} t={t} call={call} reload={reload} />
               ))}
             </tbody>
           </table>
@@ -55,9 +66,36 @@ export default function Credentials() {
   );
 }
 
-function CredRow({ c, expanded, onToggle, t }) {
+function CredRow({ c, expanded, onToggle, t, call, reload }) {
   const { show } = useSecrets();
+  const [saving, setSaving] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const fp = !!c.FalsePositive;
+  const bypass = !!c.BypassMFA;
+  const mfaStatus = c.MFACheckStatus || "";
+  const mfaRunning = checking || mfaStatus === "pending" || mfaStatus === "running";
   const email = `${c.Username}${c.Domain ? `@${c.Domain}` : ""}`;
+
+  const toggleFalsePositive = async (next) => {
+    setSaving(true);
+    try {
+      await call("cred_set_false_positive", { id: c.ID, false_positive: next });
+      await reload();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const runCheckMFA = async (e) => {
+    e.stopPropagation();
+    setChecking(true);
+    try {
+      await call("cred_check_mfa", { id: c.ID });
+      await reload();
+    } finally {
+      setChecking(false);
+    }
+  };
   const details = [
     [t("credentials.user"), email],
     [t("credentials.password"), <Secret value={c.Password} />],
@@ -69,16 +107,34 @@ function CredRow({ c, expanded, onToggle, t }) {
   ];
   return (
     <>
-      <tr className="cursor-pointer border-b border-border/60 last:border-0 hover:bg-accent/40" onClick={onToggle}>
+      <tr className={`cursor-pointer border-b border-border/60 last:border-0 hover:bg-accent/40 ${fp ? "opacity-60" : ""}`} onClick={onToggle}>
         <td className="px-3 py-2 text-muted-foreground">{expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</td>
-        <td className="px-3 py-2 font-medium">{email}</td>
+        <td className="px-3 py-2 font-medium">
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <span className={fp ? "line-through decoration-amber-500/70" : ""}>{email}</span>
+            {fp && <Badge status="cancelled" className="border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400"><ShieldAlert className="h-3 w-3" /> {t("credentials.falsePositive")}</Badge>}
+            {bypass && <Badge status="failed" className="border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400"><ShieldAlert className="h-3 w-3" /> {t("credentials.bypassMfa")}</Badge>}
+          </span>
+        </td>
         <td className="px-3 py-2"><code className="rounded bg-muted px-1.5 py-0.5 text-xs"><Secret value={c.Password} /></code></td>
         <td className="px-3 py-2 font-mono text-xs">{c.IP || "—"}</td>
         <td className="px-3 py-2">{fmtDate(c.CreatedAt)}</td>
+        <td className="px-3 py-2 text-right">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={mfaRunning}
+            onClick={runCheckMFA}
+            title={t("credentials.checkMfaHint")}
+          >
+            {mfaRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+            {mfaRunning ? t("credentials.checking") : t("credentials.checkMfa")}
+          </Button>
+        </td>
       </tr>
       {expanded && (
         <tr className="border-b border-border/60 bg-card/40">
-          <td colSpan={5} className="px-4 py-4">
+          <td colSpan={6} className="px-4 py-4">
             <div className="grid gap-4 lg:grid-cols-[minmax(260px,340px)_1fr]">
               {/* Acquisition details */}
               <div>
@@ -93,6 +149,50 @@ function CredRow({ c, expanded, onToggle, t }) {
                     ))}
                   </tbody>
                 </table>
+                {/* False-positive control */}
+                <div
+                  className="mt-3 flex items-start justify-between gap-3 rounded-md border border-border bg-muted/20 px-3 py-2.5"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="space-y-0.5">
+                    <p className="inline-flex items-center gap-1.5 text-xs font-medium"><ShieldAlert className="h-3.5 w-3.5 text-amber-500" /> {t("credentials.falsePositive")}</p>
+                    <p className="text-xs text-muted-foreground">{t("credentials.falsePositiveHint")}</p>
+                  </div>
+                  <Switch
+                    checked={fp}
+                    disabled={saving}
+                    onChange={toggleFalsePositive}
+                    ariaLabel={t("credentials.falsePositive")}
+                  />
+                </div>
+                {/* MFA gap-matrix check status */}
+                <div className="mt-3 rounded-md border border-border bg-muted/20 px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                  <div className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-medium">
+                    <ShieldCheck className="h-3.5 w-3.5 text-primary" /> {t("credentials.mfaCheck")}
+                  </div>
+                  {bypass ? (
+                    <Badge status="failed" className="border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400"><ShieldAlert className="h-3 w-3" /> {t("credentials.bypassMfa")}</Badge>
+                  ) : mfaStatus === "completed" ? (
+                    <Badge status="completed">{t("credentials.mfaNoBypass")}</Badge>
+                  ) : mfaRunning ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> {t("credentials.checking")}</span>
+                  ) : mfaStatus === "failed" ? (
+                    <Badge status="failed">{t("credentials.mfaFailed")}</Badge>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">{t("credentials.mfaNever")}</span>
+                  )}
+                  {c.MFACheckInstanceID && (
+                    <a
+                      href={`/console/instance/${encodeURIComponent(c.MFACheckInstanceID)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="ml-2 inline-block text-xs text-muted-foreground/60 transition-colors hover:text-primary hover:underline"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {t("credentials.viewMfaLog")}
+                    </a>
+                  )}
+                </div>
               </div>
               {/* Console log for this user */}
               <div className="min-w-0">

@@ -80,12 +80,36 @@ CREATE TABLE IF NOT EXISTS credentials (
 	ip          TEXT,
 	is_tor      INTEGER NOT NULL DEFAULT 0,
 	instance_id TEXT,
-	log         TEXT
+	log         TEXT,
+	false_positive INTEGER NOT NULL DEFAULT 0,
+	bypass_mfa     INTEGER NOT NULL DEFAULT 0
 );
 CREATE UNIQUE INDEX IF NOT EXISTS creds_idx
 	ON credentials(campaign_id, domain, username, password, ip);
 CREATE INDEX IF NOT EXISTS idx_credentials_lookup
 	ON credentials(domain, username, created_at);
+
+-- mfa_checks: one O365 MFA-gap-matrix run per credential (manual "Check MFA" or
+-- the automatic post-credential check). Keeps the run's status, the Docker
+-- instance that produced the console log, and the parsed verdict. The headline
+-- verdict (false_positive / bypass_mfa) is also written back onto the credential
+-- row; this table keeps the history and the raw JSON report.
+CREATE TABLE IF NOT EXISTS mfa_checks (
+	id             INTEGER PRIMARY KEY AUTOINCREMENT,
+	credential_id  INTEGER NOT NULL,
+	campaign_id    INTEGER NOT NULL DEFAULT 0,
+	status         TEXT    NOT NULL DEFAULT 'pending',
+	instance_id    TEXT,
+	credential_valid INTEGER NOT NULL DEFAULT 0,
+	false_positive INTEGER NOT NULL DEFAULT 0,
+	bypass_mfa     INTEGER NOT NULL DEFAULT 0,
+	result         TEXT,
+	error          TEXT,
+	created_at     INTEGER NOT NULL,
+	started_at     INTEGER,
+	ended_at       INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_mfa_checks_cred ON mfa_checks(credential_id, id DESC);
 
 CREATE TABLE IF NOT EXISTS tried_logins (
 	id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -352,6 +376,8 @@ func migrate(db *sql.DB) {
 		`ALTER TABLE credentials ADD COLUMN log TEXT`,
 		`ALTER TABLE credentials ADD COLUMN is_tor INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE credentials ADD COLUMN instance_id TEXT`,
+		`ALTER TABLE credentials ADD COLUMN false_positive INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE credentials ADD COLUMN bypass_mfa INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE tried_logins ADD COLUMN method TEXT NOT NULL DEFAULT ''`,
 	} {
 		_, _ = db.Exec(stmt)

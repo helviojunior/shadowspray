@@ -14,6 +14,7 @@ const (
 	ModeCredential  Mode = "credential"   // credential stuffing (user:password pairs)
 	ModeUserEnum    Mode = "user-enum"    // valid-user enumeration
 	ModeTenantRecon Mode = "tenant-recon" // O365 tenant enumeration
+	ModeMFACheck    Mode = "mfa-check"    // O365 MFA/Conditional-Access gap matrix for one credential
 )
 
 // Profile selects the container flavour.
@@ -36,14 +37,22 @@ type Params struct {
 	Version    string // app version -> versioned image tag (e.g. "1.2.3")
 	UseTor     bool
 	Proxy      string // optional external proxy
+
+	// --- mfa-check only ---
+	User     string // full UPN of the credential to test (user@domain)
+	Password string // its password, passed to the container via O365_PASSWORD (never argv)
 }
 
 // Image repository and per-function image names: shadowspray/<function>:<version>,
 // so a built image is reused across runs of the same version.
 const (
-	ImageRepo       = "shadowspray"
-	FuncTrevorSpray = "trevorspray"
+	ImageRepo            = "shadowspray"
+	FuncTrevorSpray      = "trevorspray"
+	FuncO365MFAGapMatrix = "o365_mfa_gap_matrix"
 )
+
+// Funcs lists every per-function image the app builds/manages on a host.
+var Funcs = []string{FuncTrevorSpray, FuncO365MFAGapMatrix}
 
 // ImageName builds the versioned image reference for a function.
 func ImageName(fn, version string) string {
@@ -85,9 +94,22 @@ type Outcome struct {
 	Tenant   *Tenant
 	SrcIP    string
 	IsTorIP  bool
-	Locked   bool   // lockout detected -> the orchestrator should retry
-	AuditDB  []byte // per-instance SQLite audit trail, to merge into external_calls
-	Summary  string // short JSON-ish counts
+	Locked   bool       // lockout detected -> the orchestrator should retry
+	AuditDB  []byte     // per-instance SQLite audit trail, to merge into external_calls
+	Summary  string     // short JSON-ish counts
+	MFA      *MFAResult // O365 MFA gap-matrix verdict (ModeMFACheck only)
+}
+
+// MFAResult is the parsed verdict of an O365 MFA gap-matrix run against one
+// credential.
+type MFAResult struct {
+	CredentialValid bool     // preflight reached a valid signal (token / MFA / CA block)
+	FalsePositive   bool     // preflight proved the credential wrong (invalid password / unknown user)
+	BypassMFA       bool     // valid AND at least one channel accepted the password without MFA
+	TokenGaps       []string // resources that issued a token without MFA
+	LegacyAccepted  []string // legacy protocols that accepted the password (e.g. "SMTP AUTH")
+	PreflightCode   string   // AADSTS code of the preflight (e.g. AADSTS50034 / AADSTS50076)
+	Report          []byte   // the raw report.json for systematic parsing
 }
 
 // Sprayer is one spray/enum/recon engine plugin.

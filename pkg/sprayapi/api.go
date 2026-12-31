@@ -53,6 +53,9 @@ type API struct {
 	TestWebhook func(w *spraydb.Webhook) any
 	// UploadBranding saves a logo/favicon file and returns its served URL.
 	UploadBranding func(kind, filename string, content []byte) (string, error)
+	// CheckMFA queues an O365 MFA gap-matrix check for a credential (async; wired
+	// to the orchestrator/mfaManager by cmd/web).
+	CheckMFA func(credentialID int64)
 }
 
 // Branding setting keys.
@@ -74,25 +77,26 @@ func maskWebhook(w *spraydb.Webhook) {
 
 // req is the union of accepted request fields (per-action subset used).
 type req struct {
-	GUID         string   `json:"guid"`
-	ID           int64    `json:"id"`
-	Campaign     int64    `json:"campaign"`
-	Job          int64    `json:"job"`
-	After        int64    `json:"after"`
-	Running      bool     `json:"running"`
-	Limit        int      `json:"limit"`
-	Offset       int      `json:"offset"`
-	Search       string   `json:"search"`
-	Status       string   `json:"status"`
-	Statuses     []string `json:"statuses"`
-	HasPassword  bool     `json:"has_password"`  // tried_list/export: only rows with a password
-	OnlyValid    bool     `json:"only_valid"`    // tried_list/export: only users a credential was obtained for
-	HideFinished bool     `json:"hide_finished"` // job_list: exclude terminal jobs (default active view)
-	Format       string   `json:"format"`        // export format: "xlsx" (default) | "csv"
-	Instance     string   `json:"instance"`
-	Provider     string   `json:"provider"`
-	Key          string   `json:"key"`
-	Value        string   `json:"value"`
+	GUID          string   `json:"guid"`
+	ID            int64    `json:"id"`
+	Campaign      int64    `json:"campaign"`
+	Job           int64    `json:"job"`
+	After         int64    `json:"after"`
+	Running       bool     `json:"running"`
+	Limit         int      `json:"limit"`
+	Offset        int      `json:"offset"`
+	Search        string   `json:"search"`
+	Status        string   `json:"status"`
+	Statuses      []string `json:"statuses"`
+	HasPassword   bool     `json:"has_password"`   // tried_list/export: only rows with a password
+	OnlyValid     bool     `json:"only_valid"`     // tried_list/export: only users a credential was obtained for
+	FalsePositive bool     `json:"false_positive"` // cred_set_false_positive: new flag value
+	HideFinished  bool     `json:"hide_finished"`  // job_list: exclude terminal jobs (default active view)
+	Format        string   `json:"format"`         // export format: "xlsx" (default) | "csv"
+	Instance      string   `json:"instance"`
+	Provider      string   `json:"provider"`
+	Key           string   `json:"key"`
+	Value         string   `json:"value"`
 
 	// campaign create
 	Name        string   `json:"name"`
@@ -397,7 +401,34 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 
 	// --- results ---
 	case "cred_list":
-		return a.Store.ListCredentials(p.Campaign)
+		creds, err := a.Store.ListCredentials(p.Campaign)
+		if err != nil {
+			return nil, err
+		}
+		a.Store.FillMFAStatus(creds) // attach each credential's latest MFA-check status
+		return creds, nil
+	case "cred_check_mfa":
+		if p.ID == 0 {
+			return nil, badReq("id required")
+		}
+		if _, err := a.Store.GetCredential(p.ID); err != nil {
+			return nil, notFound("credential not found")
+		}
+		if a.CheckMFA == nil {
+			return nil, badReq("MFA check is not available")
+		}
+		a.CheckMFA(p.ID) // async; the UI polls cred_list for the status
+		return map[string]any{"ok": true, "queued": true}, nil
+	case "cred_set_false_positive":
+		if p.ID == 0 {
+			return nil, badReq("id required")
+		}
+		if err := a.Store.SetCredentialFalsePositive(p.ID, p.FalsePositive); err != nil {
+			return nil, err
+		}
+		// Keep the reconciled e-mail roster in step (flagged creds drop out).
+		_, _ = a.Store.ReconcileEmailStatus()
+		return map[string]any{"ok": true}, nil
 	case "tried_list":
 		return a.Store.ListTriedLogins(spraydb.TriedFilter{CampaignID: p.Campaign, Status: p.Status, Statuses: p.Statuses, Search: p.Search, HasPassword: p.HasPassword, OnlyValid: p.OnlyValid, Limit: p.Limit, Offset: p.Offset})
 	case "email_status_list":
@@ -935,6 +966,9 @@ func (a *API) exportValid(p *req) (any, error) {
 	}
 	rows := make([][]string, 0, len(creds))
 	for _, c := range creds {
+		if c.FalsePositive {
+			continue // reviewed and judged not a real hit
+		}
 		isTor := "No"
 		if c.IsTor {
 			isTor = "Yes"

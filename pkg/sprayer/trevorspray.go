@@ -149,18 +149,33 @@ func (t *TrevorSpray) Parse(p Params, collected map[string][]byte) (*Outcome, er
 	if p.Mode == ModeUserEnum {
 		parseUserEnum(p, collected, o)
 	} else {
-		validSet := map[string]bool{}
-		for _, line := range lines(collected[fileValid]) {
-			if c, ok := parseCombo(line); ok {
-				o.Valid = append(o.Valid, Credential{Domain: c.Domain, Username: c.Username, Password: c.Password})
-				validSet[comboKey(c.Username+"@"+c.Domain, c.Password)] = true
-			}
-		}
 		// Classify every attempt from the log (AADSTS code -> status). A tried
 		// combo with no classification defaults to "invalid email or password"
 		// (it was attempted and did not succeed). Non-existent/locked verdicts let
 		// ShouldSkipCombo drop those users from future sprays and enumerations.
+		// Computed first so it can veto valid_logins.txt entries the log refutes.
 		statusByCombo := parseSprayStatuses(collected[fileLog])
+		validSet := map[string]bool{}
+		for _, line := range lines(collected[fileValid]) {
+			c, ok := parseCombo(line)
+			if !ok {
+				continue
+			}
+			key := comboKey(c.Username+"@"+c.Domain, c.Password)
+			// The per-combo log verdict is authoritative: valid_logins.txt is a flat
+			// user:password list carrying no evidence, and TrevorSpray can write a
+			// combo there that its own attempt line shows failed (e.g. a flaky Tor
+			// exit returning a bogus 200, or an inconsistent engine write). If the
+			// log explicitly classifies this exact combo as a failed attempt
+			// (invalid / non-existent), it is a false positive — do not report it as
+			// a found credential. A combo the log confirms valid, or never mentions,
+			// is still trusted from valid_logins.txt.
+			if a, ok := statusByCombo[key]; ok && (a.Status == invalidStatus || a.Status == userNotExistsStatus) {
+				continue
+			}
+			o.Valid = append(o.Valid, Credential{Domain: c.Domain, Username: c.Username, Password: c.Password})
+			validSet[key] = true
+		}
 		// Promote log-classified valid credentials (e.g. AADSTS53003/53004 — the
 		// password is correct, only MFA/Conditional-Access interaction is required)
 		// that TrevorSpray did not write to valid_logins.txt, so they surface as
@@ -192,6 +207,7 @@ func (t *TrevorSpray) Parse(p Params, collected map[string][]byte) (*Outcome, er
 				o.Tried = append(o.Tried, Tried{Domain: a.Domain, Username: a.Username, Password: a.Password, Status: a.Status})
 			}
 		}
+		demoteMFAFalsePositives(o)
 	}
 
 	// Lockout detection from the log.
@@ -242,7 +258,83 @@ const (
 	// validStatus marks a combo TrevorSpray reported as a valid credential
 	// (e.g. AADSTS53003: "valid credential, but blocked by Conditional Access").
 	validStatus = "Valid credential"
+	// mfaUnconfirmedStatus marks a combo that came back valid (AADSTS50076, MFA
+	// required) but cannot be trusted as the account's password: an MFA-first
+	// tenant returns the same "valid" verdict for every password, so when a single
+	// user yields more than one valid password they are all demoted from found
+	// credentials to this unconfirmed attempt verdict (see the demotion in Parse).
+	// MUST equal spraydb.StatusMFAUnconfirmed so the UI/filters agree on the value.
+	mfaUnconfirmedStatus = "MFA (unconfirmed)"
 )
+
+// demoteMFAFalsePositives drops users that came back valid for more than one
+// distinct password and re-files their combos as unconfirmed attempts.
+//
+// An MFA-first Microsoft tenant challenges MFA before (or instead of) validating
+// the password, so Azure returns AADSTS50076 ("valid, MFA required") for EVERY
+// password of such an account. TrevorSpray records each as valid, which would
+// otherwise store several different "valid" passwords for one user. A real
+// account has exactly one password; more than one valid password for the same
+// user therefore means the responses are identical for right and wrong guesses
+// and none can be trusted as the credential. Such users are removed from
+// o.Valid (so the Credentials list stays truthful) and their combos are recorded
+// in o.Tried with mfaUnconfirmedStatus (so the attempt tracking still shows what
+// was tried). A user with a single valid password is a genuine hit, untouched.
+func demoteMFAFalsePositives(o *Outcome) {
+	userKey := func(domain, username string) string {
+		return strings.ToLower(username) + "@" + strings.ToLower(domain)
+	}
+	pwPerUser := map[string]map[string]struct{}{}
+	for _, c := range o.Valid {
+		uk := userKey(c.Domain, c.Username)
+		if pwPerUser[uk] == nil {
+			pwPerUser[uk] = map[string]struct{}{}
+		}
+		pwPerUser[uk][c.Password] = struct{}{}
+	}
+	demote := map[string]bool{}
+	for uk, pws := range pwPerUser {
+		if len(pws) > 1 {
+			demote[uk] = true
+		}
+	}
+	if len(demote) == 0 {
+		return
+	}
+
+	// Keep only the non-demoted credentials.
+	kept := make([]Credential, 0, len(o.Valid))
+	for _, c := range o.Valid {
+		if demote[userKey(c.Domain, c.Username)] {
+			continue
+		}
+		kept = append(kept, c)
+	}
+
+	// Re-flag the demoted combos already present in the attempt list (they carry a
+	// "Valid credential" verdict) and remember which combos the list holds.
+	triedKeys := map[string]bool{}
+	for i := range o.Tried {
+		uk := userKey(o.Tried[i].Domain, o.Tried[i].Username)
+		triedKeys[comboKey(uk, o.Tried[i].Password)] = true
+		if demote[uk] && o.Tried[i].Status == validStatus {
+			o.Tried[i].Status = mfaUnconfirmedStatus
+		}
+	}
+	// Add any demoted combo that was in valid_logins.txt but never made it into the
+	// attempt list, so every demoted password is still tracked as an attempt.
+	for _, c := range o.Valid {
+		uk := userKey(c.Domain, c.Username)
+		if !demote[uk] {
+			continue
+		}
+		if k := comboKey(uk, c.Password); !triedKeys[k] {
+			o.Tried = append(o.Tried, Tried{Domain: c.Domain, Username: c.Username, Password: c.Password, Status: mfaUnconfirmedStatus})
+			triedKeys[k] = true
+		}
+	}
+	o.Valid = kept
+}
 
 // parseUserEnum records every enumerated user as a "User exists"/"User does not
 // exist" attempt. The valid set is TrevorSpray's valid_usernames.txt (plus the
@@ -342,7 +434,13 @@ func parseSprayStatuses(log []byte) map[string]sprayAttempt {
 	if len(log) == 0 {
 		return out
 	}
-	for _, line := range strings.Split(string(log), "\n") {
+	for _, raw := range strings.Split(string(log), "\n") {
+		// Strip ANSI SGR colour codes first: TrevorSpray paints its log, and an
+		// end-of-line reset glued straight onto the password (e.g. "...:P@ss\x1b[0m")
+		// would otherwise be captured into the password by the \S+ group — producing
+		// a polluted combo that duplicates the clean one and, if promoted, a credential
+		// with a bogus password.
+		line := stripANSI(raw)
 		status := classifyStatus(line)
 		if status == "" {
 			continue
@@ -423,9 +521,12 @@ func lines(b []byte) []string {
 
 // parseTenant extracts a best-effort tenant summary from the recon log. The raw
 // log is always retained so nothing is lost if the format shifts.
-// ANSI SGR escape sequences the recon tool emits; stripped before parsing so
-// color codes never leak into the extracted values.
-var ansiRe = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+// ANSI SGR escape sequences the recon/spray tools emit; stripped before parsing
+// so colour codes never leak into the extracted values (a reset glued onto a
+// password would otherwise be captured into it). Both forms are matched: a real
+// ESC (0x1b) and the two-character caret notation "^[" that the log pipeline
+// stores in place of the ESC byte.
+var ansiRe = regexp.MustCompile(`(?:\x1b|\^\[)\[[0-9;]*m`)
 
 var (
 	spRe       = regexp.MustCompile(`(?i)https://[a-z0-9-]+\.sharepoint\.com`)

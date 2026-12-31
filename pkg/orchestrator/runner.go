@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -61,14 +62,30 @@ func (d *DockerRunner) clientFor(h *spraydb.DockerHost) (*client.Client, error) 
 	return c, nil
 }
 
-// EnsureImage builds the sprayer image on the host when it is missing.
+// EnsureImage builds the sprayer image on the host when it is missing. The build
+// context is selected from the function embedded in imageRef
+// (shadowspray/<function>:<version>), so the right image (TrevorSpray vs. the
+// O365 MFA gap-matrix) is built.
 func (d *DockerRunner) EnsureImage(ctx context.Context, host *spraydb.DockerHost, imageRef, version string) (bool, error) {
 	cli, err := d.clientFor(host)
 	if err != nil {
 		return false, err
 	}
-	fsys, root := depsfetch.TrevorSprayContext(version)
+	fsys, root := depsfetch.ContextForFunc(funcFromImageRef(imageRef), version)
 	return dockerx.EnsureImage(ctx, cli, fsys, root, imageRef)
+}
+
+// funcFromImageRef extracts the function segment from a "repo/<function>:<tag>"
+// image reference (e.g. "shadowspray/o365_mfa_gap_matrix:1.2.3" -> "o365_mfa_gap_matrix").
+func funcFromImageRef(imageRef string) string {
+	s := imageRef
+	if i := strings.LastIndexByte(s, '/'); i >= 0 {
+		s = s[i+1:]
+	}
+	if i := strings.IndexByte(s, ':'); i >= 0 {
+		s = s[:i]
+	}
+	return s
 }
 
 // Run builds/reuses the host client and executes the plan.

@@ -131,6 +131,47 @@ type Credential struct {
 	IsTor      bool   // whether that egress IP was a Tor exit
 	InstanceID string // Docker instance that produced the hit
 	Log        string // console lines mentioning this user (loot/MFA-bypass context)
+	// FalsePositive marks a credential the operator reviewed (or the O365 MFA
+	// gap-matrix check) judged not to be a real hit. Flagged credentials stay in
+	// the table (evidence/log preserved) but are excluded from the valid-
+	// credentials export, from the "user already owned" spray skip, and from
+	// email-status reconciliation.
+	FalsePositive bool
+	// BypassMFA marks a credential for which the O365 MFA gap-matrix check found
+	// at least one channel that accepted the password without completing MFA
+	// (a token issued without MFA, or a legacy protocol that accepted the login).
+	BypassMFA bool
+
+	// --- transient (not DB columns): latest MFA check for this credential, filled
+	// by FillMFAStatus for the Credentials screen. ---
+	MFACheckStatus     string    `json:",omitempty"` // "" | pending | running | completed | failed
+	MFACheckInstanceID string    `json:",omitempty"` // Docker instance whose console log holds the run
+	MFACheckedAt       time.Time `json:",omitempty"`
+}
+
+// MFACheckStatus values.
+const (
+	MFAPending   = "pending"
+	MFARunning   = "running"
+	MFACompleted = "completed"
+	MFAFailed    = "failed"
+)
+
+// MFACheck is one O365 MFA-gap-matrix run against a credential.
+type MFACheck struct {
+	ID              int64
+	CredentialID    int64
+	CampaignID      int64
+	Status          string
+	InstanceID      string
+	CredentialValid bool
+	FalsePositive   bool
+	BypassMFA       bool
+	Result          string // JSON verdict (token gaps, legacy accepted, preflight code)
+	Error           string
+	CreatedAt       time.Time
+	StartedAt       *time.Time
+	EndedAt         *time.Time
 }
 
 // TriedLogin is a login attempt (also stores user-enum verdicts).

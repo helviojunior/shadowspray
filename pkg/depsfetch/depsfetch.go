@@ -26,6 +26,9 @@ const repo = "helviojunior/shadowspray"
 // ContextRoot is the path of the TrevorSpray build context inside the returned FS.
 const ContextRoot = "docker/trevorspray"
 
+// MFAContextRoot is the path of the O365 MFA gap-matrix build context.
+const MFAContextRoot = "docker/o365_mfa_gap_matrix"
+
 var httpClient = &http.Client{Timeout: 60 * time.Second}
 
 var releaseRe = regexp.MustCompile(`^v?\d+\.\d+\.\d+`)
@@ -80,23 +83,49 @@ func candidates(version string) []candidate {
 // developer's edits take effect after `go build` without clearing the cache or
 // pushing to main.
 func TrevorSprayContext(version string) (fs.FS, string) {
+	return contextFor(version, dockerassets.TrevorSpray, dockerassets.TrevorSprayRoot, ContextRoot)
+}
+
+// MFAGapMatrixContext returns the build context for the O365 MFA gap-matrix
+// image, with the same dev/release/offline behaviour as TrevorSprayContext.
+func MFAGapMatrixContext(version string) (fs.FS, string) {
+	return contextFor(version, dockerassets.O365MFAGapMatrix, dockerassets.O365MFAGapMatrixRoot, MFAContextRoot)
+}
+
+// ContextForFunc selects the build context for a per-function image (see
+// sprayer.FuncTrevorSpray / sprayer.FuncO365MFAGapMatrix). Unknown functions
+// fall back to the TrevorSpray context.
+func ContextForFunc(fn, version string) (fs.FS, string) {
+	switch fn {
+	case "o365_mfa_gap_matrix":
+		return MFAGapMatrixContext(version)
+	default:
+		return TrevorSprayContext(version)
+	}
+}
+
+// contextFor implements the shared dev/release/offline context resolution for a
+// per-function build context: dev builds use the embedded copy (so local edits
+// take effect after `go build`); release builds try the cached/downloaded
+// GitHub archive first, then fall back to the embedded copy.
+func contextFor(version string, embFS fs.FS, embRoot, ctxRoot string) (fs.FS, string) {
 	if isDevVersion(version) {
-		return dockerassets.TrevorSpray, dockerassets.TrevorSprayRoot
+		return embFS, embRoot
 	}
 	if cache, err := cacheDir(); err == nil {
 		for _, c := range candidates(version) {
 			dir := filepath.Join(cache, c.ref)
-			if fileExists(filepath.Join(dir, ContextRoot, "Dockerfile")) {
-				return os.DirFS(dir), ContextRoot // cached
+			if fileExists(filepath.Join(dir, ctxRoot, "Dockerfile")) {
+				return os.DirFS(dir), ctxRoot // cached
 			}
 			if err := fetchAndExtract(c.url, dir); err == nil &&
-				fileExists(filepath.Join(dir, ContextRoot, "Dockerfile")) {
-				return os.DirFS(dir), ContextRoot
+				fileExists(filepath.Join(dir, ctxRoot, "Dockerfile")) {
+				return os.DirFS(dir), ctxRoot
 			}
 		}
 	}
 	// Offline / download failed: use the embedded copy.
-	return dockerassets.TrevorSpray, dockerassets.TrevorSprayRoot
+	return embFS, embRoot
 }
 
 // cacheDir is ~/.shadowspray/cache, created on demand. Always the HOME-based

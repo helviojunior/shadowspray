@@ -34,7 +34,7 @@ const (
 // locked, a valid credential) proves existence.
 func classifyExistence(status string) int {
 	switch status {
-	case StatusUserExist, StatusInvalid, StatusLocked, StatusValid:
+	case StatusUserExist, StatusInvalid, StatusLocked, StatusValid, StatusMFAUnconfirmed:
 		return exExists
 	case StatusUserNotExist:
 		return exNotExist
@@ -64,6 +64,7 @@ func (s *Store) ReconcileEmailStatus() (int, error) {
 		SELECT IFNULL(domain,''), IFNULL(username,''), IFNULL(password,''), IFNULL(ip,''),
 		       '` + StatusValid + `' AS status, '' AS method, campaign_id, created_at, 1 AS is_cred
 		FROM credentials
+		WHERE false_positive=0
 		UNION ALL
 		SELECT IFNULL(domain,''), IFNULL(username,''), IFNULL(password,''), IFNULL(ip,''),
 		       status, IFNULL(method,''), campaign_id, created_at, 0 AS is_cred

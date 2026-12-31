@@ -74,11 +74,18 @@ func (s *Store) GlobalTail(afterID int64, runningOnly bool, campaignID int64, li
 			WHERE id>? AND campaign_id=? ORDER BY id ASC LIMIT ?`, afterID, campaignID, limit)
 	}
 	if runningOnly {
+		// Live console: output of jobs currently running PLUS MFA gap-matrix checks
+		// currently running. MFA checks stream under job id 0 (they run outside the
+		// job queue), so they are matched by their instance id instead of a job join.
 		return s.queryJobLogs(`SELECT l.id, l.job_id, l.campaign_id, l.instance_id,
 			l.created_at, l.stream, l.chunk FROM job_logs l
-			JOIN jobs j ON j.id = l.job_id
-			WHERE l.id>? AND j.status=? ORDER BY l.id ASC LIMIT ?`,
-			afterID, JobRunning, limit)
+			WHERE l.id>? AND (
+				l.job_id IN (SELECT id FROM jobs WHERE status=?)
+				OR l.instance_id IN (
+					SELECT instance_id FROM mfa_checks
+					WHERE status=? AND instance_id IS NOT NULL AND instance_id<>'')
+			) ORDER BY l.id ASC LIMIT ?`,
+			afterID, JobRunning, MFARunning, limit)
 	}
 	return s.queryJobLogs(`SELECT `+jobLogCols+` FROM job_logs
 		WHERE id>? ORDER BY id ASC LIMIT ?`, afterID, limit)
@@ -131,12 +138,25 @@ type InstanceInfo struct {
 // RunningInstancesInfo is RunningInstances enriched with each instance's
 // campaign mode (spray / user-enum / credential / tenant-recon) and name.
 func (s *Store) RunningInstancesInfo() ([]InstanceInfo, error) {
-	rows, err := s.db.Query(`SELECT l.instance_id, MAX(l.id) AS last, c.mode, j.campaign_id, c.name
-		FROM job_logs l
-		JOIN jobs j ON j.id = l.job_id
-		JOIN campaigns c ON c.id = j.campaign_id
-		WHERE j.status=? AND l.instance_id IS NOT NULL AND l.instance_id<>''
-		GROUP BY l.instance_id ORDER BY last DESC`, JobRunning)
+	// Two live sources: queue jobs (joined to their campaign for the mode/name) and
+	// MFA gap-matrix checks (job id 0, keyed by instance id, labelled "mfa-check").
+	rows, err := s.db.Query(`SELECT instance, last, mode, campaign, name FROM (
+			SELECT l.instance_id AS instance, MAX(l.id) AS last, c.mode AS mode,
+				j.campaign_id AS campaign, c.name AS name
+			FROM job_logs l
+			JOIN jobs j ON j.id = l.job_id
+			JOIN campaigns c ON c.id = j.campaign_id
+			WHERE j.status=? AND l.instance_id IS NOT NULL AND l.instance_id<>''
+			GROUP BY l.instance_id
+			UNION ALL
+			SELECT l.instance_id AS instance, MAX(l.id) AS last, 'mfa-check' AS mode,
+				m.campaign_id AS campaign, c.name AS name
+			FROM job_logs l
+			JOIN mfa_checks m ON m.instance_id = l.instance_id
+			LEFT JOIN campaigns c ON c.id = m.campaign_id
+			WHERE m.status=? AND l.instance_id IS NOT NULL AND l.instance_id<>''
+			GROUP BY l.instance_id
+		) ORDER BY last DESC`, JobRunning, MFARunning)
 	if err != nil {
 		return nil, err
 	}

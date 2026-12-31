@@ -17,5 +17,6 @@
   "statusLocked": "Account appears to be locked",
   "statusTried": "Tried",
   "onlyValid": "Credential obtained",
-  "statusValid": "Valid credential"
+  "statusValid": "Valid credential",
+  "statusMfaUnconfirmed": "MFA (unconfirmed)"
 }

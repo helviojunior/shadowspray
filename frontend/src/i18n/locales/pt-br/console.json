@@ -18,5 +18,6 @@
   "mode_spray": "Password Spray",
   "mode_credential": "Credential stuffing",
   "mode_user-enum": "Enumeração de usuários",
-  "mode_tenant-recon": "Recon de Tenant O365"
+  "mode_tenant-recon": "Recon de Tenant O365",
+  "mode_mfa-check": "Verificação de MFA"
 }

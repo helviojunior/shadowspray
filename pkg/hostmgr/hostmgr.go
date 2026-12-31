@@ -16,9 +16,20 @@ import (
 	"github.com/helviojunior/shadowspray/pkg/sprayer"
 )
 
-// currentImage is the versioned sprayer image this build targets.
+// currentImage is the primary versioned sprayer image (TrevorSpray).
 func currentImage() string {
 	return sprayer.ImageName(sprayer.FuncTrevorSpray, version.Version)
+}
+
+// currentImages lists every per-function image this app builds/manages on a
+// host (TrevorSpray + the O365 MFA gap-matrix), paired with the build-context
+// function so each is built from the right context.
+func currentImages() []struct{ Func, Image string } {
+	out := make([]struct{ Func, Image string }, 0, len(sprayer.Funcs))
+	for _, fn := range sprayer.Funcs {
+		out = append(out, struct{ Func, Image string }{fn, sprayer.ImageName(fn, version.Version)})
+	}
+	return out
 }
 
 // Check pings a host and records its health. When ensureImage is true and the
@@ -37,13 +48,21 @@ func Check(ctx context.Context, store *spraydb.Store, host *spraydb.DockerHost, 
 		return err
 	}
 
-	ready, _ := dockerx.ImageExists(ctx, cli, currentImage())
-	if !ready && ensureImage {
-		bctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
-		fsys, root := depsfetch.TrevorSprayContext(version.Version)
-		built, berr := dockerx.EnsureImage(bctx, cli, fsys, root, currentImage())
-		cancel()
-		ready = berr == nil && (built || ready)
+	// Ready when every per-function image is present; build the missing ones when
+	// ensureImage is set.
+	ready := true
+	for _, im := range currentImages() {
+		present, _ := dockerx.ImageExists(ctx, cli, im.Image)
+		if !present && ensureImage {
+			bctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+			fsys, root := depsfetch.ContextForFunc(im.Func, version.Version)
+			built, berr := dockerx.EnsureImage(bctx, cli, fsys, root, im.Image)
+			cancel()
+			present = berr == nil && (built || present)
+		}
+		if !present {
+			ready = false
+		}
 	}
 
 	return store.UpdateDockerHostHealth(host.ID, spraydb.HostHealthy, ver, ready)
@@ -104,45 +123,57 @@ func Build(ctx context.Context, store *spraydb.Store, host *spraydb.DockerHost, 
 	}
 	defer cli.Close()
 
-	img := currentImage()
-	res := &BuildResult{Image: img}
+	res := &BuildResult{Image: currentImage()}
 
-	bctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
-	defer cancel()
-	fsys, root := depsfetch.TrevorSprayContext(version.Version)
-	tarball, err := dockerx.TarFromFS(fsys, root)
-	if err != nil {
-		return res, fmt.Errorf("build step: prepare context: %w", err)
-	}
+	// Build every per-function image from its own context, then smoke-test each.
+	keep := map[string]bool{}
+	for _, cur := range currentImages() {
+		keep[cur.Image] = true
 
-	// Step 1 — build the image. On failure the build output is kept on res for
-	// troubleshooting (see res.Debug()).
-	buildLog, err := dockerx.BuildImage(bctx, cli, tarball, img)
-	res.BuildLog = buildLog
-	if err != nil {
-		return res, fmt.Errorf("build step: %w", err)
-	}
+		bctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+		fsys, root := depsfetch.ContextForFunc(cur.Func, version.Version)
+		tarball, terr := dockerx.TarFromFS(fsys, root)
+		if terr != nil {
+			cancel()
+			return res, fmt.Errorf("build step (%s): prepare context: %w", cur.Func, terr)
+		}
 
-	// Step 2 — smoke test: actually start a container from the freshly built
-	// image and run a trivial Python command, to validate the host can launch
-	// containers (not just build them). Failure carries the container output.
-	sctx, scancel := context.WithTimeout(ctx, 2*time.Minute)
-	smoke, serr := dockerx.SmokeTest(sctx, cli, img, fmt.Sprintf("shadowspray-smoke-%d", time.Now().UnixNano()))
-	scancel()
-	res.Smoke = smoke
-	if serr != nil {
-		return res, fmt.Errorf("smoke-test step: %w", serr)
+		// Step 1 — build the image. On failure the build output is kept on res for
+		// troubleshooting (see res.Debug()).
+		buildLog, berr := dockerx.BuildImage(bctx, cli, tarball, cur.Image)
+		cancel()
+		if res.BuildLog != "" {
+			res.BuildLog += "\n"
+		}
+		res.BuildLog += "=== " + cur.Image + " ===\n" + buildLog
+		if berr != nil {
+			return res, fmt.Errorf("build step (%s): %w", cur.Func, berr)
+		}
+
+		// Step 2 — smoke test: actually start a container from the freshly built
+		// image and run a trivial Python command, to validate the host can launch
+		// containers (not just build them). Failure carries the container output.
+		sctx, scancel := context.WithTimeout(ctx, 2*time.Minute)
+		smoke, serr := dockerx.SmokeTest(sctx, cli, cur.Image, fmt.Sprintf("shadowspray-smoke-%d", time.Now().UnixNano()))
+		scancel()
+		if res.Smoke != "" {
+			res.Smoke += "\n"
+		}
+		res.Smoke += "=== " + cur.Image + " ===\n" + smoke
+		if serr != nil {
+			return res, fmt.Errorf("smoke-test step (%s): %w", cur.Func, serr)
+		}
 	}
 
 	if ver, e := dockerx.Health(ctx, cli); e == nil {
 		res.DockerVer = ver
 	}
 
-	// Find other shadowspray/* images (old versions).
+	// Find other shadowspray/* images (old versions / functions no longer built).
 	imgs, _ := dockerx.ListImages(ctx, cli, sprayer.ImageRepo)
 	for _, im := range imgs {
-		if imageHasTag(im, img) {
-			continue // keep the one we just built
+		if imageHasAnyTag(im, keep) {
+			continue // keep every image we just built
 		}
 		if removeOld {
 			for _, tag := range im.Tags {
@@ -202,6 +233,17 @@ func RemoveImage(ctx context.Context, host *spraydb.DockerHost, ref string) erro
 func imageHasTag(im dockerx.ImageInfo, tag string) bool {
 	for _, t := range im.Tags {
 		if strings.EqualFold(t, tag) {
+			return true
+		}
+	}
+	return false
+}
+
+// imageHasAnyTag reports whether any of the image's tags is in keep (the set of
+// image refs we just built and want to preserve).
+func imageHasAnyTag(im dockerx.ImageInfo, keep map[string]bool) bool {
+	for _, t := range im.Tags {
+		if keep[t] {
 			return true
 		}
 	}

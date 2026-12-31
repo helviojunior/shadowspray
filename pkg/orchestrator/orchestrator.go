@@ -64,6 +64,11 @@ type Orchestrator struct {
 
 	mu       sync.Mutex
 	poolSems map[int64]*poolGate // shared per-pool concurrency gates
+
+	// MFATrigger, when set, is called with a newly stored credential's id so an
+	// automatic O365 MFA gap-matrix check runs after TrevorSpray registers a new
+	// credential. Wired to the mfaManager in cmd/web.go; nil disables auto-checks.
+	MFATrigger func(credentialID int64)
 }
 
 // poolGate is the concurrency semaphore shared by every campaign running on one
@@ -502,6 +507,12 @@ func (o *Orchestrator) process(ctx context.Context, camp *spraydb.Campaign, pool
 				o.sys(job, camp.ID, instanceID, fmt.Sprintf("[job %d] %d confirmed credential(s) reported and removed from the retry set\n", job.ID, removed))
 			}
 		}
+		// Record the attempts that produced a real verdict before the block is
+		// requeued, exactly as the confirmed credentials above are. The "locked"
+		// rows are skipped by persistTried (those accounts were not genuinely tested
+		// and the combos will be retried). Without this, every attempt made in a run
+		// that ended in a lockout is lost and the attempt tracking under-reports reality.
+		o.persistTried(camp, out, "")
 		o.retryOrFail(job, camp, instanceID, "lockout detected")
 		return
 	}
@@ -523,24 +534,7 @@ func (o *Orchestrator) persist(camp *spraydb.Campaign, out *sprayer.Outcome, con
 		enumMethod = sprayer.NormalizeEnumMethod(camp.Method)
 	}
 	o.persistValid(camp, out, consoleLog, instanceID)
-	for _, tr := range out.Tried {
-		ip := tr.IP
-		if ip == "" {
-			ip = out.SrcIP // fall back to the job's egress IP (e.g. user-enum)
-		}
-		_ = o.store.InsertTriedLogin(&spraydb.TriedLogin{CampaignID: camp.ID, Domain: tr.Domain, Username: tr.Username, Password: tr.Password, IP: ip, Status: tr.Status, Method: enumMethod})
-	}
-	for _, u := range out.Existent {
-		dom := camp.Domain
-		if dom == spraydb.AllDomains {
-			dom = "" // the "*" sentinel is never a real domain
-		}
-		user := u
-		if at := strings.LastIndexByte(u, '@'); at > 0 {
-			user, dom = u[:at], strings.ToLower(u[at+1:])
-		}
-		_ = o.store.InsertTriedLogin(&spraydb.TriedLogin{CampaignID: camp.ID, Domain: dom, Username: user, IP: out.SrcIP, Status: "User exists", Method: enumMethod})
-	}
+	o.persistTried(camp, out, enumMethod)
 	if out.Tenant != nil {
 		_ = o.store.UpsertTenantInfo(&spraydb.TenantInfo{
 			CampaignID: camp.ID, Domain: out.Tenant.Domain, TenantName: out.Tenant.TenantName,
@@ -561,6 +555,39 @@ func (o *Orchestrator) persist(camp *spraydb.Campaign, out *sprayer.Outcome, con
 	}
 }
 
+// persistTried stores a job's attempt/enum verdicts. Split out of persist so the
+// lockout-retry path can record the attempts that produced a real verdict before
+// the block is requeued (otherwise every attempt made in a run that ended in a
+// lockout is lost, and the attempt tracking never reflects what was actually
+// tried). Rows whose verdict is "locked" are never recorded, on any path: the
+// account was locked rather than genuinely tested, and the combo stays eligible
+// for a later retry — only the non-locked verdicts are real results.
+func (o *Orchestrator) persistTried(camp *spraydb.Campaign, out *sprayer.Outcome, enumMethod string) {
+	for _, tr := range out.Tried {
+		if tr.Status == spraydb.StatusLocked {
+			// A locked account was never genuinely tested, so its combo is not a real
+			// attempt: it is skipped (and the combo stays eligible for a later retry).
+			continue
+		}
+		ip := tr.IP
+		if ip == "" {
+			ip = out.SrcIP // fall back to the job's egress IP (e.g. user-enum)
+		}
+		_ = o.store.InsertTriedLogin(&spraydb.TriedLogin{CampaignID: camp.ID, Domain: tr.Domain, Username: tr.Username, Password: tr.Password, IP: ip, Status: tr.Status, Method: enumMethod})
+	}
+	for _, u := range out.Existent {
+		dom := camp.Domain
+		if dom == spraydb.AllDomains {
+			dom = "" // the "*" sentinel is never a real domain
+		}
+		user := u
+		if at := strings.LastIndexByte(u, '@'); at > 0 {
+			user, dom = u[:at], strings.ToLower(u[at+1:])
+		}
+		_ = o.store.InsertTriedLogin(&spraydb.TriedLogin{CampaignID: camp.ID, Domain: dom, Username: user, IP: out.SrcIP, Status: "User exists", Method: enumMethod})
+	}
+}
+
 // persistValid stores (and notifies on) the valid credentials from an outcome.
 // Split out of persist so the lockout-retry path can report a hit found mid-block
 // before the block is requeued.
@@ -572,12 +599,18 @@ func (o *Orchestrator) persistValid(camp *spraydb.Campaign, out *sprayer.Outcome
 		}
 		c.IP = ip
 		userLog := linesForUser(consoleLog, c.Username, c.Domain)
-		_ = o.store.InsertCredential(&spraydb.Credential{
+		credID, inserted, err := o.store.InsertCredentialReturning(&spraydb.Credential{
 			CampaignID: camp.ID, Domain: c.Domain, Username: c.Username, Password: c.Password,
 			IP: ip, IsTor: out.IsTorIP, InstanceID: instanceID, Log: userLog,
 		})
 		if o.notifier != nil {
 			o.notifier.CredentialFound(c, camp)
+		}
+		// Automatic MFA gap-matrix check for each genuinely new credential (not a
+		// dedup of one already stored). Never for the MFA-check mode itself (it
+		// produces no credentials), so there is no recursion.
+		if err == nil && inserted && credID != 0 && o.MFATrigger != nil {
+			o.MFATrigger(credID)
 		}
 	}
 }
