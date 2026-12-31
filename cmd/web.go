@@ -196,6 +196,21 @@ func runWeb(cmd *cobra.Command, args []string) error {
 	} else if paused > 0 {
 		log.Info("paused campaigns left running by a previous process", "count", paused)
 	}
+	// Orphan jobs: queued work whose campaign was removed (hard- or soft-deleted)
+	// will never run — cancel it so it does not sit in the queue forever.
+	if orphans, rerr := sdb.CancelOrphanJobs(); rerr != nil {
+		log.Warn("startup orphan-job cleanup failed", "err", rerr)
+	} else if orphans > 0 {
+		log.Info("cancelled orphan jobs whose campaign was removed", "count", orphans)
+	}
+	// Interrupted MFA gap-matrix checks: their containers are gone and the check
+	// subsystem is not resumable, so mark them failed (re-runnable from the UI)
+	// rather than leaving the credential stuck "checking…".
+	if mfaFailed, rerr := sdb.RecoverMFAChecksOnStartup(); rerr != nil {
+		log.Warn("startup MFA-check recovery failed", "err", rerr)
+	} else if mfaFailed > 0 {
+		log.Info("failed interrupted MFA checks left by a previous process", "count", mfaFailed)
+	}
 
 	dispatcher := &sprayapi.API{
 		Store:          sdb,

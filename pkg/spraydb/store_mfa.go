@@ -107,6 +107,24 @@ func scanMFACheck(row rowScanner) (*MFACheck, error) {
 	return &m, nil
 }
 
+// RecoverMFAChecksOnStartup cleans up MFA gap-matrix checks left pending or
+// running by a crashed/restarted process: their containers are gone and the check
+// subsystem is NOT a resumable queue, so (mirroring how campaigns are paused, not
+// auto-resumed, after a restart) they are marked failed rather than continued. The
+// operator re-runs them from the "Check MFA" button. This also unsticks the
+// credential's "checking…" state and drops the dead check from the live console
+// (which keys off a running mfa_checks row). Returns how many checks were failed.
+func (s *Store) RecoverMFAChecksOnStartup() (int64, error) {
+	res, err := s.db.Exec(`UPDATE mfa_checks
+		SET status=?, error=?, ended_at=?
+		WHERE status IN (?,?)`,
+		MFAFailed, "interrupted by restart", time.Now().Unix(), MFAPending, MFARunning)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // FillMFAStatus attaches each credential's latest MFA-check status/instance to
 // the transient fields read by the Credentials screen. Best-effort: a lookup
 // error leaves that credential's fields empty.

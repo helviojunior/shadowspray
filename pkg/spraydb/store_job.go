@@ -264,6 +264,23 @@ func (s *Store) RecoverJobsOnStartup() (requeued, cleared int64, err error) {
 	return requeued, cleared, nil
 }
 
+// CancelOrphanJobs cancels non-terminal (pending/running) jobs whose campaign no
+// longer exists or was deleted (hard-deleted row, or soft-deleted via deleted_at):
+// nothing will ever run them, so they would sit in the queue forever. They are
+// marked cancelled (terminal) rather than removed, keeping the audit trail.
+// Returns how many jobs were cancelled.
+func (s *Store) CancelOrphanJobs() (int64, error) {
+	res, err := s.db.Exec(`UPDATE jobs
+		SET status=?, instance_id=NULL, error=?, ended_at=?
+		WHERE status IN (?,?)
+		AND campaign_id NOT IN (SELECT id FROM campaigns WHERE deleted_at IS NULL)`,
+		JobCancelled, "campaign removed", time.Now().Unix(), JobPending, JobRunning)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // ReconcileOrphans returns running jobs whose heartbeat is older than the
 // cutoff (crash/reboot). The orchestrator decides retry vs. give up.
 func (s *Store) ReconcileOrphans(cutoff time.Time) ([]*Job, error) {
