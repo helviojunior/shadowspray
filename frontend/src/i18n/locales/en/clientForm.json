@@ -3,5 +3,7 @@
   "editTitle": "Edit client",
   "subtitle": "Name and one or more domains",
   "errNoDomain": "add at least one domain",
-  "createClient": "Create client"
+  "createClient": "Create client",
+  "legacyAuthoritative": "Legacy protocols are authoritative for credential validity",
+  "legacyAuthoritativeHint": "For tenants whose OAuth signal is unreliable (e.g. AADSTS50076 returned even for wrong passwords): the MFA check trusts the legacy protocols (EWS, Autodiscover, ActiveSync, SMTP, IMAP, POP) over OAuth when deciding if a credential is valid — a legacy login accepted means valid, and an SMTP 5.7.3 rejection means invalid. Applied only when no token was issued during the test."
 }

@@ -75,6 +75,12 @@ func (O365MFAGapMatrix) Plan(p Params) (*Plan, error) {
 			"--report", mfaResultDir + "/" + fileMFAReport,
 		},
 	}
+	// Per-client policy: trust the legacy protocols over the (unreliable) OAuth
+	// signal for this tenant when deciding credential validity. The script applies
+	// it only when no token was issued (see compute_verdict in o365_mfa_gap_matrix.py).
+	if p.MFALegacyAuthoritative {
+		pl.Cmd = append(pl.Cmd, "--legacy-authoritative")
+	}
 	return pl, nil
 }
 

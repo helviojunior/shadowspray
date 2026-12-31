@@ -35,6 +35,16 @@ func (o *Orchestrator) CheckCredentialMFA(ctx context.Context, credID, checkID i
 	if campaignID != 0 {
 		camp, _ = o.store.GetCampaign(campaignID)
 	}
+	// Per-client verdict policy: the credential's client (via its campaign) may
+	// mark its O365 tenant's OAuth signal as unreliable, so the check trusts the
+	// legacy protocols over OAuth for validity. With no campaign/client, the default
+	// policy applies.
+	var legacyAuthoritative bool
+	if camp != nil && camp.ClientID != 0 {
+		if cl, cerr := o.store.GetClient(camp.ClientID); cerr == nil && cl != nil {
+			legacyAuthoritative = cl.MFALegacyAuthoritative
+		}
+	}
 	pool := o.resolvePoolMaybe(camp)
 	hosts, _ := o.selectHosts(pool)
 	if len(hosts) == 0 {
@@ -58,14 +68,15 @@ func (o *Orchestrator) CheckCredentialMFA(ctx context.Context, credID, checkID i
 	}
 	useTor := pool.UseTor && (camp == nil || camp.Profile == spraydb.ProfileFull)
 	params := sprayer.Params{
-		Mode:       sprayer.ModeMFACheck,
-		Domain:     cred.Domain,
-		User:       user,
-		Password:   cred.Password,
-		InstanceID: instanceID,
-		Version:    o.cfg.Version,
-		UseTor:     useTor,
-		Proxy:      pool.Proxy,
+		Mode:                   sprayer.ModeMFACheck,
+		Domain:                 cred.Domain,
+		User:                   user,
+		Password:               cred.Password,
+		InstanceID:             instanceID,
+		Version:                o.cfg.Version,
+		UseTor:                 useTor,
+		Proxy:                  pool.Proxy,
+		MFALegacyAuthoritative: legacyAuthoritative,
 	}
 	sp := sprayer.Get(sprayer.FuncO365MFAGapMatrix)
 	if sp == nil {

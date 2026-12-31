@@ -7,6 +7,7 @@ import { PageHeader } from "components/common";
 import { Button } from "components/ui/button";
 import { Input } from "components/ui/input";
 import { Label } from "components/ui/label";
+import { Switch } from "components/ui/switch";
 
 export default function ClientForm() {
   const call = useCall();
@@ -17,12 +18,13 @@ export default function ClientForm() {
   const [name, setName] = useState("");
   const [domains, setDomains] = useState([]);
   const [dom, setDom] = useState("");
+  const [legacyAuth, setLegacyAuth] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
   useEffect(() => {
     if (!editing) return;
-    call("client_get", { guid }).then((c) => { setName(c.Name); setDomains(c.Domains || []); }).catch((e) => setErr(e.message));
+    call("client_get", { guid }).then((c) => { setName(c.Name); setDomains(c.Domains || []); setLegacyAuth(!!c.MFALegacyAuthoritative); }).catch((e) => setErr(e.message));
   }, [editing, guid, call]);
 
   const addDomain = () => {
@@ -36,7 +38,7 @@ export default function ClientForm() {
     if (domains.length === 0) { setErr(t("clientForm.errNoDomain")); return; }
     setBusy(true); setErr("");
     try {
-      await call(editing ? "client_update" : "client_create", { guid, name, domains });
+      await call(editing ? "client_update" : "client_create", { guid, name, domains, mfa_legacy_authoritative: legacyAuth });
       navigate("/clients");
     } catch (e2) { setErr(e2.message || t("common.failed")); }
     finally { setBusy(false); }
@@ -61,6 +63,10 @@ export default function ClientForm() {
             <Input value={dom} onChange={(e) => setDom(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addDomain())} placeholder="empresa.com" />
             <Button type="button" variant="outline" onClick={addDomain}><Plus className="h-4 w-4" /> {t("common.add")}</Button>
           </div>
+        </div>
+        <div className="space-y-1.5 max-w-xl">
+          <label className="flex items-center gap-2 text-sm"><Switch checked={legacyAuth} onChange={setLegacyAuth} /> {t("clientForm.legacyAuthoritative")}</label>
+          <p className="text-xs text-muted-foreground">{t("clientForm.legacyAuthoritativeHint")}</p>
         </div>
         <div className="flex gap-2">
           <Button type="submit" loading={busy}>{editing ? t("common.save") : t("clientForm.createClient")}</Button>

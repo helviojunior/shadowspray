@@ -46,6 +46,30 @@ func TestO365MFAPlan_PasswordNotInArgv(t *testing.T) {
 	}
 }
 
+func TestO365MFAPlan_LegacyAuthoritativeFlag(t *testing.T) {
+	base := Params{Mode: ModeMFACheck, Domain: "eneva.com.br", User: "a@eneva.com.br", Password: "x", Version: "1.0.0"}
+
+	// Off by default: the flag must not be present.
+	pl, err := (O365MFAGapMatrix{}).Plan(base)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if strings.Contains(strings.Join(pl.Cmd, " "), "--legacy-authoritative") {
+		t.Errorf("flag present when policy off: %v", pl.Cmd)
+	}
+
+	// On: the flag must be appended.
+	on := base
+	on.MFALegacyAuthoritative = true
+	pl, err = (O365MFAGapMatrix{}).Plan(on)
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if !strings.Contains(strings.Join(pl.Cmd, " "), "--legacy-authoritative") {
+		t.Errorf("flag missing when policy on: %v", pl.Cmd)
+	}
+}
+
 func TestO365MFAPlan_MissingUserOrPassword(t *testing.T) {
 	if _, err := (O365MFAGapMatrix{}).Plan(Params{Mode: ModeMFACheck, Password: "x"}); err == nil {
 		t.Error("expected error for missing user")

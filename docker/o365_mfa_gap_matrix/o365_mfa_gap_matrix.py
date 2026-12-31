@@ -1361,7 +1361,8 @@ def cmd_check_all(args):
         print("    Total de requisicoes de senha enviadas: {}".format(ctx["requests"]))
         if args.report:
             write_report(args.report, {"tenant": tenant, "user": user, "mode": "check-all",
-                                       "azmap": az, "aborted": "preflight", "results": ctx["results"]})
+                                       "azmap": az, "aborted": "preflight", "results": ctx["results"],
+                                       "legacy_authoritative": args.legacy_authoritative})
         return 2
 
     if payload:
@@ -1459,7 +1460,8 @@ def cmd_check_all(args):
                                    "azmap": az, "sharepoint_host": sp_host,
                                    "requests": ctx["requests"], "aborted": ctx["abort"],
                                    "results": ctx["results"], "legacy": legacy_results,
-                                   "devicecode": dc_result, "probes": probe_results})
+                                   "devicecode": dc_result, "probes": probe_results,
+                                   "legacy_authoritative": args.legacy_authoritative})
     return 0
 
 
@@ -1620,6 +1622,9 @@ def compute_verdict(data):
     codes = [r.get("code") for r in results if r.get("code") and r.get("code") != "-"]
 
     has_valid_signal = any(s in ("TOKEN", "MFA", "BLOCKED") for s in statuses)
+    # An issued token is unforgeable proof of a valid password AND a real MFA bypass;
+    # it overrides every other signal (including the per-client legacy policy).
+    has_token = any(s == "TOKEN" for s in statuses)
     # Rule: if this verification concludes the credential is INVALID (a wrong
     # password / unknown-user signal, whether in the preflight or any later
     # attempt), the record is automatically a false positive. A BAD status from an
@@ -1627,20 +1632,37 @@ def compute_verdict(data):
     # a run with no conclusive signal at all stays inconclusive (neither valid nor
     # false positive) rather than being wrongly flagged.
     invalid_oauth = any(r.get("code") in INVALID_CREDENTIAL_CODES for r in results)
-    # Exchange Online SMTP AUTH rejecting the login with enhanced status code 5.7.3
-    # ("Authentication unsuccessful") means the username/password was refused — an
-    # invalid credential. (5.7.139 would instead mean SMTP AUTH is disabled, which
-    # does NOT prove the password wrong, so only 5.7.3 counts.) This is only trusted
-    # when OAuth gave no valid signal: a token issued / MFA required already proves
-    # the password correct, so OAuth wins over an ambiguous legacy rejection.
-    smtp_invalid = any(
+    # A legacy protocol (EWS/Autodiscover/ActiveSync/SMTP/IMAP/POP) that ACCEPTED the
+    # login (status OK) is positive proof the password is valid (and is itself a
+    # legacy MFA bypass).
+    legacy_valid = any(l.get("status") == "OK" for l in legacy)
+    # The one legacy signal that unambiguously proves the credential WRONG: Exchange
+    # Online SMTP AUTH rejecting the login with enhanced status code 5.7.3
+    # ("Authentication unsuccessful") means the username/password was refused. Other
+    # legacy denials (SMTP 5.7.139, IMAP/POP "basic authentication is disabled",
+    # EWS/EAS HTTP 401) mean the protocol is disabled, NOT that the password is
+    # wrong, so they are inconclusive. In the default policy this is only trusted
+    # when OAuth gave no valid signal (OAuth wins over an ambiguous legacy rejection).
+    legacy_invalid = any(
         str(l.get("protocol", "")).upper().startswith("SMTP")
         and l.get("status") == "DENIED"
         and "5.7.3" in str(l.get("detail", ""))
         for l in legacy
     )
-    false_positive = invalid_oauth or (smtp_invalid and not has_valid_signal)
-    credential_valid = has_valid_signal and not false_positive
+    # Per-client policy (--legacy-authoritative): some tenants return a misleading
+    # OAuth signal (e.g. AADSTS50076 even for a wrong password), while their legacy
+    # protocols report credential validity correctly. For such a client, trust the
+    # legacy outcome over OAuth to decide validity — but ONLY when no token was
+    # issued, since an issued token is unforgeable proof and always wins. When the
+    # legacy protocols are inconclusive (all disabled, or none ran) fall back to the
+    # default OAuth-wins logic.
+    legacy_authoritative = bool(data.get("legacy_authoritative"))
+    if legacy_authoritative and not has_token and (legacy_valid or legacy_invalid):
+        false_positive = legacy_invalid and not legacy_valid
+        credential_valid = legacy_valid
+    else:
+        false_positive = invalid_oauth or (legacy_invalid and not has_valid_signal)
+        credential_valid = has_valid_signal and not false_positive
 
     token_gaps = [
         {"resource": r.get("resource"), "client": r.get("client"), "target": r.get("target")}
@@ -1758,6 +1780,9 @@ def main():
     p_all.add_argument("--skip-legacy", action="store_true", help="nao testar protocolos legados")
     p_all.add_argument("--devicecode", action="store_true", help="inclui um fluxo device code")
     p_all.add_argument("--dry-run", action="store_true", help="mostra o plano sem enviar requisicoes")
+    p_all.add_argument("--legacy-authoritative", action="store_true",
+                       help="confia nos protocolos legados (nao no OAuth) para decidir se a "
+                            "credencial e valida; so quando nenhum token foi emitido")
     p_all.set_defaults(func=cmd_check_all)
 
     args = parser.parse_args(argv)

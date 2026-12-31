@@ -133,8 +133,9 @@ type req struct {
 	CredsWordlists []string `json:"creds_wordlists"`
 
 	// clients / recon
-	Domains    []string `json:"domains"`
-	ClientGUID string   `json:"client_guid"`
+	Domains                []string `json:"domains"`
+	ClientGUID             string   `json:"client_guid"`
+	MFALegacyAuthoritative bool     `json:"mfa_legacy_authoritative"`
 
 	// host create
 	HostName  string `json:"host_name"`
@@ -247,7 +248,7 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		if p.Name == "" {
 			return nil, badReq("nome é obrigatório")
 		}
-		c := &spraydb.Client{Name: p.Name, Domains: cleanDomains(p.Domains)}
+		c := &spraydb.Client{Name: p.Name, Domains: cleanDomains(p.Domains), MFALegacyAuthoritative: p.MFALegacyAuthoritative}
 		if err := a.Store.CreateClient(c); err != nil {
 			return nil, err
 		}
@@ -258,6 +259,7 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 			return nil, notFound("client not found")
 		}
 		c.Name, c.Domains = p.Name, cleanDomains(p.Domains)
+		c.MFALegacyAuthoritative = p.MFALegacyAuthoritative
 		if err := a.Store.UpdateClient(c); err != nil {
 			return nil, err
 		}

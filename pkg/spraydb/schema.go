@@ -18,7 +18,12 @@ CREATE TABLE IF NOT EXISTS clients (
 	guid       TEXT    NOT NULL UNIQUE,
 	name       TEXT    NOT NULL,
 	domains    TEXT,
-	created_at INTEGER NOT NULL
+	created_at INTEGER NOT NULL,
+	-- mfa_legacy_authoritative: per-client MFA-check verdict policy. When 1, the
+	-- O365 gap-matrix trusts the legacy protocols over the OAuth signal for
+	-- credential validity (this tenant's AADSTS50076 is a false positive), but
+	-- only when no token was issued during the test.
+	mfa_legacy_authoritative INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS campaigns (
@@ -379,6 +384,7 @@ func migrate(db *sql.DB) {
 		`ALTER TABLE credentials ADD COLUMN false_positive INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE credentials ADD COLUMN bypass_mfa INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE tried_logins ADD COLUMN method TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE clients ADD COLUMN mfa_legacy_authoritative INTEGER NOT NULL DEFAULT 0`,
 	} {
 		_, _ = db.Exec(stmt)
 	}

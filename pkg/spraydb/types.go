@@ -69,6 +69,13 @@ type Client struct {
 	Name      string
 	Domains   []string
 	CreatedAt time.Time
+	// MFALegacyAuthoritative is the per-client MFA-check verdict policy. When true,
+	// the O365 gap-matrix check trusts the legacy protocols (EWS/Autodiscover/
+	// ActiveSync/SMTP/IMAP/POP) over the OAuth signal for credential validity (this
+	// tenant's AADSTS50076 does not reliably prove a valid password), but only when
+	// no token was issued during the test — an issued token is unforgeable proof and
+	// always wins.
+	MFALegacyAuthoritative bool
 }
 
 // Campaign is one spray/enum/recon run (the o365spray "build").

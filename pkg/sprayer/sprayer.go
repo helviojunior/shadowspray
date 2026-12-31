@@ -41,6 +41,11 @@ type Params struct {
 	// --- mfa-check only ---
 	User     string // full UPN of the credential to test (user@domain)
 	Password string // its password, passed to the container via O365_PASSWORD (never argv)
+	// MFALegacyAuthoritative is the credential's client's verdict policy: when true,
+	// the gap-matrix trusts the legacy protocols over the OAuth signal for
+	// credential validity (added as --legacy-authoritative), applied only when no
+	// token was issued.
+	MFALegacyAuthoritative bool
 }
 
 // Image repository and per-function image names: shadowspray/<function>:<version>,

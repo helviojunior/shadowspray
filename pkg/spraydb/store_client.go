@@ -19,8 +19,8 @@ func (s *Store) CreateClient(c *Client) error {
 		c.CreatedAt = time.Now()
 	}
 	dom, _ := json.Marshal(c.Domains)
-	res, err := s.db.Exec(`INSERT INTO clients (guid, name, domains, created_at)
-		VALUES (?,?,?,?)`, c.GUID, c.Name, string(dom), c.CreatedAt.Unix())
+	res, err := s.db.Exec(`INSERT INTO clients (guid, name, domains, created_at, mfa_legacy_authoritative)
+		VALUES (?,?,?,?,?)`, c.GUID, c.Name, string(dom), c.CreatedAt.Unix(), b2i(c.MFALegacyAuthoritative))
 	if err != nil {
 		return err
 	}
@@ -32,10 +32,12 @@ func scanClient(sc interface{ Scan(...any) error }) (*Client, error) {
 	var c Client
 	var dom sql.NullString
 	var created int64
-	if err := sc.Scan(&c.ID, &c.GUID, &c.Name, &dom, &created); err != nil {
+	var legacyAuth int
+	if err := sc.Scan(&c.ID, &c.GUID, &c.Name, &dom, &created, &legacyAuth); err != nil {
 		return nil, err
 	}
 	c.CreatedAt = time.Unix(created, 0)
+	c.MFALegacyAuthoritative = legacyAuth != 0
 	if dom.String != "" {
 		_ = json.Unmarshal([]byte(dom.String), &c.Domains)
 	}
@@ -44,7 +46,7 @@ func scanClient(sc interface{ Scan(...any) error }) (*Client, error) {
 
 // ListClients returns all clients, newest first.
 func (s *Store) ListClients() ([]*Client, error) {
-	rows, err := s.db.Query(`SELECT id, guid, name, domains, created_at FROM clients ORDER BY name`)
+	rows, err := s.db.Query(`SELECT id, guid, name, domains, created_at, mfa_legacy_authoritative FROM clients ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +64,7 @@ func (s *Store) ListClients() ([]*Client, error) {
 
 // GetClientByGUID returns one client.
 func (s *Store) GetClientByGUID(guid string) (*Client, error) {
-	row := s.db.QueryRow(`SELECT id, guid, name, domains, created_at FROM clients WHERE guid=?`, guid)
+	row := s.db.QueryRow(`SELECT id, guid, name, domains, created_at, mfa_legacy_authoritative FROM clients WHERE guid=?`, guid)
 	c, err := scanClient(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -72,7 +74,7 @@ func (s *Store) GetClientByGUID(guid string) (*Client, error) {
 
 // GetClient returns a client by id.
 func (s *Store) GetClient(id int64) (*Client, error) {
-	row := s.db.QueryRow(`SELECT id, guid, name, domains, created_at FROM clients WHERE id=?`, id)
+	row := s.db.QueryRow(`SELECT id, guid, name, domains, created_at, mfa_legacy_authoritative FROM clients WHERE id=?`, id)
 	c, err := scanClient(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -114,7 +116,8 @@ func (s *Store) AddClientDomains(id int64, domains []string) (int, error) {
 // UpdateClient updates a client's name/domains (by GUID).
 func (s *Store) UpdateClient(c *Client) error {
 	dom, _ := json.Marshal(c.Domains)
-	_, err := s.db.Exec(`UPDATE clients SET name=?, domains=? WHERE guid=?`, c.Name, string(dom), c.GUID)
+	_, err := s.db.Exec(`UPDATE clients SET name=?, domains=?, mfa_legacy_authoritative=? WHERE guid=?`,
+		c.Name, string(dom), b2i(c.MFALegacyAuthoritative), c.GUID)
 	return err
 }
 

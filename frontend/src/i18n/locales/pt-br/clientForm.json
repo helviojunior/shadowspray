@@ -3,5 +3,7 @@
   "editTitle": "Editar cliente",
   "subtitle": "Nome e um ou mais domínios",
   "errNoDomain": "adicione ao menos um domínio",
-  "createClient": "Criar cliente"
+  "createClient": "Criar cliente",
+  "legacyAuthoritative": "Protocolos legados são a fonte da verdade para validade da credencial",
+  "legacyAuthoritativeHint": "Para tenants cujo sinal OAuth não é confiável (ex.: AADSTS50076 retornado mesmo com senha errada): a checagem de MFA confia nos protocolos legados (EWS, Autodiscover, ActiveSync, SMTP, IMAP, POP) em vez do OAuth para decidir se a credencial é válida — um login legado aceito indica válida, e uma rejeição SMTP 5.7.3 indica inválida. Aplicado somente quando nenhum token foi emitido durante o teste."
 }
