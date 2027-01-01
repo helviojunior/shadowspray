@@ -139,7 +139,7 @@ jobs:
       run: make assets FRONTEND_BUILDER=local
 
     - name: Run Gosec Security Scanner
-      uses: securego/gosec@244f1f6f4d1d0d14f89e79a73dab1219eabb5228
+      uses: securego/gosec@d009283851a87c0afd2c7beb9ad4f57c6ad20536
       with:
         args: '-concurrency 1 -quiet -no-fail -fmt sarif -out gosec-results.sarif ./...'
       timeout-minutes: 5
