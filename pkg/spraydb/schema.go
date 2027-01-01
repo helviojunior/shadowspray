@@ -320,6 +320,10 @@ type Store struct {
 	// ShouldSkipCombo.
 	gateMu sync.RWMutex
 	gate   gateConfig
+
+	// reconcileMu serialises ReconcileEmailStatus so two full rebuilds never run
+	// (and allocate the big window sort) at the same time.
+	reconcileMu sync.Mutex
 }
 
 type gateConfig struct {
@@ -385,6 +389,15 @@ func migrate(db *sql.DB) {
 		`ALTER TABLE credentials ADD COLUMN bypass_mfa INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE tried_logins ADD COLUMN method TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE clients ADD COLUMN mfa_legacy_authoritative INTEGER NOT NULL DEFAULT 0`,
+		// Performance indexes (added after large tenants hit full scans / huge
+		// temp sorts). idx_tried_dom_user_created also removes the in-RAM sort
+		// that made ReconcileEmailStatus the app's top OOM risk. IF NOT EXISTS so
+		// these are cheap no-ops once built.
+		`CREATE INDEX IF NOT EXISTS idx_email_status_campaign ON email_status(campaign_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_tried_dom_user_created ON tried_logins(domain, username, created_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_job_logs_campaign ON job_logs(campaign_id, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_job_logs_instance ON job_logs(instance_id, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_extcall_campaign ON external_calls(campaign_id, created_at)`,
 	} {
 		_, _ = db.Exec(stmt)
 	}

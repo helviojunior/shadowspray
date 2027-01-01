@@ -22,152 +22,71 @@ import (
 // locked response proves the account is real), and the most recent determining
 // row supplies the stored metadata (IP, date, campaign, method, password).
 
-// existence verdict buckets for a raw status string.
-const (
-	exNone     = 0
-	exExists   = 1
-	exNotExist = 2
+// reconcileSQL rebuilds email_status in a single INSERT...SELECT. It replaces a
+// scan-and-accumulate Go loop that held one struct per e-mail in memory
+// (millions of rows on a busy tenant), which made this the app's largest
+// allocation and, with temp_store=MEMORY, its biggest OOM risk. Everything now
+// happens inside SQLite: the precedence documented above is encoded as a per-row
+// tier, and ROW_NUMBER picks, per username@domain, the highest-precedence tier
+// and within it the most recent row. idx_tried_dom_user_created feeds the
+// ordering. Validated row-for-row against a production snapshot as identical to
+// the old loop.
+const reconcileSQL = `INSERT INTO email_status
+	(domain, username, email, status, source, method, password, ip, campaign_id, last_seen, updated_at)
+WITH src AS (
+	SELECT IFNULL(domain,'') AS domain, IFNULL(username,'') AS username,
+	       IFNULL(password,'') AS password, IFNULL(ip,'') AS ip,
+	       '` + StatusValid + `' AS status, '' AS method, campaign_id, created_at, 1 AS is_cred
+	FROM credentials WHERE false_positive=0
+	UNION ALL
+	SELECT IFNULL(domain,''), IFNULL(username,''), IFNULL(password,''), IFNULL(ip,''),
+	       status, IFNULL(method,''), campaign_id, created_at, 0
+	FROM tried_logins
+),
+ranked AS (
+	SELECT domain, username, password, ip, status, method, campaign_id, created_at, is_cred,
+		CASE
+			WHEN is_cred=1 THEN 1
+			WHEN password<>'' AND status IN ('` + StatusUserExist + `','` + StatusInvalid + `','` + StatusLocked + `','` + StatusValid + `','` + StatusMFAUnconfirmed + `') THEN 2
+			WHEN password<>'' AND status='` + StatusUserNotExist + `' THEN 3
+			WHEN password='' AND status IN ('` + StatusUserExist + `','` + StatusInvalid + `','` + StatusLocked + `','` + StatusValid + `','` + StatusMFAUnconfirmed + `') THEN 4
+			WHEN password='' AND status='` + StatusUserNotExist + `' THEN 5
+			ELSE 6
+		END AS tier
+	FROM src
+),
+winner AS (
+	SELECT domain, username, password, ip, method, campaign_id, created_at, tier,
+		ROW_NUMBER() OVER (
+			PARTITION BY domain, username
+			ORDER BY tier ASC, created_at DESC, is_cred DESC
+		) AS rn
+	FROM ranked
 )
+SELECT domain, username,
+	CASE WHEN domain<>'' THEN username || '@' || domain ELSE username END,
+	CASE tier WHEN 1 THEN '` + StatusValid + `'
+	          WHEN 2 THEN '` + StatusUserExist + `' WHEN 3 THEN '` + StatusUserNotExist + `'
+	          WHEN 4 THEN '` + StatusUserExist + `' WHEN 5 THEN '` + StatusUserNotExist + `'
+	          ELSE '` + StatusUnknown + `' END,
+	CASE tier WHEN 1 THEN '` + SourceCredential + `'
+	          WHEN 2 THEN '` + SourceSpray + `' WHEN 3 THEN '` + SourceSpray + `'
+	          WHEN 4 THEN '` + SourceEnum + `' WHEN 5 THEN '` + SourceEnum + `'
+	          ELSE '' END,
+	method,
+	CASE WHEN tier=1 THEN password ELSE '' END,
+	ip, campaign_id, created_at, ?
+FROM winner WHERE rn=1`
 
-// classifyExistence maps a raw attempt/enum status to an existence verdict.
-// Any response that could only come from a real account (wrong password,
-// locked, a valid credential) proves existence.
-func classifyExistence(status string) int {
-	switch status {
-	case StatusUserExist, StatusInvalid, StatusLocked, StatusValid, StatusMFAUnconfirmed:
-		return exExists
-	case StatusUserNotExist:
-		return exNotExist
-	default:
-		return exNone
-	}
-}
-
-// esCand is the most recent row seen for one (group, tier/verdict) slot.
-type esCand struct {
-	ok         bool
-	password   string
-	ip         string
-	method     string
-	campaignID int64
-	createdAt  int64
-}
-
-// ReconcileEmailStatus fully rebuilds the email_status table from credentials
-// and tried_logins and returns the number of e-mails written. Safe to call
-// repeatedly; it is a derived table (DELETE + rebuild in one transaction).
+// ReconcileEmailStatus fully rebuilds the derived email_status roster from
+// credentials + tried_logins, applying the precedence documented at the top of
+// this file, and returns the number of e-mails written. Safe to call
+// repeatedly. Reconciles are serialised so two full rebuilds never run (and
+// allocate) at the same time.
 func (s *Store) ReconcileEmailStatus() (int, error) {
-	// Scan both sources ordered by e-mail then time ascending, so the LAST write
-	// into each slot is the most recent row. credentials has no status column:
-	// those rows are tagged is_cred=1 and classified as Valid.
-	rows, err := s.db.Query(`
-		SELECT IFNULL(domain,''), IFNULL(username,''), IFNULL(password,''), IFNULL(ip,''),
-		       '` + StatusValid + `' AS status, '' AS method, campaign_id, created_at, 1 AS is_cred
-		FROM credentials
-		WHERE false_positive=0
-		UNION ALL
-		SELECT IFNULL(domain,''), IFNULL(username,''), IFNULL(password,''), IFNULL(ip,''),
-		       status, IFNULL(method,''), campaign_id, created_at, 0 AS is_cred
-		FROM tried_logins
-		ORDER BY 1, 2, 8`)
-	if err != nil {
-		return 0, err
-	}
+	s.reconcileMu.Lock()
+	defer s.reconcileMu.Unlock()
 
-	var out []EmailStatus
-	var (
-		curDom, curUser                              string
-		have                                         bool
-		credC, sprayEx, sprayNo, enumEx, enumNo, any esCand
-	)
-
-	flush := func() {
-		if !have {
-			return
-		}
-		var (
-			status string
-			source string
-			r      esCand
-		)
-		switch {
-		case credC.ok:
-			status, source, r = StatusValid, SourceCredential, credC
-		case sprayEx.ok:
-			status, source, r = StatusUserExist, SourceSpray, sprayEx
-		case sprayNo.ok:
-			status, source, r = StatusUserNotExist, SourceSpray, sprayNo
-		case enumEx.ok:
-			status, source, r = StatusUserExist, SourceEnum, enumEx
-		case enumNo.ok:
-			status, source, r = StatusUserNotExist, SourceEnum, enumNo
-		default:
-			status, source, r = StatusUnknown, "", any
-		}
-		email := curUser
-		if curDom != "" {
-			email = curUser + "@" + curDom
-		}
-		es := EmailStatus{
-			Domain: curDom, Username: curUser, Email: email,
-			Status: status, Source: source, Method: r.method,
-			IP: r.ip, CampaignID: r.campaignID,
-			LastSeen: time.Unix(r.createdAt, 0),
-		}
-		if source == SourceCredential {
-			es.Password = r.password
-		}
-		out = append(out, es)
-	}
-
-	reset := func(dom, user string) {
-		curDom, curUser, have = dom, user, true
-		credC, sprayEx, sprayNo, enumEx, enumNo, any = esCand{}, esCand{}, esCand{}, esCand{}, esCand{}, esCand{}
-	}
-
-	for rows.Next() {
-		var (
-			dom, user, pw, ip, status, method string
-			campaignID, createdAt             int64
-			isCred                            int
-		)
-		if err := rows.Scan(&dom, &user, &pw, &ip, &status, &method, &campaignID, &createdAt, &isCred); err != nil {
-			rows.Close()
-			return 0, err
-		}
-		if !have || dom != curDom || user != curUser {
-			flush()
-			reset(dom, user)
-		}
-		c := esCand{ok: true, password: pw, ip: ip, method: method, campaignID: campaignID, createdAt: createdAt}
-		any = c
-		switch {
-		case isCred == 1:
-			credC = c
-		case pw != "": // password spray / credential stuffing (an actual password was tried)
-			switch classifyExistence(status) {
-			case exExists:
-				sprayEx = c
-			case exNotExist:
-				sprayNo = c
-			}
-		default: // user enumeration (a password-less existence verdict, whatever method produced it)
-			switch classifyExistence(status) {
-			case exExists:
-				enumEx = c
-			case exNotExist:
-				enumNo = c
-			}
-		}
-	}
-	flush()
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return 0, err
-	}
-	rows.Close()
-
-	// Rebuild the table atomically.
 	tx, err := s.db.Begin()
 	if err != nil {
 		return 0, err
@@ -176,27 +95,16 @@ func (s *Store) ReconcileEmailStatus() (int, error) {
 		tx.Rollback()
 		return 0, err
 	}
-	stmt, err := tx.Prepare(`INSERT INTO email_status
-		(domain, username, email, status, source, method, password, ip, campaign_id, last_seen, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
+	res, err := tx.Exec(reconcileSQL, time.Now().Unix())
 	if err != nil {
 		tx.Rollback()
 		return 0, err
 	}
-	now := time.Now().Unix()
-	for _, es := range out {
-		if _, err := stmt.Exec(es.Domain, es.Username, es.Email, es.Status, es.Source,
-			es.Method, es.Password, es.IP, es.CampaignID, es.LastSeen.Unix(), now); err != nil {
-			stmt.Close()
-			tx.Rollback()
-			return 0, err
-		}
-	}
-	stmt.Close()
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	return len(out), nil
+	n, _ := res.RowsAffected()
+	return int(n), nil
 }
 
 // EmailStatusFilter narrows a reconciled e-mail listing.
