@@ -861,7 +861,10 @@ def legacy_smtp(user, password, timeout):
         return "OK", "{} {}".format(code, resp.decode("utf-8", "replace") if isinstance(resp, bytes) else resp)
     except smtplib.SMTPAuthenticationError as exc:
         msg = exc.smtp_error.decode("utf-8", "replace") if isinstance(exc.smtp_error, bytes) else str(exc.smtp_error)
-        return "DENIED", "{} {}".format(exc.smtp_code, msg)
+        detail = "{} {}".format(exc.smtp_code, msg)
+        # Append a plain-language interpretation so an "account has an issue" or
+        # "basic auth disabled" denial is not mistaken for a wrong password.
+        return "DENIED", "{} [{}]".format(detail, classify_smtp_denial(detail)[1])
     except Exception as exc:  # noqa: BLE001
         return "ERROR", "{}: {}".format(type(exc).__name__, exc)
 
@@ -1602,6 +1605,40 @@ def print_summary(ctx, legacy_results):
 INVALID_CREDENTIAL_CODES = {"AADSTS50126", "AADSTS50034"}
 
 
+# Exchange Online rejects an SMTP AUTH login with "535" plus an enhanced status
+# code whose trailing message disambiguates the cause. Only a genuine
+# wrong-password rejection proves the credential invalid; every other variant is
+# an account- or policy-level problem that says NOTHING about whether the
+# password is correct, so it must stay inconclusive (never a false positive).
+#   - wrong_password : 5.7.3, or 5.7.139 "credentials were incorrect" -> INVALID.
+#   - account_issue  : 5.7.139 "account has an issue" -> account disabled/blocked
+#                      /licensing; password may well be right. Inconclusive.
+#   - auth_disabled  : 5.7.139 "basic authentication is disabled"/not enabled ->
+#                      SMTP AUTH turned off for the tenant/user. Inconclusive.
+#   - policy_block   : 5.7.139 "did not meet the criteria ..." -> Conditional
+#                      Access / security defaults. Inconclusive.
+#   - other          : any other denial. Inconclusive.
+def classify_smtp_denial(detail):
+    """Map an SMTP AUTH DENIED detail string to (category, human_label)."""
+    d = str(detail).lower()
+    if "5.7.3 " in d or d.rstrip().endswith("5.7.3"):
+        return "wrong_password", "invalid credential (password refused)"
+    if "5.7.139" in d:
+        if "account has an issue" in d:
+            return "account_issue", "account blocked/disabled - inconclusive for password"
+        if ("credentials were incorrect" in d or "username or password" in d
+                or "incorrect credentials" in d):
+            return "wrong_password", "invalid credential (password refused)"
+        if ("basic authentication is disabled" in d
+                or "authentication is not enabled" in d
+                or "not enabled for the user" in d
+                or "smtpclientauthentication" in d):
+            return "auth_disabled", "SMTP AUTH disabled - inconclusive"
+        if "criteria to be authenticated" in d or "did not meet the criteria" in d:
+            return "policy_block", "blocked by Conditional Access/policy - inconclusive"
+    return "other", "denied - inconclusive"
+
+
 def compute_verdict(data):
     """Derive the machine-readable verdict from a run's results.
 
@@ -1652,16 +1689,18 @@ def compute_verdict(data):
     # legacy MFA bypass).
     legacy_valid = any(l.get("status") == "OK" for l in legacy)
     # The one legacy signal that unambiguously proves the credential WRONG: Exchange
-    # Online SMTP AUTH rejecting the login with enhanced status code 5.7.3
-    # ("Authentication unsuccessful") means the username/password was refused. Other
-    # legacy denials (SMTP 5.7.139, IMAP/POP "basic authentication is disabled",
-    # EWS/EAS HTTP 401) mean the protocol is disabled, NOT that the password is
-    # wrong, so they are inconclusive. In the default policy this is only trusted
-    # when OAuth gave no valid signal (OAuth wins over an ambiguous legacy rejection).
+    # Online SMTP AUTH rejecting the login as a genuine bad password (enhanced status
+    # 5.7.3, or 5.7.139 "credentials were incorrect"). Every other SMTP 5.7.139
+    # variant is an account- or policy-level problem (account disabled/blocked,
+    # SMTP AUTH turned off, Conditional Access), and IMAP/POP "basic authentication
+    # is disabled" and EWS/EAS HTTP 401 mean the protocol is disabled, NOT that the
+    # password is wrong — so they stay inconclusive. See classify_smtp_denial. In the
+    # default policy this is only trusted when OAuth gave no valid signal (OAuth wins
+    # over an ambiguous legacy rejection).
     legacy_invalid = any(
         str(l.get("protocol", "")).upper().startswith("SMTP")
         and l.get("status") == "DENIED"
-        and "5.7.3" in str(l.get("detail", ""))
+        and classify_smtp_denial(l.get("detail", ""))[0] == "wrong_password"
         for l in legacy
     )
     # Per-client policy (--legacy-authoritative): some tenants return a misleading
