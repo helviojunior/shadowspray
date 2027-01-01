@@ -1343,7 +1343,8 @@ def cmd_check_all(args):
     password = get_password(user)
     ctx = {"tenant": tenant, "user": user, "password": password, "timeout": args.timeout,
            "delay": args.delay, "max_requests": args.max_requests, "requests": 0,
-           "results": [], "tokens": {}, "abort": None, "bad": 0, "sp_host": sp_host}
+           "results": [], "tokens": {}, "abort": None, "bad": 0, "sp_host": sp_host,
+           "valid_signal": False, "lockout_seen": 0}
 
     # ---------- 1. preflight ----------
     print("\n[1] Preflight (gate) - 1 attempt")
@@ -1489,6 +1490,12 @@ def attempt_token(ctx, client_id, client_label, scope, resource_key, endpoint="v
         status = "TOKEN"
         detail = "token issued without MFA"
         ctx["tokens"][(client_id, resource_key)] = payload["access_token"]
+    # A token, an MFA challenge or a CA block (e.g. AADSTS53003) all PROVE the
+    # password is correct. Smart lockout only counts WRONG-password attempts, so
+    # once the credential is proven valid a later AADSTS50053 is not worsened by
+    # continuing, and must not abort the bypass sweep.
+    if status in ("TOKEN", "MFA", "BLOCKED"):
+        ctx["valid_signal"] = True
     rec = {"client_id": client_id, "client": client_label, "resource": resource_key,
            "endpoint": endpoint, "target": scope, "http": st, "status": status,
            "code": code, "detail": detail}
@@ -1498,8 +1505,23 @@ def attempt_token(ctx, client_id, client_label, scope, resource_key, endpoint="v
         print("    {:<14} {:<46} {} {}".format(
             resource_key, (prefix + short_target(scope))[:46], STATUS_TAG.get(status, "?"), code))
     if code == "AADSTS50053":
-        ctx["abort"] = "smart lockout (AADSTS50053)"
-        print("\n[!] Smart lockout detected. Aborting immediately.")
+        if ctx["valid_signal"]:
+            # Credential already proven valid (token / MFA / CA block). A correct
+            # password does not feed smart lockout, so this is noise on one
+            # client_id, not an account lockout: log it and keep sweeping for a
+            # bypass. Stop only if it repeats, to avoid pointless traffic.
+            ctx["lockout_seen"] += 1
+            if ctx["lockout_seen"] == 1:
+                print("\n[!] AADSTS50053 seen, but the credential is already proven valid "
+                      "(CA/MFA). A correct password is not counted by smart lockout; "
+                      "logging and continuing the sweep.")
+            if ctx["lockout_seen"] >= 3:
+                ctx["abort"] = "repeated smart lockout (AADSTS50053) after valid credential"
+                print("\n[!] Repeated AADSTS50053; stopping the sweep (credential already confirmed valid).")
+            ctx["bad"] = 0
+        else:
+            ctx["abort"] = "smart lockout (AADSTS50053)"
+            print("\n[!] Smart lockout detected. Aborting immediately.")
     elif status == "BAD":
         ctx["bad"] += 1
         if ctx["bad"] >= 2:
