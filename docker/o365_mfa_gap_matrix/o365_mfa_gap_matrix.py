@@ -1704,6 +1704,19 @@ def compute_verdict(data):
         and classify_smtp_denial(l.get("detail", ""))[0] == "wrong_password"
         for l in legacy
     )
+    # An SMTP "account has an issue" rejection (5.7.139) means the account itself is
+    # in a problem state (disabled/blocked/licensing/admin action). It neither
+    # confirms nor refutes the password, and it makes the OAuth "valid" signal
+    # (MFA/CA) untrustworthy as proof the credential is usable. Treat the whole run
+    # as INCONCLUSIVE (neither valid nor false positive) - unless a token was issued,
+    # which is unforgeable proof of a valid credential and wins. See the override
+    # applied after the policy branches below.
+    legacy_account_issue = any(
+        str(l.get("protocol", "")).upper().startswith("SMTP")
+        and l.get("status") == "DENIED"
+        and classify_smtp_denial(l.get("detail", ""))[0] == "account_issue"
+        for l in legacy
+    )
     # Per-client policy (--legacy-authoritative): some tenants return a misleading
     # OAuth signal (e.g. AADSTS50076 even for a wrong password), while their legacy
     # protocols report credential validity correctly. For such a client, trust the
@@ -1737,6 +1750,14 @@ def compute_verdict(data):
         # no valid signal exists) makes it a false positive.
         false_positive = invalid_oauth or (legacy_invalid and not has_valid_signal)
         credential_valid = has_valid_signal and not false_positive
+
+    # Override (both policies): an SMTP "account has an issue" rejection forces the
+    # run INCONCLUSIVE - not valid AND not a false positive - because the account is
+    # in a problem state and no signal proves the password one way or the other. A
+    # genuine wrong-password signal still wins (keep the false positive), and an
+    # issued token still wins (keep it valid).
+    if legacy_account_issue and not has_token and not invalid_oauth and not legacy_invalid:
+        false_positive, credential_valid = False, False
 
     token_gaps = [
         {"resource": r.get("resource"), "client": r.get("client"), "target": r.get("target")}
