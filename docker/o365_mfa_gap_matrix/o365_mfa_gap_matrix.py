@@ -1663,13 +1663,14 @@ def compute_verdict(data):
     # it overrides every other signal (including the per-client legacy policy).
     has_token = any(s == "TOKEN" for s in statuses)
     # Smart lockout (AADSTS50053) that develops DURING the test, AFTER the preflight
-    # gate already passed (its first attempt reached a valid signal), is strong proof
-    # the credential is INVALID: within one rapid check-all run only wrong-password
-    # attempts increment smart lockout — a correct password returns 50076 (MFA
-    # required), which does not count — so a "valid-looking" run that then locks out
-    # was actually failing. A lockout on the preflight itself is a PRE-EXISTING
-    # lockout (ambiguous: the account may hold a valid password locked by earlier
-    # spraying), so it does NOT trigger this rule.
+    # gate passed. This is consulted ONLY under the --legacy-authoritative policy,
+    # where the OAuth valid signal is distrusted: for such a client a run that looks
+    # valid but then locks out was most likely failing on wrong passwords (a correct
+    # password is answered with MFA/CA, which does not increment smart lockout). For
+    # a NORMAL client the OAuth valid signal is trusted and a later lockout is a
+    # pre-existing/concurrent lock (e.g. from the spray itself), NOT an invalid
+    # credential — see the default branch below. A lockout on the preflight itself is
+    # pre-existing (ambiguous), so it never counts here.
     preflight_passed = bool(statuses) and statuses[0] in ("TOKEN", "MFA", "BLOCKED")
     lockout_invalid = (
         preflight_passed
@@ -1711,11 +1712,30 @@ def compute_verdict(data):
     # legacy protocols are inconclusive (all disabled, or none ran) fall back to the
     # default OAuth-wins logic.
     legacy_authoritative = bool(data.get("legacy_authoritative"))
-    if legacy_authoritative and not has_token and (legacy_valid or legacy_invalid):
-        false_positive = (legacy_invalid or lockout_invalid) and not legacy_valid
-        credential_valid = legacy_valid and not false_positive
+    if legacy_authoritative and not has_token:
+        # This client's OAuth verdict is unreliable (e.g. AADSTS50076 even for a
+        # wrong password), so DON'T trust the OAuth valid signal. Decide from the
+        # legacy protocols, and — only for this policy — from a smart lockout that
+        # developed after the gate passed. Fall back to OAuth only when there is no
+        # reliable signal either way.
+        if legacy_valid:
+            false_positive, credential_valid = False, True
+        elif legacy_invalid or lockout_invalid:
+            false_positive, credential_valid = True, False
+        else:
+            false_positive = invalid_oauth
+            credential_valid = has_valid_signal and not false_positive
     else:
-        false_positive = invalid_oauth or lockout_invalid or (legacy_invalid and not has_valid_signal)
+        # Default policy: a genuine OAuth valid signal (an issued token, MFA
+        # required, or a CA block) is returned only AFTER the password is accepted,
+        # so it PROVES the credential valid and wins. A smart lockout that shows up
+        # later in the same run is a pre-existing/concurrent lock (e.g. from the
+        # spray itself), NOT proof of a wrong password, so it does not flip the
+        # verdict — this is exactly the "valid credential, covered by CA" case we
+        # still want to evaluate for an MFA/CA bypass. Only a genuine wrong-password
+        # signal (an invalid AADSTS code, or a wrong-password legacy rejection when
+        # no valid signal exists) makes it a false positive.
+        false_positive = invalid_oauth or (legacy_invalid and not has_valid_signal)
         credential_valid = has_valid_signal and not false_positive
 
     token_gaps = [
