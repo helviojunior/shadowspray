@@ -22,7 +22,8 @@ import (
 // locked response proves the account is real), and the most recent determining
 // row supplies the stored metadata (IP, date, campaign, method, password).
 
-// reconcileSQL rebuilds email_status in a single INSERT...SELECT. It replaces a
+// reconcileInsertSQL builds the INSERT...SELECT that (re)derives email_status
+// rows from credentials + tried_logins in a single statement. It replaced a
 // scan-and-accumulate Go loop that held one struct per e-mail in memory
 // (millions of rows on a busy tenant), which made this the app's largest
 // allocation and, with temp_store=MEMORY, its biggest OOM risk. Everything now
@@ -31,17 +32,32 @@ import (
 // and within it the most recent row. idx_tried_dom_user_created feeds the
 // ordering. Validated row-for-row against a production snapshot as identical to
 // the old loop.
-const reconcileSQL = `INSERT INTO email_status
+//
+// When scoped is true the source is restricted to ONE username@domain, so only
+// that e-mail's row is rebuilt (bind params: domain, username, domain, username,
+// updated_at). Otherwise it rebuilds every e-mail (one bind param: updated_at).
+// Winner selection is per-(domain,username), so the scoped result for a user is
+// identical to what the full rebuild would produce for that same user. Plain
+// equality (not IFNULL) on domain/username keeps the filter sargable so it seeks
+// idx_tried_dom_user_created / the email_status unique index instead of scanning.
+func reconcileInsertSQL(scoped bool) string {
+	credWhere := `WHERE false_positive=0`
+	triedWhere := ``
+	if scoped {
+		credWhere = `WHERE false_positive=0 AND domain=? AND username=?`
+		triedWhere = `WHERE domain=? AND username=?`
+	}
+	return `INSERT INTO email_status
 	(domain, username, email, status, source, method, password, ip, campaign_id, last_seen, updated_at)
 WITH src AS (
 	SELECT IFNULL(domain,'') AS domain, IFNULL(username,'') AS username,
 	       IFNULL(password,'') AS password, IFNULL(ip,'') AS ip,
 	       '` + StatusValid + `' AS status, '' AS method, campaign_id, created_at, 1 AS is_cred
-	FROM credentials WHERE false_positive=0
+	FROM credentials ` + credWhere + `
 	UNION ALL
 	SELECT IFNULL(domain,''), IFNULL(username,''), IFNULL(password,''), IFNULL(ip,''),
 	       status, IFNULL(method,''), campaign_id, created_at, 0
-	FROM tried_logins
+	FROM tried_logins ` + triedWhere + `
 ),
 ranked AS (
 	SELECT domain, username, password, ip, status, method, campaign_id, created_at, is_cred,
@@ -77,12 +93,20 @@ SELECT domain, username,
 	CASE WHEN tier=1 THEN password ELSE '' END,
 	ip, campaign_id, created_at, ?
 FROM winner WHERE rn=1`
+}
+
+var (
+	reconcileAllSQL  = reconcileInsertSQL(false)
+	reconcileUserSQL = reconcileInsertSQL(true)
+)
 
 // ReconcileEmailStatus fully rebuilds the derived email_status roster from
 // credentials + tried_logins, applying the precedence documented at the top of
 // this file, and returns the number of e-mails written. Safe to call
 // repeatedly. Reconciles are serialised so two full rebuilds never run (and
-// allocate) at the same time.
+// allocate) at the same time. Use ReconcileEmailStatusForUser after a change
+// that touches a single e-mail (e.g. a false-positive toggle) — a full rebuild
+// scans the whole table and took ~13s on large tenants.
 func (s *Store) ReconcileEmailStatus() (int, error) {
 	s.reconcileMu.Lock()
 	defer s.reconcileMu.Unlock()
@@ -95,7 +119,7 @@ func (s *Store) ReconcileEmailStatus() (int, error) {
 		tx.Rollback()
 		return 0, err
 	}
-	res, err := tx.Exec(reconcileSQL, time.Now().Unix())
+	res, err := tx.Exec(reconcileAllSQL, time.Now().Unix())
 	if err != nil {
 		tx.Rollback()
 		return 0, err
@@ -105,6 +129,30 @@ func (s *Store) ReconcileEmailStatus() (int, error) {
 	}
 	n, _ := res.RowsAffected()
 	return int(n), nil
+}
+
+// ReconcileEmailStatusForUser re-derives ONLY the row for one username@domain,
+// leaving every other e-mail untouched. Use it after a change that can affect a
+// single e-mail (a false-positive flip, one MFA-check verdict); it is O(rows for
+// that user) instead of O(whole table).
+func (s *Store) ReconcileEmailStatusForUser(domain, username string) error {
+	s.reconcileMu.Lock()
+	defer s.reconcileMu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM email_status WHERE domain=? AND username=?`,
+		domain, username); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if _, err := tx.Exec(reconcileUserSQL, domain, username, domain, username, time.Now().Unix()); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
 }
 
 // EmailStatusFilter narrows a reconciled e-mail listing.

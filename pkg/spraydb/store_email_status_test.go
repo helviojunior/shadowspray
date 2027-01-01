@@ -72,6 +72,60 @@ func TestReconcileEmailStatusPrecedence(t *testing.T) {
 	}
 }
 
+func TestReconcileEmailStatusForUser(t *testing.T) {
+	s := openTest(t)
+	base := time.Now().Add(-time.Hour)
+	at := func(d time.Duration) time.Time { return base.Add(d) }
+
+	// alice: a found credential (Valid) plus a later spray attempt proving the
+	// account exists. bob: enum-only, a separate e-mail that must stay untouched.
+	must(t, s.InsertCredential(&Credential{Domain: "acme.com", Username: "alice", Password: "P@ss", IP: "1.1.1.1", CreatedAt: at(2 * time.Minute)}))
+	must(t, s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "alice", Password: "P@ss", Status: StatusInvalid, CreatedAt: at(3 * time.Minute)}))
+	must(t, s.InsertTriedLogin(&TriedLogin{Domain: "acme.com", Username: "bob", Status: StatusUserExist, Method: "onedrive", CreatedAt: at(1 * time.Minute)}))
+
+	if _, err := s.ReconcileEmailStatus(); err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	if got := byEmail(t, s)["alice@acme.com"]; got == nil || got.Status != StatusValid {
+		t.Fatalf("alice should start Valid, got %+v", got)
+	}
+
+	// Flag alice's credential false positive, then reconcile ONLY her e-mail.
+	var aliceID int64
+	creds, err := s.ListCredentials(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range creds {
+		if c.Username == "alice" {
+			aliceID = c.ID
+		}
+	}
+	must(t, s.SetCredentialFalsePositive(aliceID, true))
+	if err := s.ReconcileEmailStatusForUser("acme.com", "alice"); err != nil {
+		t.Fatalf("per-user reconcile: %v", err)
+	}
+
+	m := byEmail(t, s)
+	// alice's Valid credential dropped out; she now derives from the spray attempt.
+	if a := m["alice@acme.com"]; a == nil || a.Status != StatusUserExist || a.Source != SourceSpray {
+		t.Fatalf("alice after FP: got %+v, want (User exists, spray)", a)
+	}
+	// bob's row is left entirely untouched by the per-user reconcile.
+	if b := m["bob@acme.com"]; b == nil || b.Status != StatusUserExist || b.Source != SourceEnum {
+		t.Fatalf("bob must be untouched, got %+v", b)
+	}
+
+	// The per-user row is identical to what a full rebuild produces.
+	wantAlice := *m["alice@acme.com"]
+	if _, err := s.ReconcileEmailStatus(); err != nil {
+		t.Fatal(err)
+	}
+	if a := byEmail(t, s)["alice@acme.com"]; a == nil || a.Status != wantAlice.Status || a.Source != wantAlice.Source {
+		t.Fatalf("per-user vs full diverged for alice: %+v vs %+v", a, wantAlice)
+	}
+}
+
 func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {

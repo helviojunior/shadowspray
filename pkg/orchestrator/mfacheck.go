@@ -158,9 +158,14 @@ func (o *Orchestrator) CheckCredentialMFA(ctx context.Context, credID, checkID i
 		}
 
 		// A false-positive flip changes the authoritative e-mail roster (flagged
-		// credentials drop out), so reconcile it.
+		// credentials drop out), so reconcile it — but only the affected e-mail's
+		// row, not the whole table (a full rebuild per check is O(whole table)).
 		if m.FalsePositive {
-			if _, rerr := o.store.ReconcileEmailStatus(); rerr != nil {
+			if cred, gerr := o.store.GetCredential(credID); gerr == nil {
+				if rerr := o.store.ReconcileEmailStatusForUser(cred.Domain, cred.Username); rerr != nil {
+					log.Debug("mfa reconcile failed", "check", checkID, "err", rerr)
+				}
+			} else if _, rerr := o.store.ReconcileEmailStatus(); rerr != nil {
 				log.Debug("mfa reconcile failed", "check", checkID, "err", rerr)
 			}
 		}

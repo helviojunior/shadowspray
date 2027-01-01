@@ -451,8 +451,14 @@ func (a *API) Dispatch(action string, raw []byte, c api.Caller) (any, error) {
 		if err := a.Store.SetCredentialFalsePositive(p.ID, p.FalsePositive); err != nil {
 			return nil, err
 		}
-		// Keep the reconciled e-mail roster in step (flagged creds drop out).
-		_, _ = a.Store.ReconcileEmailStatus()
+		// Only this credential's own e-mail can change, so reconcile just that one
+		// row — a full rebuild here scanned the whole roster and took ~13s on large
+		// tenants. Fall back to a full reconcile only if the lookup fails.
+		if c, gerr := a.Store.GetCredential(p.ID); gerr == nil {
+			_ = a.Store.ReconcileEmailStatusForUser(c.Domain, c.Username)
+		} else {
+			_, _ = a.Store.ReconcileEmailStatus()
+		}
 		return map[string]any{"ok": true}, nil
 	case "tried_list":
 		return a.Store.ListTriedLogins(spraydb.TriedFilter{CampaignID: p.Campaign, Status: p.Status, Statuses: p.Statuses, Search: p.Search, HasPassword: p.HasPassword, OnlyValid: p.OnlyValid, Limit: p.Limit, Offset: p.Offset})
