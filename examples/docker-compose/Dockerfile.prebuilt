@@ -1,0 +1,28 @@
+# syntax=docker/dockerfile:1
+#
+# Runtime-only image assembled from a binary ALREADY cross-compiled by
+# `make all` in the release job — no front-end build, no Go toolchain, no
+# recompilation. The release binaries are fully static (CGO_ENABLED=0) and embed
+# the sealed front-end, version and per-build pepper, so the published image and
+# the downloadable release archive are byte-for-byte the same application.
+#
+# The release workflow extracts the right-arch static linux binary to
+# ./shadowspray in the build context before invoking this file. To build an
+# image locally from a release archive:
+#   mkdir ctx && tar -xzf shadowspray-vX.Y.Z-linux-amd64.tar.gz -C ctx
+#   docker build -f examples/docker-compose/Dockerfile.prebuilt -t shadowspray ctx
+FROM alpine:3.20
+RUN apk add --no-cache ca-certificates wget
+COPY shadowspray /usr/local/sbin/shadowspray
+
+# State (SQLite, TLS, users) lives in the working directory (default). The
+# external-dependency cache lives in ~/.shadowspray (HOME = /root), shared
+# across restarts via a volume.
+WORKDIR /data
+ENV SHADOWSPRAY_BIND=0.0.0.0 \
+    SHADOWSPRAY_PORT=8443
+EXPOSE 8443
+VOLUME ["/data", "/root/.shadowspray"]
+
+# Generic CLI image: the entrypoint is the binary, with no default sub-command.
+ENTRYPOINT ["shadowspray"]

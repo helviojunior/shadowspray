@@ -117,16 +117,19 @@ jobs:
         echo "✅ Uploaded to release $TAG:"
         echo "$FILES"
 
-  # Build each architecture on its own native runner, in parallel (no QEMU
-  # emulation). On a release each job pushes its image BY DIGEST (no tag yet);
-  # the docker-merge job then stitches the per-arch digests into one multi-arch
-  # manifest and tags it. A manual workflow_dispatch run builds both to validate
-  # but never pushes, mirroring how its binaries stay a workflow artifact only.
+  # Package each architecture's image on its own native runner, in parallel.
+  # The binaries were ALREADY cross-compiled by the release job, so these jobs
+  # do NOT recompile: they download that job's artifact, drop the right-arch
+  # static linux binary into the build context, and assemble a runtime-only
+  # image around it (no Go/Node toolchain, no QEMU). On a release each job
+  # pushes BY DIGEST (no tag yet); docker-merge then stitches the per-arch
+  # digests into one multi-arch manifest and tags it. A manual workflow_dispatch
+  # run assembles both to validate but never pushes.
   docker-build:
     name: Build ${{ matrix.platform }} image
     needs: release
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -145,8 +148,21 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v7
       with:
-        fetch-depth: 0
+        fetch-depth: 1
         ref: ${{ github.event.release.tag_name || github.ref }}
+
+    - name: Download the compiled binaries
+      uses: actions/download-artifact@v7
+      with:
+        name: shadowspray-${{ env.VERSION }}
+        path: ${{ runner.temp }}/bins
+
+    - name: Unpack the ${{ matrix.arch }} binary into the build context
+      run: |
+        mkdir -p "${{ runner.temp }}/ctx"
+        tar -xzf "${{ runner.temp }}/bins/shadowspray-v${VERSION}-linux-${{ matrix.arch }}.tar.gz" \
+          -C "${{ runner.temp }}/ctx"
+        test -x "${{ runner.temp }}/ctx/shadowspray" || { echo "❌ binary not found in archive"; ls -lR "${{ runner.temp }}"; exit 1; }
 
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v3
@@ -158,21 +174,17 @@ jobs:
         username: m4v3r1ckbr
         password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-    - name: Build and push by digest
+    - name: Package image from the prebuilt binary (no recompile)
       id: build
       uses: docker/build-push-action@v6
       with:
-        context: .
-        file: examples/docker-compose/Dockerfile
+        # Context is just the extracted binary; the Dockerfile only COPYs it.
+        context: ${{ runner.temp }}/ctx
+        file: examples/docker-compose/Dockerfile.prebuilt
         platforms: ${{ matrix.platform }}
-        build-args: |
-          VERSION=${{ env.VERSION }}
         provenance: false
-        # Per-arch cache scope so the two parallel jobs never clobber each other.
-        cache-from: type=gha,scope=${{ matrix.arch }}
-        cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
         # Release: push by digest (tagged later by docker-merge). Otherwise just
-        # build into the cache to validate, exporting nothing.
+        # assemble to validate, exporting nothing.
         outputs: ${{ github.event_name == 'release' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || 'type=cacheonly' }}
 
     - name: Export digest
