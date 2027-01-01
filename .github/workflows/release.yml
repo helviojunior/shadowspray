@@ -117,15 +117,29 @@ jobs:
         echo "✅ Uploaded to release $TAG:"
         echo "$FILES"
 
-  docker:
-    name: Build and Push Docker Image
+  # Build each architecture on its own native runner, in parallel (no QEMU
+  # emulation). On a release each job pushes its image BY DIGEST (no tag yet);
+  # the docker-merge job then stitches the per-arch digests into one multi-arch
+  # manifest and tags it. A manual workflow_dispatch run builds both to validate
+  # but never pushes, mirroring how its binaries stay a workflow artifact only.
+  docker-build:
+    name: Build ${{ matrix.platform }} image
     needs: release
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            arch: amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            arch: arm64
+            runner: ubuntu-24.04-arm
     env:
       IMAGE: m4v3r1ckbr/shadowspray
       VERSION: ${{ needs.release.outputs.version }}
-      PUSH_LATEST: ${{ needs.release.outputs.push_latest }}
 
     steps:
     - name: Checkout code
@@ -134,15 +148,9 @@ jobs:
         fetch-depth: 0
         ref: ${{ github.event.release.tag_name || github.ref }}
 
-    - name: Set up QEMU
-      uses: docker/setup-qemu-action@v3
-
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v3
 
-    # Only authenticate (and therefore push) for real release events. A manual
-    # workflow_dispatch run builds both platforms to validate but never pushes,
-    # mirroring how its binaries stay a workflow artifact only.
     - name: Log in to Docker Hub
       if: github.event_name == 'release'
       uses: docker/login-action@v3
@@ -150,26 +158,78 @@ jobs:
         username: m4v3r1ckbr
         password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-    - name: Compute image tags
-      id: tags
-      run: |
-        TAGS="${IMAGE}:${VERSION}"
-        if [ "$PUSH_LATEST" = "true" ]; then
-          TAGS="${TAGS},${IMAGE}:latest"
-        fi
-        echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
-        echo "Image tags: ${TAGS}"
-
-    - name: Build and push image
+    - name: Build and push by digest
+      id: build
       uses: docker/build-push-action@v6
       with:
         context: .
         file: examples/docker-compose/Dockerfile
-        platforms: linux/amd64,linux/arm64
-        push: ${{ github.event_name == 'release' }}
-        tags: ${{ steps.tags.outputs.tags }}
+        platforms: ${{ matrix.platform }}
         build-args: |
           VERSION=${{ env.VERSION }}
         provenance: false
-        cache-from: type=gha
-        cache-to: type=gha,mode=max
+        # Per-arch cache scope so the two parallel jobs never clobber each other.
+        cache-from: type=gha,scope=${{ matrix.arch }}
+        cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
+        # Release: push by digest (tagged later by docker-merge). Otherwise just
+        # build into the cache to validate, exporting nothing.
+        outputs: ${{ github.event_name == 'release' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || 'type=cacheonly' }}
+
+    - name: Export digest
+      if: github.event_name == 'release'
+      run: |
+        mkdir -p "${{ runner.temp }}/digests"
+        digest="${{ steps.build.outputs.digest }}"
+        touch "${{ runner.temp }}/digests/${digest#sha256:}"
+
+    - name: Upload digest
+      if: github.event_name == 'release'
+      uses: actions/upload-artifact@v7
+      with:
+        name: digests-${{ matrix.arch }}
+        path: ${{ runner.temp }}/digests/*
+        if-no-files-found: error
+        retention-days: 1
+
+  docker-merge:
+    name: Merge and push manifest
+    needs: [release, docker-build]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      IMAGE: m4v3r1ckbr/shadowspray
+      VERSION: ${{ needs.release.outputs.version }}
+      PUSH_LATEST: ${{ needs.release.outputs.push_latest }}
+
+    steps:
+    - name: Download digests
+      uses: actions/download-artifact@v7
+      with:
+        path: ${{ runner.temp }}/digests
+        pattern: digests-*
+        merge-multiple: true
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Log in to Docker Hub
+      uses: docker/login-action@v3
+      with:
+        username: m4v3r1ckbr
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+    - name: Create and push manifest list
+      working-directory: ${{ runner.temp }}/digests
+      run: |
+        TAGS="-t ${IMAGE}:${VERSION}"
+        if [ "$PUSH_LATEST" = "true" ]; then
+          TAGS="$TAGS -t ${IMAGE}:latest"
+        fi
+        # shellcheck disable=SC2046,SC2086
+        docker buildx imagetools create $TAGS \
+          $(printf "${IMAGE}@sha256:%s " *)
+        echo "✅ Pushed manifest: ${IMAGE}:${VERSION}$([ "$PUSH_LATEST" = "true" ] && echo " + :latest")"
+
+    - name: Inspect
+      run: docker buildx imagetools inspect "${IMAGE}:${VERSION}"
